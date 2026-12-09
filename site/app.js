@@ -22,32 +22,20 @@ const I = {
   move: '<path d="M12 2v20"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/>',
 };
 
-// Overview, not a manual. Each card answers "what can this do for me" in a line or
-// two; the how-to lives in the in-app Hướng dẫn sử dụng (F1) and HUONG-DAN-SU-DUNG.md.
-// Keyboard shortcuts, option lists and edge-case behaviour deliberately do NOT belong
-// here — they made the grid unreadable and went stale every release.
+// Overview, not a manual. Each card is ONE line: what the app can do for you. The how-to
+// lives in the in-app Hướng dẫn sử dụng (F1) and HUONG-DAN-SU-DUNG.md; shortcuts, option
+// lists and edge cases do NOT belong here — they made the grid unreadable and went stale
+// every release. `full: true` marks what only the full edition has (the Lite edition has no OCR).
 const FEATURES = [
-  { i: "ai", t: "Bóc tách dữ liệu bằng AI", d: "OCR tiếng Việt kết hợp AI để đọc hợp đồng, hoá đơn, biểu mẫu — lấy ra đúng những trường bạn cần rồi xuất Excel hoặc JSON." },
-  { i: "translate", t: "Dịch PDF bằng AI", d: "Dịch tài liệu sang ngôn ngữ khác mà giữ nguyên bố cục, kể cả bảng biểu, và xuất ra một file PDF mới. Xoá được cả chữ gốc đã chuyển thành nét vẽ, nên bản dịch không nằm đè lên bản gốc." },
-  { i: "type", t: "Sửa nội dung gốc của PDF", d: "Chỉnh trực tiếp chữ thật trong tài liệu chứ không vẽ đè, giữ đúng font, cỡ chữ và nền sẵn có — và kéo được dòng chữ sang chỗ khác." },
-  { i: "search", t: "Tìm & Thay thế chữ", d: "Tìm một từ khoá trong toàn bộ tài liệu rồi thay từng chỗ hoặc thay tất cả trong một lần — quen tay như trong Word." },
-  { i: "pages", t: "Quản lý trang", d: "Ghép, tách, chèn, xoay, sắp xếp, xoá theo khoảng, thêm trang trắng và đánh số trang. Thay một trang — hay một dải trang — bằng trang của file PDF khác chỉ bằng chuột phải, như PDF24. Kéo được cả một trang từ tài liệu này sang tài liệu khác đang mở ở cửa sổ bên cạnh." },
-  { i: "combine", t: "Gộp nhiều PDF thành một", d: "Chọn nhiều file cùng lúc, sắp xếp thứ tự rồi gộp thành một tài liệu duy nhất — ngay từ menu chuột phải trong Explorer, hoặc bằng cách kéo–thả vào cửa sổ app." },
-  { i: "pen", t: "Chú thích & đánh dấu", d: "Hộp văn bản, ghi chú, mũi tên, ảnh/chữ ký, khoanh vùng chữ nhật, elip, khoanh mây revision, nét vẽ tay và hình tự do nhiều cạnh đều là đối tượng sống: mở lại file vẫn chọn, kéo, kéo giãn, đổi màu/nét/nền và xoá được — kể cả trên trang đã xoay hay bản vẽ khổ ngang. Với tài liệu có chữ thật, tô sáng bằng cách bôi đen đoạn chữ như trong Word — vệt vàng bám sát từng dòng, không phải kéo một ô chữ nhật áng chừng. Hình tự do vẽ bằng cách bấm từng điểm hoặc kéo tự do, đóng kín để tô nền hay để hở tùy bạn, và sửa được từng đỉnh sau khi vẽ. Khung chữ nhật, elip, nét vẽ tay, hình tự do và mũi tên vẽ được cả nét liền, nét đứt lẫn nét chấm, còn thứ tự chồng của các mục đổi được bằng chuột phải hoặc Ctrl+] / Ctrl+[ và được giữ khi lưu. Với trang, bạn ghép được 2 hoặc 4 trang vào một tờ A4 / A3 / Letter để in tiết kiệm giấy, miễn phí. Chữ trong hộp văn bản xoay được theo góc bất kỳ, và đặt được nền phía sau chữ để đọc rõ khi đặt lên ảnh scan hay bản vẽ nhiều nét. Chữ ký lưu sẵn: thiết lập một lần (tự xoá nền trắng cho ảnh scan, mã hoá bằng tài khoản Windows), rồi chuột phải lên trang là chèn. Sao chép được sang file PDF khác: copy một hộp văn bản, một dấu tích ✓ / ✗ hay một ảnh ở file này rồi Ctrl+V ở tab hoặc cửa sổ khác, giữ nguyên vị trí, cỡ và màu. Thêm che thông tin thật và watermark. Màu mặc định cho vật thể mới chọn được trong Cài đặt, app nhớ cho lần sau. Chú thích do Acrobat, Foxit, PDF-XChange tạo — khoanh mây, mũi tên, hộp văn bản, ghi chú, tô sáng, con dấu, ảnh dán — cũng sửa được như của Nabu, và vẫn giữ đúng loại cùng tên người tạo khi đối tác mở lại; cột trái có tab Chú thích liệt kê tất cả, kèm tab Dấu trang." },
-  { i: "compare", t: "So sánh & chồng lớp bản vẽ", d: "Đối chiếu hai phiên bản của một tài liệu hoặc hai bản vẽ CAD/Revit, chỉ ra vùng khác biệt và chồng lớp lên nhau để soi thay đổi." },
-  { i: "ruler", t: "Đo & ghi kích thước", d: "Hiệu chuẩn theo một đoạn đã biết kích thước, các đoạn còn lại tự ghi số đúng tỷ lệ — dành cho bản vẽ kỹ thuật." },
-  { i: "signature", t: "Ký số bằng USB token", d: "Ký số PKI bằng chứng thư trên token USB (VNPT-CA, Viettel-CA, FPT-CA…), chữ ký nhìn thấy được kèm dấu thời gian. Khoá bí mật không rời token." },
-  { i: "print", t: "In tài liệu", d: "In thẳng từ app với khổ giấy A4 đến A0, chọn khoảng trang, một hoặc hai mặt. Mỗi trang tài liệu luôn gọn trong đúng một tờ giấy." },
-  { i: "archive", t: "Nén PDF", d: "Giảm dung lượng bằng cách tối ưu ảnh, nhiều mức để cân giữa chất lượng và kích thước. Chạy được cả tài liệu vài trăm MB." },
-  { i: "search", t: "Tạo PDF tìm-kiếm-được", d: "OCR thêm một lớp chữ vô hình để bản scan tìm kiếm và bôi chọn được như tài liệu thường." },
-  { i: "convert", t: "Chuyển đổi PDF ↔ ảnh", d: "Tạo PDF từ ảnh chụp hay ảnh scan — kết quả mở thẳng ra để bạn sắp xếp lại thứ tự trang rồi mới lưu — và xuất từng trang tài liệu ra ảnh." },
-  { i: "shield", t: "Khoá & mã hoá", d: "Đặt mật khẩu mở file và trích xuất ảnh — cho tài liệu nhạy cảm." },
-  { i: "shield", t: "Ẩn trang bằng mật khẩu", d: "Giấu một vài trang trong chính file đó: nội dung được mã hoá AES-256 và thay bằng trang giữ chỗ có khoá, mở lại bằng đúng mật khẩu bạn đặt. Số trang không đổi nên mục lục và tham chiếu không lệch, và trang ẩn đi theo trang của nó khi bạn sắp xếp lại hay ghép file. Cần gửi ra ngoài thì xuất một bản sao không kèm trang ẩn." },
-  { i: "combine", t: "Tab đa tài liệu", d: "Mở nhiều tài liệu bằng tab trong một cửa sổ, tách tab ra cửa sổ riêng khi cần. Mở app lại là có đúng bộ tab lần trước." },
-  { i: "split", t: "Chia đôi màn hình", d: "Xem hai tài liệu cạnh nhau trong một cửa sổ (Ctrl+\\): bên trái là bản đang sửa, bên phải là khung xem chỉ đọc. Mở được chính file đang sửa lần thứ hai, để xem trang 40 trong lúc làm trang 5 — khung chỉ đọc nên không có chuyện hai bản lưu đè nhau, và mỗi lần bạn lưu thì khung xem tự cập nhật mà vẫn giữ nguyên trang đang đọc. Kéo rãnh giữa để đổi tỷ lệ; bố cục được nhớ cho lần mở sau." },
-  { i: "history", t: "Tự lưu & khôi phục", d: "Lưu nền trong lúc bạn làm việc. Mất điện hay app đóng đột ngột thì lần mở sau vẫn còn bản mới nhất — nhận lại, để sau, hay bỏ hẳn là tuỳ bạn." },
-  { i: "move", t: "Ngắm & di chuyển tài liệu", d: "Zoom từ 20% đến 500%, bám theo con trỏ và mượt theo bước đều; bàn tay kéo trang đi; cột trang sáng theo trang đang đọc. Phóng to hết cỡ trên bản vẽ khổ lớn A0–A1 vẫn hiện đủ nét, không trắng trang." },
-  { i: "fullscreen", t: "Đọc toàn màn hình", d: "Trọn trang nằm gọn trong màn hình, ẩn hết thanh công cụ — để trình bày hoặc đọc kỹ." },
+  { i: "type", t: "Sửa nội dung PDF", d: "Sửa trực tiếp chữ thật, giữ đúng font và bố cục; tìm &amp; thay thế hàng loạt." },
+  { i: "pages", t: "Quản lý trang", d: "Gộp, tách, chèn, xoay, sắp xếp, xoá và đánh số trang." },
+  { i: "pen", t: "Chú thích &amp; đo đạc", d: "Hộp chữ, ghi chú, khoanh vùng, nét vẽ; đo kích thước đúng tỷ lệ bản vẽ." },
+  { i: "compare", t: "So sánh &amp; chồng lớp", d: "Chỉ ra vùng khác biệt giữa hai bản PDF hoặc hai bản vẽ CAD/Revit." },
+  { i: "signature", t: "Ký số &amp; bảo mật", d: "Ký số bằng USB token, đặt mật khẩu, ẩn trang bằng mã hoá AES-256." },
+  { i: "archive", t: "Nén, in &amp; chuyển đổi", d: "Nén dung lượng, in từ A4 đến A0, chuyển PDF ↔ ảnh." },
+  { i: "translate", t: "Dịch PDF bằng AI", d: "Dịch giữ nguyên bố cục và xuất ra một file PDF mới." },
+  { i: "history", t: "Làm việc liền mạch", d: "Nhiều tài liệu bằng tab, chia đôi màn hình, tự lưu và khôi phục khi mất điện." },
+  { i: "ai", t: "OCR &amp; bóc tách bằng AI", d: "OCR tiếng Việt, tạo PDF tìm-kiếm-được, bóc tách hợp đồng/hoá đơn ra Excel.", full: true },
 ];
 
 document.getElementById("feature-grid").innerHTML = FEATURES.map((f) => `
@@ -55,7 +43,7 @@ document.getElementById("feature-grid").innerHTML = FEATURES.map((f) => `
     <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-600 transition-colors group-hover:bg-brand-600 group-hover:text-white">
       <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I[f.i]}</svg>
     </div>
-    <h3 class="mt-5 text-lg font-bold">${f.t}</h3>
+    <h3 class="mt-5 flex flex-wrap items-center gap-2 text-lg font-bold">${f.t}${f.full ? '<span class="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">Bản đầy đủ</span>' : ""}</h3>
     <p class="mt-2 text-sm leading-relaxed text-ink-muted">${f.d}</p>
   </div>`).join("");
 
@@ -74,5 +62,18 @@ fetch("https://api.github.com/repos/darkend16987/NabuPDF-Releases/releases/lates
     const assets = rel.assets || [];
     const nsis = assets.find((a) => /-x64\.exe$/.test(a.name));
     if (nsis) document.getElementById("dl-installer").href = nsis.browser_download_url;
+  })
+  .catch(() => {});
+
+
+// Bản Lite (không OCR) có kênh phát hành RIÊNG — repo khác, nên một lần tra cứu riêng.
+// Chưa có release / lỗi mạng ⇒ giữ nguyên href trang releases đã có sẵn trong HTML.
+fetch("https://api.github.com/repos/darkend16987/NabuPDF-Lite-Releases/releases/latest")
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((rel) => {
+    const v = document.getElementById("dl-version-lite");
+    if (v && rel.tag_name) v.textContent = rel.tag_name;
+    const nsis = (rel.assets || []).find((a) => /-x64\.exe$/.test(a.name));
+    if (nsis) document.getElementById("dl-installer-lite").href = nsis.browser_download_url;
   })
   .catch(() => {});

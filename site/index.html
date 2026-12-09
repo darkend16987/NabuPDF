@@ -81,8 +81,8 @@
             Giải pháp PDF trọn vẹn<br /><span class="text-brand-600">cho mọi văn bản, ngay trên máy bạn</span>
           </h1>
           <p class="mt-5 max-w-xl text-lg leading-relaxed text-ink-muted">
-            Gộp nhiều file, chỉnh sửa, ghép/tách/chèn, so sánh &amp; chồng lớp bản vẽ, nén, watermark, OCR tìm-kiếm-được
-            và bóc tách dữ liệu bằng AI — cho mọi loại văn bản PDF (hợp đồng, hóa đơn, biểu mẫu, tài liệu scan…). Tất cả chạy ngoại tuyến,
+            Gộp nhiều file, chỉnh sửa, ghép/tách/chèn, so sánh &amp; chồng lớp bản vẽ, nén, ký số, dịch bằng AI — và OCR, bóc tách dữ liệu
+            ở bản đầy đủ — cho mọi loại văn bản PDF (hợp đồng, hóa đơn, biểu mẫu, bản vẽ…). Tất cả chạy ngoại tuyến,
             không tải tài liệu lên đám mây. Bảo mật tuyệt đối cho dữ liệu nhạy cảm.
           </p>
           <div class="mt-8 flex flex-wrap items-center gap-3">
@@ -222,7 +222,7 @@
     <section id="features" class="mx-auto max-w-6xl px-5 py-20 md:py-28">
       <div class="mx-auto max-w-2xl text-center">
         <h2 class="text-3xl font-extrabold tracking-tight md:text-4xl">Mọi việc với PDF, trong một app</h2>
-        <p class="mt-4 text-lg text-ink-muted">Từ chỉnh sửa, ghép/tách, nén, in, dịch đến OCR và bóc tách dữ liệu bằng AI — cho mọi loại văn bản, không cần nhiều phần mềm rời rạc.</p>
+        <p class="mt-4 text-lg text-ink-muted">Những khả năng chính — không cần nhiều phần mềm rời rạc. Chi tiết cách dùng có sẵn trong mục Hướng dẫn của app (F1).</p>
       </div>
       <div class="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" id="feature-grid"></div>
     </section>
@@ -274,19 +274,23 @@
         <div class="grid items-center gap-10 lg:grid-cols-2">
           <div>
             <h2 class="text-3xl font-extrabold tracking-tight md:text-4xl">Tải Nabu PDF cho Windows</h2>
-            <p class="mt-4 text-lg text-ink-muted">Phiên bản <span id="dl-version" class="font-semibold text-brand-700">mới nhất</span>. Hỗ trợ Windows 10/11 (64-bit). Lần đầu chạy tải mô hình OCR (~1 lần cần mạng).</p>
-            <div class="mt-7 flex flex-col gap-3 sm:flex-row">
-              <a id="dl-installer" href="https://github.com/darkend16987/NabuPDF-Releases/releases/latest" class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-cta-500 px-6 py-3.5 font-semibold text-white shadow-soft transition-colors hover:bg-cta-600">
+            <p class="mt-4 text-lg text-ink-muted">Hỗ trợ Windows 10/11 (64-bit). Chọn bản đầy đủ nếu bạn cần OCR; chỉ làm việc với PDF có chữ thật thì bản Lite nhẹ hơn.</p>
+            <div class="mt-7 flex flex-col gap-3 xl:flex-row">
+              <a id="dl-installer" href="https://github.com/darkend16987/NabuPDF-Releases/releases/latest" class="inline-flex whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-xl bg-cta-500 px-6 py-3.5 font-semibold text-white shadow-soft transition-colors hover:bg-cta-600">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
-                Bản cài đặt (.exe)
+                Bản đầy đủ <span id="dl-version" class="font-normal opacity-90">(.exe)</span>
+              </a>
+              <a id="dl-installer-lite" href="https://github.com/darkend16987/NabuPDF-Lite-Releases/releases/latest" class="inline-flex whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 font-semibold text-ink transition-colors hover:bg-slate-50">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+                Bản Lite <span id="dl-version-lite" class="font-normal text-ink-muted">(.exe)</span>
               </a>
             </div>
-            <p class="mt-4 text-sm text-ink-muted">Cập nhật tự động (OTA) cho bản cài đặt</p>
+            <p class="mt-4 text-sm text-ink-muted"><b>Đầy đủ</b>: gồm OCR tiếng Việt và bóc tách dữ liệu bằng AI, chạy ngoại tuyến ngay sau khi cài. <b>Lite</b>: không có OCR và bóc tách — còn lại giống bản đầy đủ (kể cả dịch AI). Hai bản cài song song được, đều tự cập nhật (OTA).</p>
           </div>
           <div class="grid grid-cols-2 gap-4">
             <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">Windows 10/11</div><div class="mt-1 text-xs text-ink-muted">64-bit</div></div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">~455 MB</div><div class="mt-1 text-xs text-ink-muted">Đã gồm engine OCR</div></div>
-            <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">Ngoại tuyến</div><div class="mt-1 text-xs text-ink-muted">Sau lần tải model đầu</div></div>
+            <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">~585 MB · ~235 MB</div><div class="mt-1 text-xs text-ink-muted">Đầy đủ (gồm OCR) · Lite</div></div>
+            <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">Ngoại tuyến</div><div class="mt-1 text-xs text-ink-muted">Ngay sau khi cài</div></div>
             <div class="rounded-xl border border-slate-200 bg-white p-4"><div class="text-sm font-semibold text-ink">Miễn phí</div><div class="mt-1 text-xs text-ink-muted">Mã nguồn mở · AGPL-3.0</div></div>
           </div>
         </div>
