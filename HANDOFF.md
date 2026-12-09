@@ -6,6 +6,11 @@
 
 _Cập nhật: 2026-11-24 · v0.2.84 (bảo vệ file đã ký + ghi nguyên tử + nút Hủy, ngay dưới) · v0.2.83 · v0.2.82 là bản trước đó_
 
+> **Nabu PDF Lite v0.2.85 — bản KHÔNG OCR, app riêng, kênh phát hành riêng** (2026-12-09; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
+> Sổ bất biến **BI-147** (`docs/REGRESSION-GUARD.md`) · commit sidecar `fd8350b` + commit giao diện/Electron · bản Full **vẫn là v0.2.84** (không phát hành lại). Lite = cùng cây mã, khác ở sidecar không OCR (`sidecar.spec` LITE), `desktop/electron-builder-lite.yml`, UI ẩn OCR/Bóc tách (`renderer/edition.js`, `help.js` `LITE_RULES`); **giữ Dịch AI**. Repo phát hành riêng `darkend16987/NabuPDF-Lite-Releases` (tuyệt đối không dùng chung repo với Full: `app-update.yml` nằm trong bộ cài). Dựng/phát hành: `desktop/RELEASE.md` mục "Bản Lite".
+> **Đo:** bộ cài Lite 235 MB (Full 585 MB) · chạy thử CHÍNH `win-unpacked` đã đóng gói: `/health ocr=false`, `POST /ocr`=501, `data-edition=lite`, nút OCR ẩn, badge "Engine: sẵn sàng" · JS 75/75 · Python 32/32 · `npm run e2e -- lite` (kèm đối chứng Full) đạt · đột biến edition 10/10, help 4/4. Trang chủ: phần tính năng rút từ 25 thẻ còn 9 thẻ một dòng; thêm nút tải bản Lite.
+> ⚠️ **Còn mở:** chưa bấm tay bản cài Lite (cài/gỡ, EN từng màn); mục menu Explorer của Lite (`NabuCombineLite`) và Full cùng tồn tại trên một máy chưa thử; băng "Mới" trên trang chủ còn nói về v0.2.77 (có từ trước); `package.json` đã là 0.2.85 nên lần phát hành Full kế tiếp nên lấy 0.2.86.
+
 > **v0.2.84 — Bảo vệ file đã ký số, ghi file nguyên tử, nút Hủy cho Nén/Tách/Đánh số, sidecar bền hơn** (2026-11-24; nhánh `claude/vietnamese-ocr-ai-iSvwV`; 53 commit từ v0.2.83).
 > Sổ bất biến **BI-120…BI-146** (`docs/REGRESSION-GUARD.md`); bàn giao chi tiết ở `docs/HANDOFF-2026-11-22-signed-save-atomic.md`. **Đổi `*.py` ⇒ sidecar ĐÃ build lại** (marker = `75f61089`).
 > **Ký số:** hỏi trước khi ghi đè/ký lên file đã ký (BI-127/132/135); **Lưu nối thêm** + **Ký nối thêm** giữ chữ ký cũ (BI-128…133, OpenSSL chấm; Foxit đã đối chiếu); chữ ký có dấu tiếng Việt (BI-134); chip cảnh báo lúc bắt đầu sửa (BI-146).
