@@ -12,9 +12,12 @@
     "postinstall": "node scripts/vendor-libs.js",
     "model:fetch": "cd .. && .venv\\Scripts\\python tools/fetch_vietocr_model.py",
     "build:sidecar": "cd .. && .venv\\Scripts\\python tools/fetch_vietocr_model.py && .venv\\Scripts\\python -m PyInstaller sidecar.spec --noconfirm && node desktop/scripts/write-sidecar-marker.js",
+    "build:sidecar:lite": "node scripts/build-sidecar-lite.js",
     "build:helper": "node scripts/build-helper.js",
     "prebuild": "node scripts/check-sidecar-fresh.js",
     "build": "electron-builder --config electron-builder.yml",
+    "prebuild:lite": "node scripts/check-sidecar-fresh.js --edition lite",
+    "build:lite": "electron-builder --config electron-builder-lite.yml",
     "test": "node scripts/run-tests.js",
     "test:tabs": "node test/tabs-logic.test.js",
     "test:pages": "node test/page-range.test.js",
@@ -79,7 +82,10 @@
     "gen:licenses": "node scripts/gen-third-party-licenses.js",
     "license": "node scripts/license-cli.js",
     "prerelease": "node scripts/check-sidecar-fresh.js",
-    "release": "electron-builder --config electron-builder.yml --publish always"
+    "release": "electron-builder --config electron-builder.yml --publish always",
+    "prerelease:lite": "node scripts/check-sidecar-fresh.js --edition lite",
+    "release:lite": "electron-builder --config electron-builder-lite.yml --publish always",
+    "checksums:lite": "node scripts/checksums.js --edition lite"
   },
   "dependencies": {
     "@signpdf/placeholder-pdf-lib": "^3.3.0",

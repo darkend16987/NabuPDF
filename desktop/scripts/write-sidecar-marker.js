@@ -12,8 +12,12 @@ const { execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const root = path.resolve(__dirname, "..", "..");
-const outDir = path.join(root, "dist", "sidecar");
+// BI-147: `--edition lite` đóng dấu dist-lite/sidecar. Marker ghi cả edition để check-sidecar-fresh.js
+// từ chối đóng nhầm sidecar của edition kia.
+const { editionFrom, pathsFor } = require("./edition-paths");
+const EDITION = editionFrom(process.argv, process.env);
+const root = pathsFor(EDITION).root;
+const outDir = pathsFor(EDITION).sidecarOut;
 
 if (!fs.existsSync(outDir)) {
   console.error(`[sidecar-marker] ${outDir} missing — did PyInstaller run?`);
@@ -34,6 +38,6 @@ try {
   console.warn("[sidecar-marker] git unavailable:", e.message);
 }
 
-const marker = { commit, dirty, builtAt: new Date().toISOString() };
+const marker = { commit, dirty, edition: EDITION, builtAt: new Date().toISOString() };
 fs.writeFileSync(path.join(outDir, "SIDECAR_BUILD.json"), JSON.stringify(marker, null, 2));
 console.log(`[sidecar-marker] stamped ${commit.slice(0, 8)}${dirty ? " (dirty)" : ""}`);

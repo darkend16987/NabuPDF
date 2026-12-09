@@ -42,13 +42,17 @@ if (process.env.SKIP_SIDECAR_CHECK === "1") {
   process.exit(0);
 }
 
-const root = path.resolve(__dirname, "..", "..");
-const desktop = path.resolve(__dirname, "..");
-const markerPath = path.join(root, "dist", "sidecar", "SIDECAR_BUILD.json");
+// BI-147: `--edition lite` (npm run build:lite) kiểm dist-lite/sidecar thay vì dist/sidecar.
+const { editionFrom, pathsFor } = require("./edition-paths");
+const EDITION = editionFrom(process.argv, process.env);
+const P = pathsFor(EDITION);
+const root = P.root;
+const desktop = P.desktop;
+const markerPath = path.join(P.sidecarOut, "SIDECAR_BUILD.json");
 
 function fail(msg) {
   console.error("\n[sidecar-check] " + msg);
-  console.error("  Fix: cd desktop && npm run build:sidecar   (rebuilds + re-stamps the marker)");
+  console.error(`  Fix: cd desktop && npm run ${P.npmBuildSidecar}   (rebuilds + re-stamps the marker)`);
   console.error("  Or, if you are SURE the Python source is unchanged: SKIP_SIDECAR_CHECK=1 npm run build\n");
   process.exit(1);
 }
@@ -74,11 +78,18 @@ for (const dep of REQUIRED_DEPS) {
   }
 }
 
-if (!fs.existsSync(path.join(root, "dist", "sidecar", "sidecar.exe"))) {
-  fail("No sidecar binary in dist/sidecar — build it before packaging.");
+const shownDir = path.relative(root, P.sidecarOut).replace(/\\/g, "/");
+if (!fs.existsSync(path.join(P.sidecarOut, "sidecar.exe"))) {
+  fail(`No sidecar binary in ${shownDir} — build it before packaging.`);
 }
 if (!fs.existsSync(markerPath)) {
-  fail("dist/sidecar has no SIDECAR_BUILD.json marker — built by an old/unknown process. Rebuild to be safe.");
+  fail(`${shownDir} has no SIDECAR_BUILD.json marker — built by an old/unknown process. Rebuild to be safe.`);
+}
+// BI-147: marker ghi edition từ lúc build. Chặn đúng lỗi nguy hiểm nhất — đóng sidecar của edition KIA
+// (thư mục đã tách, nhưng một người copy tay hoặc đổi script vẫn có thể nhầm).
+{
+  const built = JSON.parse(fs.readFileSync(markerPath, "utf8")).edition || "full";
+  if (built !== EDITION) fail(`${shownDir} was built as "${built}" but this packaging run is "${EDITION}".`);
 }
 
 const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));

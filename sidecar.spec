@@ -10,6 +10,42 @@
 
 from PyInstaller.utils.hooks import collect_all, copy_metadata
 
+# ---------------------------------------------------------------------------
+# Edition switch (BI-147):  NABU_EDITION=lite  →  a sidecar WITHOUT OCR
+# ---------------------------------------------------------------------------
+#
+#   full (default):  pyinstaller sidecar.spec --noconfirm
+#   lite:            set NABU_EDITION=lite
+#                    pyinstaller sidecar.spec --noconfirm --distpath dist-lite --workpath build-lite
+#                    (npm run build:sidecar:lite does exactly this)
+#
+# The two outputs live in DIFFERENT dist folders on purpose: dist/sidecar is what the Full
+# installer packs and what check-sidecar-fresh.js stamps, so a Lite build must never overwrite it.
+#
+# What Lite drops — everything only the OCR engine (src/ocr/engine.py) needs, ~750 MB of the
+# 1.1 GB bundle measured on v0.2.84: torch 368, VietOCR model 145, scipy 107 (incl. scipy.libs),
+# rapidocr 47, onnxruntime 39, skimage 22, sklearn 14, torchvision 12, Shapely/pyclipper.
+# What it KEEPS and why (each looked droppable and is not):
+#   cv2 + numpy      src/compare/drawing.py — drawing compare / overlay is a Lite feature.
+#   matplotlib       DejaVuSans.ttf for the Vietnamese text layer and text-edit.
+#   google.genai     "Dịch PDF bằng AI" needs no OCR and stays in Lite.
+# api.py only imports the (light) engine MODULE; the heavy libs are imported inside functions
+# that run only when OCR is actually requested, so excluding them is safe — proven by
+# test_lite_without_ocr_libs.py, which blocks every one of them at sys.meta_path and then
+# drives the Lite endpoints. Excluded rather than merely "not collected": PyInstaller's analysis
+# follows imports inside function bodies, so without `excludes` it would drag torch back in.
+import os as _os_edition
+
+LITE = _os_edition.environ.get("NABU_EDITION", "").strip().lower() == "lite"
+# Distribution names as import names, exactly the OCR-only set above.
+OCR_ONLY_PACKAGES = (
+    "rapidocr", "onnxruntime", "torch", "torchvision", "vietocr",
+    "shapely", "pyclipper", "skimage", "scipy",
+)
+# Excluded on top of OCR_ONLY_PACKAGES: pulled in only by vietocr's training/augmentation stack.
+LITE_EXTRA_EXCLUDES = ("sklearn", "albumentations", "imgaug", "pandas")
+print(f"[sidecar.spec] edition = {'LITE (no OCR)' if LITE else 'full'}")
+
 # Heavy packages whose binaries/datas/hidden imports must be collected wholesale.
 # NB: fitz/pymupdf and matplotlib are imported *lazily* (inside functions in api.py)
 # for searchable/compress/text-edit + the Vietnamese DejaVuSans font, so PyInstaller's
@@ -41,6 +77,8 @@ HEAVY_PACKAGES = (
     "pymupdf",  # newer PyMuPDF dist name — loop skips whichever isn't present
     "matplotlib",  # provides DejaVuSans.ttf for the Vietnamese text layer / text-edit
 )
+if LITE:
+    HEAVY_PACKAGES = tuple(p for p in HEAVY_PACKAGES if p not in OCR_ONLY_PACKAGES)
 
 # ---------------------------------------------------------------------------
 # The VietOCR model, shipped INSIDE the app (see tools/fetch_vietocr_model.py)
@@ -64,7 +102,7 @@ _VIETOCR_DIR = _os.path.join(SPECPATH, "models", "vietocr")
 _VIETOCR_FILES = ("base.yml", "vgg-transformer.yml", "vgg_transformer.pth")
 
 vietocr_datas = []
-for _name in _VIETOCR_FILES:
+for _name in (() if LITE else _VIETOCR_FILES):  # Lite: no 152 MB model nobody can load
     _src = _os.path.join(_VIETOCR_DIR, _name)
     if _os.path.isfile(_src):
         vietocr_datas.append((_src, _os.path.join("models", "vietocr")))
@@ -72,6 +110,16 @@ for _name in _VIETOCR_FILES:
         print(f"[sidecar.spec] *** MISSING {_src}")
         print("[sidecar.spec] *** OCR will fall back to downloading from vocr.vn at first use.")
         print("[sidecar.spec] *** Fix with:  python tools/fetch_vietocr_model.py")
+
+# The flag src/utils/edition.py looks for in sys._MEIPASS. Written here, at build time, so a Lite
+# bundle cannot exist without it and a Full bundle cannot contain it.
+if LITE:
+    _flag_dir = _os.path.join(SPECPATH, "build-lite", "_edition")
+    _os.makedirs(_flag_dir, exist_ok=True)
+    _flag = _os.path.join(_flag_dir, "edition-lite")  # name must equal LITE_FLAG_FILE in src/utils/edition.py
+    with open(_flag, "w", encoding="utf-8") as _fh:
+        _fh.write("lite\n")
+    vietocr_datas.append((_flag, "."))
 
 datas, binaries, hiddenimports = list(vietocr_datas), [], []
 for pkg in HEAVY_PACKAGES:
@@ -98,7 +146,7 @@ METADATA_PACKAGES = (
     "python-bidi",
     "shapely",
 )
-for dist in METADATA_PACKAGES:
+for dist in (() if LITE else METADATA_PACKAGES):  # every entry belongs to the OCR pipeline
     try:
         datas += copy_metadata(dist)
     except Exception as exc:  # not installed under this dist name on the build host
@@ -157,7 +205,7 @@ a = Analysis(
         "streamlit", "tkinter", "matplotlib.tests", "PyQt5",
         "paddle", "paddleocr", "paddlex", "paddlepaddle",
         "pyarrow", "altair",
-    ],
+    ] + (list(OCR_ONLY_PACKAGES) + list(LITE_EXTRA_EXCLUDES) if LITE else []),
     noarchive=False,
 )
 

@@ -38,6 +38,7 @@ from src.agents.field_templates import TEMPLATES
 from src.output.writer import JSONWriter, ExcelWriter, CSVWriter
 from src import offload
 from src.offload import call_llm, call_ocr, drive_async
+from src.utils import edition as _edition  # BI-147: cờ "bản Lite = không OCR"
 from src.utils.config import (
     GEMINI_MODEL,
     get_gemini_key,
@@ -169,6 +170,11 @@ def _get_ocr() -> BaseOCREngine:
     is ~3-4s warm on CPU. Set OCR_ENGINE=hybrid/rapidocr/paddleocr/auto to switch.
     """
     global ocr_engine
+    if _edition.is_lite():
+        # BI-147: bản Lite đóng gói không có thư viện / model OCR. Nói thẳng thay vì để create_engine()
+        # lăn qua chuỗi ImportError rồi mới ra một câu 503 khó hiểu. 501 = "bản này không có tính năng này",
+        # khác 503 = "có nhưng đang hỏng" — renderer không bao giờ gọi tới đây ở Lite, đây là lưới thứ hai.
+        raise HTTPException(status_code=501, detail="Bản Lite không có OCR. Cài bản đầy đủ để dùng tính năng này.")
     if ocr_engine is None:
         engine_type = os.getenv("OCR_ENGINE", "rapidviet")
         logger.info("Loading OCR engine: %s", engine_type)
@@ -275,7 +281,8 @@ class OCRResponse(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "engine": "loaded" if ocr_engine else "lazy"}
+    # `ocr` (BI-147): false ở bản Lite. Thêm khoá, không đổi khoá cũ — sidecar.js chỉ đọc status 200.
+    return {"status": "ok", "engine": "loaded" if ocr_engine else "lazy", "ocr": not _edition.is_lite()}
 
 
 def _mask_key(key: str) -> str:
@@ -4265,7 +4272,11 @@ async def compare(req: CompareRequest):
 
         # The diff itself and every fitz call stay on the loop; only the OCR calls the
         # generator yields run on the OCR worker (src/compare/comparator.py).
-        report = await drive_async(compare_pdfs_steps(pdf_a, pdf_b, mode=req.mode, get_ocr=_get_ocr))
+        # BI-147: ở Lite không đưa get_ocr vào ⇒ trang scan rơi về lớp chữ (rỗng) thay vì mỗi trang nổ 501 rồi
+        # bị nuốt kèm một dòng log lỗi. comparator đã có sẵn nhánh `get_ocr is None`.
+        report = await drive_async(
+            compare_pdfs_steps(pdf_a, pdf_b, mode=req.mode, get_ocr=None if _edition.is_lite() else _get_ocr)
+        )
         return CompareResponse(
             success=True,
             a_boxes=report.get("a_boxes", {}),

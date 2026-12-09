@@ -22,7 +22,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const distDir = path.join(__dirname, "..", "dist-app");
+// BI-147: `--edition lite` băm bộ cài trong dist-app-lite (bản Lite có thư mục ra riêng).
+const { editionFrom, pathsFor } = require("./edition-paths");
+const distDir = pathsFor(editionFrom(process.argv, process.env)).distApp;
 const { version } = require("../package.json");
 
 function sha256(file) {
@@ -36,7 +38,7 @@ function sha256(file) {
 }
 
 if (!fs.existsSync(distDir)) {
-  console.error("[checksums] dist-app not found — run `npm run build` first.");
+  console.error(`[checksums] ${path.basename(distDir)} not found — run the build first.`);
   process.exit(1);
 }
 
@@ -46,7 +48,7 @@ const targets = fs
   .sort();
 
 if (targets.length === 0) {
-  console.error(`[checksums] no .exe for v${version} in dist-app — did the build run?`);
+  console.error(`[checksums] no .exe for v${version} in ${path.basename(distDir)} — did the build run?`);
   console.error("[checksums] present: " + fs.readdirSync(distDir).filter((f) => f.endsWith(".exe")).join(", "));
   process.exit(1);
 }

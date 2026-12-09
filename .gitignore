@@ -53,3 +53,7 @@ scratch_sidecar.err
 
 # Bao cao cua luoi quet corpus (tools/corpus_sweep_sidecar.py) - chay tay, khong commit.
 .sweep/
+
+# Lite sidecar build output (BI-147) — never committed, never the Full bundle.
+/dist-lite/
+/build-lite/
