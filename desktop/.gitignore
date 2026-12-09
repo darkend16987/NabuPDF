@@ -1,5 +1,6 @@
 node_modules/
 dist-app/
+dist-app-lite/
 dist-helper/
 scripts/.keys/
 # Throwaway harness for driving the renderer in a plain browser (see

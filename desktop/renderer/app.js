@@ -687,7 +687,7 @@ async function unlockEncrypted(u8) {
     const pw = await promptPassword();
     if (pw == null) return null; // cancelled
     if (sidecar.state !== "ready" || !sidecar.base) {
-      toast("Cần engine để mở PDF có mật khẩu — chờ badge 'OCR: sẵn sàng' rồi mở lại.", "bad");
+      toast(window.Edition.say("Cần engine để mở PDF có mật khẩu — chờ badge 'OCR: sẵn sàng' rồi mở lại."), "bad");
       return null;
     }
     showOverlay("Đang mở khoá PDF…");
@@ -3811,12 +3811,14 @@ function syncCustomPanel() {
 }
 
 function openExtractPanel() {
+  if (window.Edition.lite) return; // BI-147: bản Lite không có OCR
   if (gateProFeature()) return;
   $("ext-panel").hidden = false;
   loadTemplates();
 }
 
 async function runExtract() {
+  if (window.Edition.lite) return; // BI-147
   if (sidecar.state !== "ready" || !sidecar.base) {
     toast("Engine OCR chưa sẵn sàng.", "bad");
     return;
@@ -3953,6 +3955,7 @@ async function runExport(fmt) {
 // always were (BI-14/BI-24).
 
 async function makeSearchable() {
+  if (window.Edition.lite) return; // BI-147
   if (gateProFeature()) return;
   if (sidecar.state !== "ready" || !sidecar.base) {
     toast("Engine OCR chưa sẵn sàng.", "bad");
@@ -4040,7 +4043,7 @@ async function runTranslate() {
     const data = await res.json();
     if (!data.success) {
       const msg = data.is_scan
-        ? "PDF này là bản scan (không có text thật) — tính năng dịch giữ layout chỉ hỗ trợ PDF có text. Hãy chạy Searchable/OCR trước."
+        ? window.Edition.say("PDF này là bản scan (không có text thật) — tính năng dịch giữ layout chỉ hỗ trợ PDF có text. Hãy chạy Searchable/OCR trước.")
         : "Dịch lỗi: " + (data.error || data.detail || "không rõ");
       toast(msg, "bad");
       return;
@@ -4117,7 +4120,7 @@ async function runOffice() {
     const data = await res.json();
     if (!data.success) {
       const msg = data.is_scan
-        ? 'PDF này là bản scan (không có text thật) — hãy chạy "OCR văn bản" trong Công cụ trước rồi thử lại.'
+        ? window.Edition.say('PDF này là bản scan (không có text thật) — hãy chạy "OCR văn bản" trong Công cụ trước rồi thử lại.')
         : "Xuất Office lỗi: " + (data.error || data.detail || "không rõ");
       toast(msg, "bad");
       return;
@@ -4951,7 +4954,7 @@ async function openSettings() {
   input.type = "password";
 
   if (sidecar.state !== "ready" || !sidecar.base) {
-    status.textContent = "Engine đang khởi động — phần nhập API key sẽ sẵn sàng khi badge hiện 'OCR: sẵn sàng'.";
+    status.textContent = window.Edition.say("Engine đang khởi động — phần nhập API key sẽ sẵn sàng khi badge hiện 'OCR: sẵn sàng'.");
     input.disabled = true;
     ok.disabled = true;
     return;
@@ -4966,7 +4969,7 @@ async function openSettings() {
     setApiBadge(!!data.gemini_configured); // same fetch feeds the toolbar badge
     status.textContent = data.gemini_configured
       ? `Đã có key: ${data.gemini_key_masked}. Nhập key mới để thay.`
-      : "Chưa có key. Bóc tách và Dịch (AI) sẽ không chạy cho tới khi bạn nhập.";
+      : window.Edition.say("Chưa có key. Bóc tách và Dịch (AI) sẽ không chạy cho tới khi bạn nhập.");
     // Populate the model picker: current value + suggested choices.
     const mi = $("set-gemini-model");
     if (mi) {
@@ -5220,11 +5223,13 @@ function renderSidecarBadge() {
   if (!b) return;
   b.className = "badge dot " + sidecar.state;
   b.textContent = t(
-    sidecar.state === "ready"
-      ? "OCR: sẵn sàng"
-      : sidecar.state === "error"
-        ? "OCR: lỗi"
-        : "OCR: đang tải…",
+    window.Edition.say(
+      sidecar.state === "ready"
+        ? "OCR: sẵn sàng"
+        : sidecar.state === "error"
+          ? "OCR: lỗi"
+          : "OCR: đang tải…",
+    ),
   );
   // The tooltip has to spell out the LIMIT of this badge: it only covers the local
   // engine. Reading "OCR: sẵn sàng" as "everything works" is exactly the confusion
@@ -5233,7 +5238,9 @@ function renderSidecarBadge() {
     sidecar.state === "error"
       ? sidecar.error || t("Engine xử lý trên máy gặp lỗi.")
       : t(
-          "Engine xử lý trên máy: OCR, nén, tách, so sánh, sửa chữ. KHÔNG gồm tính năng AI — xem badge API bên cạnh.",
+          window.Edition.say(
+            "Engine xử lý trên máy: OCR, nén, tách, so sánh, sửa chữ. KHÔNG gồm tính năng AI — xem badge API bên cạnh.",
+          ),
         );
 }
 
@@ -5253,11 +5260,11 @@ function setApiBadge(configured) {
   if (configured === true) {
     b.className = "badge badge-btn dot ready";
     b.textContent = t("API: đã có key");
-    b.title = t("Đã có API key — Bóc tách và Dịch (AI) dùng được. Bấm để đổi key.");
+    b.title = t(window.Edition.say("Đã có API key — Bóc tách và Dịch (AI) dùng được. Bấm để đổi key."));
   } else if (configured === false) {
     b.className = "badge badge-btn dot starting";
     b.textContent = t("API: chưa có key");
-    b.title = t("Chưa có API key — Bóc tách và Dịch (AI) sẽ không chạy. Bấm để nhập key.");
+    b.title = t(window.Edition.say("Chưa có API key — Bóc tách và Dịch (AI) sẽ không chạy. Bấm để nhập key."));
   } else {
     b.className = "badge badge-btn dot off";
     b.textContent = "API: …";

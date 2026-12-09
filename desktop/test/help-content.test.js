@@ -209,6 +209,71 @@ const listed = new Set((keyBlock ? keyBlock.keys : []).map(([k]) => (typeof k ==
 for (const k of TOOL_KEYS) check(`tool key ${k} is documented`, listed.has(k));
 check("no extra tool keys listed", listed.size === TOOL_KEYS.length, `${listed.size} rows`);
 
+// ---- 9. bản Lite (BI-147) ---------------------------------------------------
+//
+// Bản Lite không có OCR / Bóc tách ⇒ hướng dẫn không được hứa chúng. Bản Full phải giữ NGUYÊN VĂN.
+
+group("edition: lite");
+const { LITE_RULES, forEdition } = help;
+check("Full: forEdition trả về chính SECTIONS (không đổi một byte)", forEdition(SECTIONS, "full") === SECTIONS);
+check("không rõ edition ⇒ Full", forEdition(SECTIONS, undefined) === SECTIONS);
+
+const allPairs = [];
+(function collect(n) {
+  if (n == null || typeof n === "string") return;
+  if (Array.isArray(n)) return n.forEach(collect);
+  if (typeof n.vi === "string") return allPairs.push(n);
+  Object.values(n).forEach(collect);
+})(SECTIONS);
+for (const r of LITE_RULES) {
+  const key = r.eq !== undefined ? r.eq : r.at;
+  const n = allPairs.filter((p) => (r.eq !== undefined ? p.vi === r.eq : p.vi.startsWith(r.at))).length;
+  check(`luật Lite "${key.slice(0, 40)}" khớp ĐÚNG 1 câu trong SECTIONS`, n === 1, `khớp ${n}`);
+  if (r.sub) {
+    const p = allPairs.find((q) => (r.eq !== undefined ? q.vi === r.eq : q.vi.startsWith(r.at)));
+    check(`luật sub "${key.slice(0, 40)}": đoạn tiếng Việt còn trong nguồn`, !!p && p.vi.includes(r.sub[0][0]));
+    check(`luật sub "${key.slice(0, 40)}": đoạn tiếng Anh còn trong nguồn`, !!p && p.en.includes(r.sub[1][0]));
+  }
+  if (r.set) check(`luật set "${key.slice(0, 40)}" có đủ vi + en`, !!(r.set.vi && r.set.en));
+}
+
+const lite = forEdition(SECTIONS, "lite");
+check("Lite: không đổi số phần (mục lục giữ nguyên)", lite.length === SECTIONS.length);
+check("Lite: SECTIONS gốc không bị sửa tại chỗ", JSON.stringify(SECTIONS).includes("**OCR văn bản**"));
+const litePairs = [];
+(function collect2(n) {
+  if (n == null || typeof n === "string") return;
+  if (Array.isArray(n)) return n.forEach(collect2);
+  if (typeof n.vi === "string") return litePairs.push(n);
+  Object.values(n).forEach(collect2);
+})(lite);
+check("Lite: có ít chuỗi hơn Full (đã bỏ mục)", litePairs.length < allPairs.length, `${litePairs.length} vs ${allPairs.length}`);
+// Cho phép đúng những câu NÓI RÕ là không có OCR; mọi nhắc OCR / Bóc tách / Searchable khác là hứa hão.
+const ALLOWED = [
+  /không có OCR/g, /Lite has no OCR/g, /has no OCR/g, /no OCR/g, /\*\*không có OCR\*\*/g,
+  /bản đầy đủ mới có OCR và Bóc tách/g, /OCR and contract extraction are in the full edition/g,
+];
+for (const p of litePairs) {
+  for (const l of ["vi", "en"]) {
+    let s = p[l];
+    for (const re of ALLOWED) s = s.replace(re, "");
+    const m = s.match(/OCR|Bóc tách|extraction|Searchable|searchable layer|lớp tìm kiếm/);
+    check(`Lite ${l}: không hứa OCR/Bóc tách — "${p[l].slice(0, 50)}…"`, !m, m ? `còn "${m[0]}"` : "");
+    check(`Lite ${l}: markup cân bằng`, ((s.match(/\*\*/g) || []).length % 2 === 0) && ((s.match(/`/g) || []).length % 2 === 0));
+  }
+}
+const tblRows = [];
+(function collect3(n) {
+  if (n == null || typeof n === "string") return;
+  if (Array.isArray(n)) return n.forEach(collect3);
+  if (n.table) tblRows.push(n.table);
+  Object.values(n).forEach(collect3);
+})(lite);
+for (const t of tblRows) for (const row of t.rows) check("Lite: hàng bảng còn đủ cột", row.length === t.head.length, `${row.length}/${t.head.length}`);
+const liteAi = lite.find((s) => s.id === "ai");
+check("Lite: phần AI đổi tên thành Dịch", liteAi && /Dịch/.test(liteAi.title.vi) && !/OCR/.test(liteAi.title.vi));
+check("Lite: phần AI không còn khối trơ trọi (đầu phần là tiêu đề)", liteAi && !!liteAi.blocks[0].h);
+
 // ---- result ----------------------------------------------------------------
 
 if (failures) {

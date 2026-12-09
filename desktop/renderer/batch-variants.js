@@ -351,7 +351,7 @@ if (typeof document !== "undefined") {
         const data = await find(state.bytes, token, o);
         if (!data.has_text) {
           stale();
-          setStatus(tr('PDF này không có chữ thật (bản scan) — chạy "OCR văn bản" trong Công cụ trước.'), "bad");
+          setStatus(tr(window.Edition.say('PDF này không có chữ thật (bản scan) — chạy "OCR văn bản" trong Công cụ trước.')), "bad");
           return;
         }
         bv.hits = data.hits || [];

@@ -242,7 +242,7 @@
         <!-- Ba quy trình chính, luôn hiện ở top-level -->
         <button id="btn-edit" class="ghost" disabled title="Chú thích & đánh dấu: tô sáng, ghi chú, khoanh mây, mũi tên, watermark, che thông tin (redact), điền form"><svg class="ic"><use href="#ic-message"/></svg>Chú thích</button>
         <button id="btn-text-edit" class="ghost" disabled title="Sửa trực tiếp chữ gốc của PDF (chỉ PDF có text thật, không phải scan)"><svg class="ic"><use href="#ic-type"/></svg>Sửa nội dung</button>
-        <button id="btn-ocr" class="ghost" disabled title="OCR + bóc tách trường dữ liệu (số hợp đồng, ngày, giá trị…) bằng AI"><svg class="ic"><use href="#ic-wand"/></svg>Bóc tách</button>
+        <button id="btn-ocr" data-ocr-only class="ghost" disabled title="OCR + bóc tách trường dữ liệu (số hợp đồng, ngày, giá trị…) bằng AI"><svg class="ic"><use href="#ic-wand"/></svg>Bóc tách</button>
 
         <div class="sep"></div>
 
@@ -252,7 +252,7 @@
           <button id="btn-tools" class="ghost" disabled title="Xử lý tài liệu: OCR văn bản, dịch, nén, so sánh, copy ảnh, khoá file"><svg class="ic"><use href="#ic-settings"/></svg>Công cụ<svg class="ic chev"><use href="#ic-chevron"/></svg></button>
           <div class="dropdown-menu" id="tools-menu" hidden>
             <div class="dd-head">Văn bản</div>
-            <button class="dd-item" id="btn-searchable" title="OCR thêm lớp text vô hình để tìm/bôi đen được"><svg class="ic"><use href="#ic-file-search"/></svg>OCR văn bản (tạo lớp tìm kiếm)…</button>
+            <button class="dd-item" id="btn-searchable" data-ocr-only title="OCR thêm lớp text vô hình để tìm/bôi đen được"><svg class="ic"><use href="#ic-file-search"/></svg>OCR văn bản (tạo lớp tìm kiếm)…</button>
             <button class="dd-item" id="btn-translate" title="Giữ layout, xuất file mới. Chỉ PDF có text thật."><svg class="ic"><use href="#ic-translate"/></svg>Dịch tài liệu (AI)…</button>
             <div class="dd-sep"></div>
             <div class="dd-head">Tài liệu</div>
@@ -429,7 +429,7 @@
         <button class="icon-only te-fmt" data-align="right" title="Căn phải — giữ mép phải của đoạn chữ gốc (cột số tiền)"><svg viewBox="0 0 16 16"><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="2" y1="3.5" x2="14" y2="3.5"/><line x1="6" y1="6.8" x2="14" y2="6.8"/><line x1="3" y1="10.1" x2="14" y2="10.1"/><line x1="8" y1="13.4" x2="14" y2="13.4"/></g></svg></button>
       </span>
       <div class="sep"></div>
-      <button id="te-ocr" disabled title="Nhận dạng lại chữ ô đang sửa bằng OCR — dùng khi chữ gốc bị lỗi font (.Vn cổ / lỗi giải mã)">OCR ô này</button>
+      <button id="te-ocr" data-ocr-only disabled title="Nhận dạng lại chữ ô đang sửa bằng OCR — dùng khi chữ gốc bị lỗi font (.Vn cổ / lỗi giải mã)">OCR ô này</button>
       <span id="te-hint" class="readout"></span>
       <div class="spacer"></div>
       <button id="te-apply" class="primary" disabled title="Ghi các sửa đổi vào tài liệu (Ctrl+Enter khi đang sửa 1 đoạn cũng lưu ngay)">Áp dụng</button>
@@ -499,7 +499,7 @@
         </div>
       </section>
 
-      <div class="ext-panel" id="ext-panel" hidden>
+      <div class="ext-panel" id="ext-panel" data-ocr-only hidden>
       <div class="ext-head">
         <b>Bóc tách hợp đồng</b>
         <button id="ext-close" class="link">Đóng</button>
@@ -1715,6 +1715,9 @@
          mọi file mở PDF, vì nó sửa prototype của parser. Xem renderer/pdflib-stream-length.js. -->
     <script src="pdflib-stream-length.js"></script>
     <script src="vendor/pdf.min.js"></script>
+    <!-- edition.js (BI-147, bản Lite không OCR): PHẢI đứng trước i18n.js — i18n ghi nhớ chuỗi gốc của từng nút lúc dựng sổ, nên
+         chữ của bản Lite phải được viết lại TRƯỚC đó. Bản Full: không làm gì. -->
+    <script src="edition.js"></script>
     <script src="i18n.js"></script>
     <script src="page-range.js"></script>
     <!-- page-nup.js: ghép nhiều trang vào một tờ. Chỉ gắn window.PageNup, app.js gọi lúc bấm

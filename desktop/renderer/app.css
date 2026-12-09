@@ -1685,3 +1685,8 @@ body.span-dragging, body.span-dragging * { cursor: grabbing !important; user-sel
   }
   @page { margin: 0; }
 }
+
+/* BI-147: bản Lite không có OCR. renderer/edition.js đặt data-edition="lite" lên <html>; các phần tử đánh dấu
+   data-ocr-only (nút Bóc tách, mục OCR văn bản, "OCR ô này", bảng Bóc tách) biến mất nhưng vẫn ở trong DOM —
+   app.js còn đọc/ghi .disabled của chúng mỗi lần updateToolbar. Bản Full: không khớp luật nào. */
+html[data-edition="lite"] [data-ocr-only] { display: none !important; }

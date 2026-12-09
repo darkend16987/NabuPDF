@@ -22,6 +22,12 @@ const SignedScan = require("./signed-scan");
 const SignedSave = require("./signed-save"); // BI-130: lưu nối thêm cho file đã ký
 const AtomicWrite = require("./atomic-write"); // BI-136: ghi tạm + fsync + đổi tên, không bao giờ cắt cụt file đích
 const ShellCombine = require("./shell-combine");
+const { resolveEdition } = require("./edition"); // BI-147: "full" | "lite" (lite = không OCR)
+
+// Đọc MỘT lần lúc nạp: package.json của app (trong asar khi đã đóng gói) mang `nabuEdition` do
+// electron-builder-lite.yml chèn vào. Menu, IPC "app:edition" và renderer đều lấy từ hằng này, không tự suy ra.
+const EDITION = resolveEdition(require("../package.json"), process.env, app.isPackaged);
+const IS_LITE = EDITION === "lite";
 
 // BI-141: móc kiểm thử cho bộ khung e2e (desktop/e2e) — trả lời hộp thoại native từ một file kịch bản. CHỈ nạp khi có
 // biến môi trường NABU_TEST_HOOKS; không có thì dòng này không làm gì. Vá đúng đối tượng `dialog` dùng chung, nên phủ
@@ -652,8 +658,12 @@ function buildMenu(lang) {
     {
       label: L.tools,
       submenu: [
-        { label: L.extractAI, click: send("extractAI") },
-        { label: L.searchable, click: send("searchable") },
+        // BI-147: bản Lite không có OCR ⇒ không có hai mục này trong menu (không chỉ ẩn nút: menu gọi lệnh
+        // thẳng, không đi qua nút nào — cùng lý do BI-26).
+        ...(IS_LITE ? [] : [
+          { label: L.extractAI, click: send("extractAI") },
+          { label: L.searchable, click: send("searchable") },
+        ]),
         { label: L.translate, click: send("translate") },
         { type: "separator" },
         { label: L.compress, click: send("compress") },
@@ -990,7 +1000,14 @@ ipcMain.handle("app:info", () => ({
   version: app.getVersion(),
   packaged: app.isPackaged,
   portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
+  edition: EDITION,
 }));
+
+// BI-147: preload hỏi ĐỒNG BỘ ngay lúc nạp để renderer biết edition trước khi script đầu tiên của trang chạy
+// (không có khung hình nào thoáng hiện nút OCR rồi mới ẩn). Giá trị là hằng, nên đồng bộ không tốn gì.
+ipcMain.on("app:edition", (e) => {
+  e.returnValue = EDITION;
+});
 
 // ---- IPC: file dialogs ---------------------------------------------------
 //

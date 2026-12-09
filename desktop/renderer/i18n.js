@@ -631,6 +631,19 @@
     "OCR: sẵn sàng": "OCR: ready",
     "OCR: đang tải…": "OCR: loading…",
     "OCR: lỗi": "OCR: error",
+    // --- bản Lite (BI-147): renderer/edition.js viết lại chữ OCR; mỗi chuỗi mới cần mục EN ở đây ---
+    "Engine: sẵn sàng": "Engine: ready",
+    "Engine: đang tải…": "Engine: loading…",
+    "Engine: lỗi": "Engine: error",
+    "Engine xử lý trên máy: nén, tách, so sánh, sửa chữ. KHÔNG gồm tính năng AI — xem badge API bên cạnh.":
+      "On-device engine: compress, split, compare, edit text. Does NOT cover the AI feature — see the API badge next to it.",
+    "Đã có API key — Dịch (AI) dùng được. Bấm để đổi key.":
+      "API key set — Translate (AI) is available. Click to change it.",
+    "Chưa có API key — Dịch (AI) sẽ không chạy. Bấm để nhập key.":
+      "No API key — Translate (AI) will not run. Click to enter one.",
+    "Cài đặt — API key cho Dịch AI": "Settings — API key for AI translation",
+    "Chọn hoặc gõ tên model Gemini dùng cho Dịch": "Pick or type the Gemini model used for translation",
+    "Văn bản (nhanh)": "Text (fast)",
     "API: đã có key": "API: key set",
     "API: chưa có key": "API: no key",
     "Engine xử lý trên máy": "On-device processing engine",

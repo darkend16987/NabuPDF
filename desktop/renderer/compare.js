@@ -120,7 +120,7 @@
         ? "Đang so sánh bản vẽ (ghép trang + diff hình ảnh)…"
         : mode === "text"
           ? "Đang so sánh văn bản…"
-          : "Đang so sánh (có thể OCR — tài liệu nhiều trang sẽ lâu)…"
+          : window.Edition.say("Đang so sánh (có thể OCR — tài liệu nhiều trang sẽ lâu)…")
     );
     try {
       const endpoint = mode === "drawing" ? "/compare-drawings" : "/compare";

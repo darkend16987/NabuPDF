@@ -189,7 +189,7 @@
         // face. The click path OCRs it first — make the user go through that.
         if (sp.suspect && !te.edits[sp.id]) {
           cleanup();
-          toast("Chữ lỗi font — bấm vào ô để OCR lấy lại chữ đúng rồi mới di chuyển.", "bad");
+          toast(window.Edition.say("Chữ lỗi font — bấm vào ô để OCR lấy lại chữ đúng rồi mới di chuyển."), "bad");
           return;
         }
         dragging = true;
@@ -359,7 +359,7 @@
       box.style.width = bw + "px";
       box.style.height = bh + "px";
       box.title = sp.suspect
-        ? "Chữ lỗi font — bấm để tự OCR lấy lại chữ đúng"
+        ? window.Edition.say("Chữ lỗi font — bấm để tự OCR lấy lại chữ đúng")
         : "Bấm để sửa · kéo để di chuyển: " + sp.text;
       box.dataset.id = String(sp.id);
       // Preview of what Áp dụng will write at the new place — plain DOM text, one node
@@ -447,7 +447,8 @@
     $("te-ocr").disabled = false;
     // Suspect spans (legacy/broken font) carry garbled text — recover via OCR the
     // moment the box is opened, so the user sees the real Vietnamese to edit.
-    if (sp.suspect && !te.edits[sp.id]) ocrSpan(sp, ta);
+    // BI-147: bản Lite không có OCR — mở ô chữ lỗi font thì để nguyên chữ đọc ra cho người dùng tự gõ lại.
+    if (sp.suspect && !te.edits[sp.id] && !window.Edition.lite) ocrSpan(sp, ta);
 
     let done = false;
     // Stage the edit into te.edits. Keeps it if text OR style changed from the
@@ -600,7 +601,7 @@
       return;
     }
     if (!data.has_text) {
-      toast("Trang này là ảnh scan — không có chữ để sửa. Hãy dùng Searchable hoặc Bóc tách.", "bad");
+      toast(window.Edition.say("Trang này là ảnh scan — không có chữ để sửa. Hãy dùng Searchable hoặc Bóc tách."), "bad");
       return;
     }
 
@@ -626,6 +627,7 @@
   // automatically when a suspect box is opened, and on demand via the "OCR ô này"
   // button. Sends the UNROTATED bbox — the sidecar handles page rotation.
   async function ocrSpan(sp, ta) {
+    if (window.Edition.lite) return; // BI-147: Lite không có OCR (nút "OCR ô này" cũng bị ẩn)
     if (!ta || typeof sidecar === "undefined" || sidecar.state !== "ready" || !sidecar.base) {
       toast("Engine OCR chưa sẵn sàng.", "bad");
       return;

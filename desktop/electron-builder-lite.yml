@@ -1,0 +1,71 @@
+# Nabu PDF LITE — bản không có OCR (BI-147). Dựng bằng:  npm run build:lite   (phát hành: npm run release:lite)
+#
+# Đây là một file ĐỘC LẬP, không `extends` electron-builder.yml: electron-builder gộp mảng theo chỉ số chứ không
+# nối, nên `extraResources` kế thừa sẽ lặng lẽ trỏ sidecar về dist/sidecar (có OCR). Chép ~40 dòng rẻ hơn một lần
+# đóng nhầm sidecar. test/edition.test.js ghim mọi chỗ HAI file này PHẢI khác nhau và mọi chỗ phải giống.
+#
+# Lite là MỘT APP RIÊNG, cài song song được với Full, nên những thứ sau không được dùng chung:
+#   · appId / productName / tên thư mục dữ liệu (extraMetadata.name) — cài Lite không đè Full, cài đặt và
+#     chữ ký đã lưu của Full không bị Lite đọc nhầm, ổ khoá single-instance không tranh nhau;
+#   · kênh cập nhật tự động (publish.repo): app-update.yml bị ghi CỨNG vào bộ cài — Lite mà trỏ NabuPDF-Releases
+#     thì mỗi máy Lite sẽ tự "nâng cấp" thành bản Full ~455 MB ở lần mở kế tiếp, không cách nào gọi lại;
+#   · khoá registry của menu chuột phải (build/installer-lite.nsh) — không thì hai bản đè nhau.
+appId: com.nabupdf.lite
+productName: Nabu PDF Lite
+copyright: © 2026 Nabu PDF
+
+fileAssociations:
+  - ext: pdf
+    name: PDF Document
+    description: PDF
+    role: Viewer
+    icon: build/icon.ico
+
+directories:
+  output: dist-app-lite
+  buildResources: build
+
+files:
+  - src/**/*
+  - renderer/**/*
+  - package.json
+
+# Chèn vào package.json BÊN TRONG bộ cài (src/edition.js đọc nabuEdition; `name` quyết định userData và thư mục
+# updater). Bản Full không có hai trường này nên mặc định là Full — không ai phải nhớ đặt cờ.
+extraMetadata:
+  name: nabu-pdf-lite
+  nabuEdition: lite
+
+extraResources:
+  # Sidecar KHÔNG OCR (npm run build:sidecar:lite). Không phải ../dist/sidecar.
+  - from: ../dist-lite/sidecar
+    to: sidecar
+  - from: dist-helper
+    to: signing-helper
+  - from: ../LICENSE
+    to: LICENSE.txt
+  - from: ../THIRD-PARTY-LICENSES.txt
+    to: THIRD-PARTY-LICENSES.txt
+
+# Repo phát hành RIÊNG của Lite (xem ghi chú đầu file). Tạo repo trước khi `release:lite` lần đầu.
+publish:
+  provider: github
+  owner: darkend16987
+  repo: NabuPDF-Lite-Releases
+
+win:
+  icon: build/icon.ico
+  # Chưa ký số — cùng tình trạng bản Full (xem SIGNING.md).
+  target:
+    - target: nsis
+  artifactName: NabuPDF-Lite-${version}-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  shortcutName: Nabu PDF Lite
+  # Khoá registry riêng (NabuCombineLite) — xem build/installer-lite.nsh.
+  include: build/installer-lite.nsh

@@ -512,7 +512,7 @@ if (typeof document !== "undefined") {
           fr.cur = -1;
           drawAllLayers();
           setSticky(
-            tr('PDF này không có chữ thật (bản scan) — chạy "OCR văn bản" trong Công cụ trước.'),
+            tr(window.Edition.say('PDF này không có chữ thật (bản scan) — chạy "OCR văn bản" trong Công cụ trước.')),
             "bad"
           );
           return;

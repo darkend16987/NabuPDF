@@ -143,6 +143,16 @@ The SAME files, byte for byte — do NOT rebuild between the two publishes, or t
 repos would serve different binaries under one version number and `latest.yml`'s sha512
 would disagree with whichever `.exe` a user happened to fetch.
 
+## 7c. Lite edition (no OCR) — only when asked, SEPARATE channel (BI-147)
+
+`/deploy` above ships the FULL app and never touches Lite. Lite has its own repo
+`darkend16987/NabuPDF-Lite-Releases` and its own build; see "Bản Lite" in
+[desktop/RELEASE.md](desktop/RELEASE.md). Never point Lite's `publish.repo` at
+`NabuPDF-Releases` (auto-update would turn Lite into Full). Steps: `npm run build:sidecar:lite`
+→ `npm run build:lite` (background!) → `npm run checksums:lite` → `gh release create v<ver>
+--repo darkend16987/NabuPDF-Lite-Releases` with the 4 assets from `desktop/dist-app-lite/`.
+Do not delete Full releases; do not delete Lite's previous release unless asked.
+
 ## 8. Report
 
 Summarize: version shipped, test result, whether the sidecar was rebuilt, files

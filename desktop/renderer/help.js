@@ -1007,6 +1007,153 @@
     },
   ];
 
+  // ---- bản Lite (BI-147) ----------------------------------------------------
+  //
+  // Bản Lite không có OCR và không có Bóc tách, nên hướng dẫn KHÔNG được hứa những thứ đó. Thay vì rải cờ vào
+  // từng khối của SECTIONS (bản Full phải giữ NGUYÊN VĂN), mọi khác biệt của Lite nằm ở MỘT bảng luật dưới đây,
+  // áp lên một bản sao lúc dựng. Mỗi luật nhắm vào MỘT chuỗi tiếng Việt đã đọc trong SECTIONS:
+  //   at: "<tiền tố>" | eq: "<đúng nguyên chuỗi>"  — chọn cặp {vi,en} (test đòi đúng 1 cặp khớp)
+  //   drop            — bỏ khối / mục / hàng chứa cặp đó
+  //   set: {vi,en}    — thay cả cặp
+  //   sub: [[viTừ, viThành], [enTừ, enThành]] — sửa một đoạn trong cặp
+  // Đổi câu gốc ⇒ luật không còn khớp ⇒ help-content.test.js đỏ (không để Lite lặng lẽ hiện lại chữ OCR).
+  const LITE_RULES = [
+    // -- bắt đầu / hai badge
+    { at: "Nabu PDF chạy **trên máy bạn**", set: T(
+        "Nabu PDF **Lite** chạy **trên máy bạn** và **không có OCR** (bản đầy đủ mới có OCR và Bóc tách). Mọi việc xem, sửa, ghép/tách, chú thích, ký số đều không gửi file đi đâu. Chỉ **Dịch tài liệu** cần mạng, vì tính năng đó gọi AI Google Gemini.",
+        "Nabu PDF **Lite** runs **on your own machine** and has **no OCR** (OCR and contract extraction are in the full edition). Viewing, editing, merging/splitting, annotating and signing never send your file anywhere. Only **Dịch tài liệu** (translation) needs the internet, because it calls Google Gemini."
+      ) },
+    { at: "**OCR** — engine xử lý", set: T(
+        "**Engine** — bộ xử lý chạy trên máy. Sẵn sàng ngay khi mở app, không phải tải model. Đốm **đầy** = sẵn sàng.",
+        "**Engine** — the local processing engine. It is ready as soon as the app opens, with no models to download. A **filled** dot means ready."
+      ) },
+    { at: "**API** — key AI cho Bóc tách / Dịch.", set: T(
+        "**API** — key AI cho Dịch. Bấm vào badge để nhập key. Không có key thì mọi tính năng PDF vẫn dùng bình thường.",
+        "**API** — the AI key for translation. Click the badge to enter one. Without a key, every PDF feature still works normally."
+      ) },
+    // -- xem
+    { at: "`Ctrl+F` đưa con trỏ vào ô tìm.", sub: [
+        [" PDF scan cần chạy **OCR văn bản** trước mới tìm được chữ.", " PDF scan (ảnh) không có chữ để tìm — bản Lite không có OCR."],
+        [" Scanned PDFs need **OCR văn bản** run on them first before there is any text to find.", " Scanned PDFs (images) have no text to find — the Lite edition has no OCR."],
+      ] },
+    // -- chú thích
+    { at: "**Tô sáng theo chữ**", sub: [
+        [" (PDF xuất từ Word/CAD hoặc bản scan đã OCR)", " (PDF xuất từ Word/CAD)"],
+        [" (a PDF exported from Word/CAD, or a scan that has been OCR'd)", " (a PDF exported from Word/CAD)"],
+      ] },
+    // -- sửa nội dung
+    { at: "❌ **PDF scan**", sub: [
+        ["App sẽ báo và bạn nên dùng **OCR văn bản** hoặc **Bóc tách** thay thế.", "App sẽ báo. Bản Lite không có OCR nên không đọc được chữ trong ảnh — cần bản đầy đủ."],
+        ["The app says so; use **OCR văn bản** or **Bóc tách** instead.", "The app says so. The Lite edition has no OCR, so it cannot read text inside images — you need the full edition."],
+      ] },
+    { at: "**OCR ô này**", drop: true },
+    { at: "**Ba giới hạn cần biết.**", sub: [
+        ["bản scan phải chạy **OCR văn bản** trước", "bản scan (ảnh) không có chữ để thay (bản Lite không có OCR)"],
+        ["run **OCR văn bản** on a scan first", "a scan (image) has no text to replace — the Lite edition has no OCR"],
+      ] },
+    // -- phần "OCR, Bóc tách & Dịch" → chỉ còn Dịch + key
+    { eq: "OCR, Bóc tách & Dịch", set: T("Dịch tài liệu (AI)", "Translate document (AI)") },
+    { eq: "OCR văn bản (tạo lớp tìm kiếm)", drop: true },
+    { at: "**Công cụ ▾ → OCR văn bản**", drop: true },
+    { eq: "Bóc tách hợp đồng (OCR + AI)", set: T("Nhập API key Gemini", "Enter the Gemini API key") },
+    { at: "Nút **Bóc tách** đọc hợp đồng", drop: true },
+    { at: "Trong bảng Bóc tách:", drop: true },
+    { at: "Kết quả **xuất ra Excel / CSV / JSON**", drop: true },
+    { at: "**Công cụ ▾ → Dịch tài liệu**", sub: [
+        ["nếu là scan thì chạy **OCR văn bản** trước", "bản Lite không có OCR"],
+        ["run **OCR văn bản** on those first", "the Lite edition has no OCR"],
+      ] },
+    { at: "Không nhập API key thì **mọi**", set: T(
+        "Không nhập API key thì **mọi** tính năng PDF vẫn chạy bình thường. Chỉ **Dịch** mới cần.",
+        "Without an API key, **every** PDF feature still works. Only **translation** needs one."
+      ) },
+    // -- so sánh
+    { at: "**Công cụ ▾ → So sánh 2 file PDF**", sub: [
+        [" PDF scan sẽ được OCR để so sánh (chậm hơn).", " Chỉ so sánh được PDF có chữ thật (bản Lite không có OCR cho bản scan)."],
+        [" Scans are OCR'd first to be comparable (slower).", " Only PDFs with real text can be compared (the Lite edition has no OCR for scans)."],
+      ] },
+    { at: "**Tự động** — dùng text, tự OCR", set: T(
+        "**Văn bản** — so sánh theo chữ có sẵn trong PDF (nhanh).",
+        "**Text** — compares the text already in the PDFs (fast)."
+      ) },
+    // -- xuất Office
+    { at: "**Xuất ra Office (Word / Excel / CSV)**", sub: [
+        ["; nếu là scan thì chạy **OCR văn bản** trước.", ", không xuất được bản scan (ảnh) — bản Lite không có OCR."],
+        ["; run **OCR văn bản** on a scan first.", ", so a scan (image) cannot be exported — the Lite edition has no OCR."],
+      ] },
+    // -- bảng "cần mạng?"
+    { eq: "Hoàn toàn offline, không cần engine OCR.", set: T("Hoàn toàn offline.", "Fully offline.") },
+    { eq: "Cần engine", set: T("Không", "No") },
+    { at: "Cần badge OCR sẵn sàng.", set: T(
+        "Chạy offline. Bản scan (ảnh) không so sánh được.",
+        "Runs offline. Scanned images cannot be compared."
+      ) },
+    { at: "**OCR văn bản** (lớp tìm kiếm)", drop: true },
+    { at: "**Bóc tách** hợp đồng · **Dịch tài liệu**", set: T("**Dịch tài liệu**", "**Translation**") },
+    { at: "Cần model OCR **và** API key AI.", set: T(
+        "Cần API key AI. Đây là tính năng duy nhất gửi nội dung ra ngoài.",
+        "Needs an AI key. It is the only feature that sends content outside."
+      ) },
+    // -- sự cố thường gặp
+    { at: "Badge kẹt ở", drop: true },
+    { eq: "\"OCR: lỗi\"", drop: true },
+    { eq: "Bóc tách báo thiếu key", set: T("Dịch báo thiếu key", "Translation says the key is missing") },
+    { at: "Trang không có ký tự nào để sửa. Dùng **OCR văn bản**", set: T(
+        "Trang không có ký tự nào để sửa. Bản Lite không có OCR — cần bản đầy đủ.",
+        "There are no characters to edit. The Lite edition has no OCR — you need the full edition."
+      ) },
+    { eq: "App mở chậm lần đầu", drop: true },
+    { eq: "Máy yếu, OCR chậm", drop: true },
+  ];
+
+  const DROP = { drop: true };
+
+  function liteRuleFor(pair) {
+    for (const r of LITE_RULES) {
+      if (r.eq !== undefined ? pair.vi === r.eq : pair.vi.startsWith(r.at)) return r;
+    }
+    return null;
+  }
+
+  function litePair(pair) {
+    const r = liteRuleFor(pair);
+    if (!r) return pair;
+    if (r.drop) return DROP;
+    if (r.set) return { vi: r.set.vi, en: r.set.en };
+    const [[vf, vt], [ef, et]] = r.sub;
+    return { vi: pair.vi.replace(vf, vt), en: pair.en.replace(ef, et) };
+  }
+
+  // Bản sao đã áp luật Lite. Cặp bị `drop` kéo theo cả thứ chứa nó: một mục của danh sách thì bỏ mục, một ô của
+  // bảng thì bỏ cả hàng, một khối {h|p|note} thì bỏ khối; danh sách / bảng hết mục thì bỏ luôn khối.
+  function liteWalk(node, inRow) {
+    if (node == null || typeof node === "string") return node;
+    if (Array.isArray(node)) {
+      const out = node.map((x) => liteWalk(x, false));
+      if (inRow) return out.includes(DROP) ? DROP : out;
+      return out.filter((x) => x !== DROP);
+    }
+    if (typeof node !== "object") return node;
+    if (typeof node.vi === "string" && typeof node.en === "string") return litePair(node);
+    const out = {};
+    for (const k of Object.keys(node)) {
+      const v = k === "rows" ? node.rows.map((row) => liteWalk(row, true)).filter((x) => x !== DROP) : liteWalk(node[k], false);
+      if (v === DROP) return DROP;
+      out[k] = v;
+    }
+    if (Array.isArray(out.ul) && out.ul.length === 0) return DROP;
+    if (out.table && out.table.rows.length === 0) return DROP;
+    return out;
+  }
+
+  // Full → trả về CHÍNH SECTIONS (không sao chép, không đổi một byte). Lite → bản đã lọc.
+  function forEdition(sections, edition) {
+    return edition === "lite" ? liteWalk(sections, false) : sections;
+  }
+
+  const edition = () =>
+    typeof window !== "undefined" && window.desktop && window.desktop.edition === "lite" ? "lite" : "full";
+
   // ---- rendering ------------------------------------------------------------
 
   let built = false;
@@ -1114,7 +1261,7 @@
     const search = byId("help-search");
     if (search) search.placeholder = L(UI.search);
 
-    SECTIONS.forEach((sec, i) => {
+    forEdition(SECTIONS, edition()).forEach((sec, i) => {
       const link = document.createElement("button");
       link.type = "button";
       link.className = "help-toc-item" + (i === 0 ? " active" : "");
@@ -1277,5 +1424,5 @@
     }
   }
   if (typeof window !== "undefined") window.Help = { open, close };
-  if (typeof module !== "undefined" && module.exports) module.exports = { SECTIONS, UI, fold, fmt, T };
+  if (typeof module !== "undefined" && module.exports) module.exports = { SECTIONS, UI, fold, fmt, T, LITE_RULES, forEdition };
 })();

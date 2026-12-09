@@ -69,3 +69,17 @@ Release mới nhất, OTA vẫn chạy.
 
 Bản OTA tải về vẫn **unsigned** → khi installer chạy lúc cập nhật, Windows có thể
 lại hiện SmartScreen. Ký số (xem `SIGNING.md`) sẽ làm bước cập nhật mượt hoàn toàn.
+
+## Bản Lite (không OCR) — kênh phát hành RIÊNG (BI-147)
+
+Bản Lite là một **app riêng** (appId `com.nabupdf.lite`, tên "Nabu PDF Lite", thư mục dữ liệu riêng), cài song song
+với bản đầy đủ được. Cùng một cây mã; khác ở sidecar (không thư viện OCR), `electron-builder-lite.yml` và các nút OCR bị ẩn.
+
+- **Repo phát hành riêng:** `darkend16987/NabuPDF-Lite-Releases` (xem `publish` trong `electron-builder-lite.yml`).
+  **Không bao giờ** trỏ Lite vào `NabuPDF-Releases`: `app-update.yml` nằm trong bộ cài, Lite sẽ tự cập nhật thành bản đầy đủ.
+- **Dựng:** `npm run build:sidecar:lite` (gốc repo `dist-lite/`) → `npm run build:lite` (đầu ra `desktop/dist-app-lite/`:
+  `NabuPDF-Lite-<ver>-x64.exe`, `.blockmap`, `latest.yml`) → `npm run checksums:lite`.
+  `prebuild:lite` chặn khi sidecar Lite cũ hơn mã (`check-sidecar-fresh.js --edition lite`).
+- **Phát hành:** `gh release create v<ver> --repo darkend16987/NabuPDF-Lite-Releases` kèm đủ 4 file trên (như bản đầy đủ).
+  Bản Lite và bản đầy đủ có thể đi **số phiên bản khác nhau**; không xoá/đụng release của bên kia.
+- **Build dài ⇒ chạy nền**, rồi kiểm file trên đĩa (CLAUDE.md "Môi trường Windows").

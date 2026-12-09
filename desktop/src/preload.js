@@ -5,6 +5,9 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 // Safe, minimal surface exposed to the renderer. No Node, no fs — just the few
 // main-process capabilities the PDF UI needs.
 contextBridge.exposeInMainWorld("desktop", {
+  // "full" | "lite" (BI-147). Đồng bộ, hằng số: renderer/edition.js đọc nó trước mọi script khác.
+  edition: ipcRenderer.sendSync("app:edition"),
+
   // --- OCR sidecar status (lazy; PDF features don't depend on it) ---
   getSidecarStatus: () => ipcRenderer.invoke("sidecar:status"),
   restartSidecar: () => ipcRenderer.invoke("sidecar:restart"),
