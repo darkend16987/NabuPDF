@@ -492,6 +492,20 @@
       <section class="viewer" id="viewer">
         <div class="empty" id="empty-state">
           <div class="empty-icon"><svg class="ic"><use href="#ic-file-search"/></svg></div>
+          <!-- BI-150: file được giao cho tab này đang đọc chậm / không đọc được. Mọi câu nằm sẵn ở đây để
+               i18n dịch như chữ tĩnh; app.js (setOpenStatus) chỉ chọn câu nào hiện. -->
+          <div id="open-status" class="open-status" role="status" hidden>
+            <h2 data-open="waiting">Đang đọc file…</h2>
+            <h2 data-open="failed">Chưa mở được file</h2>
+            <p id="open-status-name" class="open-status-name"></p>
+            <p data-open="waiting">Ổ đĩa phản hồi chậm hoặc file đang bị chương trình khác giữ. Nabu sẽ tự mở ngay khi đọc được.</p>
+            <p data-open="missing">Không còn thấy file này trên đĩa. Có thể file đã bị đổi tên, chuyển chỗ hoặc xoá.</p>
+            <p data-open="timeout">Ổ đĩa không phản hồi. Hãy kiểm tra kết nối mạng hoặc ổ đĩa rồi thử lại.</p>
+            <p data-open="locked">File đang bị chương trình khác giữ. Hãy đóng chương trình đó rồi thử lại.</p>
+            <p data-open="denied">Windows không cho đọc file này. Hãy kiểm tra quyền truy cập rồi thử lại.</p>
+            <p data-open="unreadable">Không đọc được file này từ ổ đĩa.</p>
+            <p class="empty-actions" data-open="failed"><button id="open-retry" class="primary">Thử lại</button></p>
+          </div>
           <h2>Mở một file PDF để bắt đầu</h2>
           <p>Kéo–thả file vào đây, hoặc bấm <b>Mở</b>.</p>
           <p class="empty-actions"><button id="empty-combine" class="ghost"><svg class="ic"><use href="#ic-layers"/></svg>Gộp nhiều PDF thành một file…</button></p>

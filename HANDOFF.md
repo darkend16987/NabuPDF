@@ -6,6 +6,10 @@
 
 _Cập nhật: 2026-11-24 · v0.2.84 (bảo vệ file đã ký + ghi nguyên tử + nút Hủy, ngay dưới) · v0.2.83 · v0.2.82 là bản trước đó_
 
+> **Sửa lỗi hiển thị và mở file (BI-148, BI-149, BI-150)** (2026-12-22; đã commit, **CHƯA push, CHƯA phát hành**; chỉ đổi JS, không cần build lại sidecar)
+> **BI-148** PDF Illustrator/Photoshop: hình Overlay trắng xoá, gradient bị ngắn · **BI-149** mở file khi Nabu đang thu nhỏ ra cửa sổ trống · **BI-150** ổ đĩa chậm/file bị khoá để lại tab trống không báo gì. Lưới mới: `npm run e2e -- blend-groups open-minimized open-slow`.
+> ⚠️ **Còn mở:** cả ba chưa thử trên bản đóng gói; BI-148 chưa in thử ra giấy; BI-150 chưa thử với NAS thật bị ngắt. `e2e` `i18n` và `recovery` từng đỏ khi chạy song song với bộ khác, xanh khi chạy riêng: đừng chạy song song.
+
 > **Nabu PDF Lite v0.2.85 — bản KHÔNG OCR, app riêng, kênh phát hành riêng** (2026-12-09; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
 > Sổ bất biến **BI-147** (`docs/REGRESSION-GUARD.md`) · commit sidecar `fd8350b` + commit giao diện/Electron · bản Full **vẫn là v0.2.84** (không phát hành lại). Lite = cùng cây mã, khác ở sidecar không OCR (`sidecar.spec` LITE), `desktop/electron-builder-lite.yml`, UI ẩn OCR/Bóc tách (`renderer/edition.js`, `help.js` `LITE_RULES`); **giữ Dịch AI**. Repo phát hành riêng `darkend16987/NabuPDF-Lite-Releases` (tuyệt đối không dùng chung repo với Full: `app-update.yml` nằm trong bộ cài). Dựng/phát hành: `desktop/RELEASE.md` mục "Bản Lite".
 > **Đo:** bộ cài Lite 235 MB (Full 585 MB) · chạy thử CHÍNH `win-unpacked` đã đóng gói: `/health ocr=false`, `POST /ocr`=501, `data-edition=lite`, nút OCR ẩn, badge "Engine: sẵn sàng" · JS 75/75 · Python 32/32 · `npm run e2e -- lite` (kèm đối chứng Full) đạt · đột biến edition 10/10, help 4/4. Trang chủ: phần tính năng rút từ 25 thẻ còn 9 thẻ một dòng; thêm nút tải bản Lite.

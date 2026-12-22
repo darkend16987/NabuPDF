@@ -422,6 +422,17 @@
     "Thu hết các nhánh": "Collapse every branch",
     "Chưa có tài liệu.": "No document open.",
     "Đang đọc dấu trang…": "Reading bookmarks…",
+    "Đang đọc file…": "Reading the file…",
+    "Chưa mở được file": "The file could not be opened",
+    "Ổ đĩa phản hồi chậm hoặc file đang bị chương trình khác giữ. Nabu sẽ tự mở ngay khi đọc được.": "The drive is slow to respond, or another program is holding the file. Nabu will open it as soon as it can be read.",
+    "Không còn thấy file này trên đĩa. Có thể file đã bị đổi tên, chuyển chỗ hoặc xoá.": "This file is no longer on the drive. It may have been renamed, moved or deleted.",
+    "Ổ đĩa không phản hồi. Hãy kiểm tra kết nối mạng hoặc ổ đĩa rồi thử lại.": "The drive is not responding. Check the network connection or the drive, then try again.",
+    "File đang bị chương trình khác giữ. Hãy đóng chương trình đó rồi thử lại.": "Another program is holding this file. Close that program, then try again.",
+    "Windows không cho đọc file này. Hãy kiểm tra quyền truy cập rồi thử lại.": "Windows will not allow this file to be read. Check its permissions, then try again.",
+    "Không đọc được file này từ ổ đĩa.": "This file could not be read from the drive.",
+    "Thử lại": "Try again",
+    "Đã đọc xong file": "Finished reading",
+    "Mở trong tab mới": "Open in a new tab",
     "Không đọc được dấu trang của tài liệu này.": "Couldn't read this document's bookmarks.",
     "Tài liệu này không có dấu trang.": "This document has no bookmarks.",
     "(không tên)": "(untitled)",
@@ -1028,7 +1039,7 @@
   // Elements whose text/attrs change at runtime — never register these, or a
   // language switch would overwrite their live value with stale static text.
   const SKIP_IDS = new Set([
-    "page-count", "sidecar-badge", "api-badge", "update-badge", "find-count",
+    "open-status-name", "page-count", "sidecar-badge", "api-badge", "update-badge", "find-count",
     "pos-title", "pos-hint", "i2p-count", "combine-summary",
     "cmp2-a-name", "cmp2-b-name",
     // Live "Tài liệu 82 MB · ước tính khoảng 16 giây" line in the Nén dialog: rewritten

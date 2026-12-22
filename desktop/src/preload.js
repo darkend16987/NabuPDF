@@ -134,6 +134,13 @@ contextBridge.exposeInMainWorld("desktop", {
     ipcRenderer.on("file:open", handler);
     return () => ipcRenderer.removeListener("file:open", handler);
   },
+  // The file handed to this tab is taking a while, or could not be read (BI-150). cb receives
+  // { path, name, state: "waiting" | "failed", reason? }; reasons: see SafeFs.readDocument.
+  onOpenStatus: (cb) => {
+    const handler = (_e, status) => cb(status);
+    ipcRenderer.on("file:open-status", handler);
+    return () => ipcRenderer.removeListener("file:open-status", handler);
+  },
   // A BATCH was handed to this tab by Explorer's "Gộp bằng Nabu PDF" verb: pre-fill
   // the merge dialog, do not open anything. cb receives
   // { files: [{ path, name, data: Uint8Array }], dropped }, where `dropped` is how

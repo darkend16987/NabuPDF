@@ -139,6 +139,31 @@ fs.writeFileSync(realFile, Buffer.from("%PDF-1.4 hello"));
     check("…and does not block or poison the one behind it", [nextOutcome, log3], ["ok", ["ran"]]);
   }
 
+  // ---- 3b. readDocument (BI-150) ------------------------------------------------------------------
+  {
+    const err = (code) => Object.assign(new Error(code), { code });
+    const file = { isFile: () => true };
+    const quick = { slowMs: 1000, statMs: 1000, retryDelays: [5, 5, 5] };
+    const failing = (code, times) => {
+      let n = 0;
+      return { stat: async () => file, readFile: async () => { if (n++ < times) throw err(code); return "bytes"; }, count: () => n };
+    };
+    check("readDocument: plain file → bytes, not waited", await SafeFs.readDocument("x", { ...quick, fsp: failing("EBUSY", 0) }), { data: "bytes", waited: false });
+    check("readDocument: locked for a moment → retried until it opens", await SafeFs.readDocument("x", { ...quick, fsp: failing("EBUSY", 3) }), { data: "bytes", waited: false });
+    const held = failing("EBUSY", 99);
+    check("readDocument: locked for good → 'locked', after a bounded number of tries", [await SafeFs.readDocument("x", { ...quick, fsp: held }), held.count()], [{ reason: "locked" }, 4]);
+    const gone = { n: 0, stat: async () => { gone.n++; throw err("ENOENT"); } };
+    check("readDocument: missing → at once, no retry", [await SafeFs.readDocument("x", { ...quick, fsp: gone }), gone.n], [{ reason: "missing" }, 1]);
+    check("readDocument: a folder is not a document", await SafeFs.readDocument("x", { ...quick, fsp: { stat: async () => ({ isFile: () => false }) } }), { reason: "missing" });
+    check("readDocument: refused by Windows → 'denied'", await SafeFs.readDocument("x", { ...quick, fsp: failing("EPERM", 99) }), { reason: "denied" });
+    check("readDocument: any other error → 'unreadable'", await SafeFs.readDocument("x", { ...quick, fsp: failing("EIO", 99) }), { reason: "unreadable" });
+    let slow = 0;
+    check("readDocument: a disk that never answers → 'timeout', having said it was slow once", [await SafeFs.readDocument("x", { slowMs: 10, statMs: 60, onSlow: () => slow++, fsp: { stat: never } }), slow], [{ reason: "timeout" }, 1]);
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 20);
+    check("readDocument: aborting stops the wait", await SafeFs.readDocument("x", { ...quick, signal: ctl.signal, fsp: { stat: never } }), { cancelled: true });
+  }
+
   // ---- 4. restore decisions (tabs.js) -----------------------------------------------------------
   {
     const state = { a: "exists", b: "missing", c: "timeout" };
@@ -182,9 +207,12 @@ fs.writeFileSync(realFile, Buffer.from("%PDF-1.4 hello"));
   const SafeFsProxy = {
     probe: (...a) => safeStub.probe(...a),
     isFile: (...a) => safeStub.isFile(...a),
+    // the real thing, reading through the stub disk, without the real waiting times
+    readDocument: (p, o) =>
+      SafeFs.readDocument(p, { ...o, slowMs: 150, retryDelays: [], fsp: { stat: fs.promises.stat, ...fsStub.promises } }),
   };
   // eslint-disable-next-line no-eval
-  const sendFileToView = eval(`(function(fs, path, SafeFs, ShellCombine, sendQueue){ return ${body("sendFileToView")}; })`)(fakeFs, path, SafeFsProxy, shellCombine, sendQueue);
+  const sendFileToView = eval(`(function(fs, path, SafeFs, ShellCombine, sendQueue, openRequests){ return ${body("sendFileToView")}; })`)(fakeFs, path, SafeFsProxy, shellCombine, sendQueue, new WeakMap());
   // eslint-disable-next-line no-eval
   const sendFileToPane = eval(`(function(fs, path, SafeFs, ShellCombine, sendQueue){ return ${body("sendFileToPane")}; })`)(fakeFs, path, SafeFsProxy, shellCombine, sendQueue);
   // eslint-disable-next-line no-eval
@@ -209,10 +237,14 @@ fs.writeFileSync(realFile, Buffer.from("%PDF-1.4 hello"));
 
     reset();
     await sendFileToView(wc(), path.join(tmp, "a.txt"));
-    await sendFileToView(wc(), path.join(tmp, "missing.pdf"));
     await sendFileToView(wc(), "");
-    await sendFileToView(wc(), tmp + "\\dir.pdf");
-    check("sendFileToView: non-pdf / missing / empty path → nothing sent, nothing thrown", sent, []);
+    check("sendFileToView: non-pdf / empty path → nothing sent, nothing thrown", sent, []);
+
+    const missing = path.join(tmp, "missing.pdf");
+    await sendFileToView(wc(), missing);
+    check("sendFileToView: a missing file is REPORTED, not swallowed (BI-150)", sent, [
+      { ch: "file:open-status", payload: { path: missing, name: "missing.pdf", state: "failed", reason: "missing" } },
+    ]);
 
     reset();
     await sendFileToView(null, realFile);
@@ -227,10 +259,27 @@ fs.writeFileSync(realFile, Buffer.from("%PDF-1.4 hello"));
     check("sendFileToView: renderer closed WHILE the disk was busy → nothing sent", sent, []);
 
     reset();
-    fsStub = { promises: { readFile: () => Promise.reject(new Error("EBUSY")) } };
+    fsStub = { promises: { readFile: () => Promise.reject(Object.assign(new Error("busy"), { code: "EBUSY" })) } };
     let threw = false;
     try { await sendFileToView(wc(), realFile); } catch (_) { threw = true; }
-    check("sendFileToView: unreadable file → swallowed, nothing sent", [threw, sent], [false, []]);
+    check("sendFileToView: a locked file does not throw, and says it is locked", [threw, sent.map((s) => [s.ch, s.payload.state, s.payload.reason])], [false, [["file:open-status", "failed", "locked"]]]);
+
+    // a slow disk: say so, then open — however long it takes (it used to give up at 3 s)
+    reset();
+    fsStub = { promises: { stat: async (p) => { await sleep(300); return fs.promises.stat(p); }, readFile: (p) => fs.promises.readFile(p) } };
+    await sendFileToView(wc(), realFile);
+    check("sendFileToView: slow disk → 'waiting', then the document, marked as waited for", sent.map((s) => [s.ch, s.payload.state || null, s.payload.waited || false]), [["file:open-status", "waiting", false], ["file:open", null, true]]);
+
+    // a disk that never answers must not hold up the next file, whichever moment it is asked for
+    for (const when of [0, 250]) {
+      reset();
+      fsStub = { promises: { stat: (p) => (p === "dead.pdf" ? never() : fs.promises.stat(p)), readFile: (p) => fs.promises.readFile(p) } };
+      const w = wc();
+      sendFileToView(w, "dead.pdf");
+      await sleep(when);
+      const outcome = await Promise.race([sendFileToView(w, realFile).then(() => "opened"), sleep(1000).then(() => "STUCK")]);
+      check(`sendFileToView: a dead disk does not block the next file (asked ${when} ms later)`, [outcome, sent.filter((s) => s.ch === "file:open").map((s) => s.payload.name)], ["opened", ["a.pdf"]]);
+    }
   }
 
   {
@@ -270,7 +319,7 @@ fs.writeFileSync(realFile, Buffer.from("%PDF-1.4 hello"));
     fsStub = { promises: { readFile: async (p) => { if (++n === 1) throw new Error("EBUSY"); return fs.promises.readFile(p); } } };
     const w3 = wc();
     await Promise.all([sendFileToView(w3, realFile), sendFileToView(w3, realFile)]);
-    check("a failed send does not block the next", sent.length, 1);
+    check("a failed send does not block the next", sent.map((s) => s.ch), ["file:open-status", "file:open"]);
   }
 
   {

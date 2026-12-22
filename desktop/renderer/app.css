@@ -406,6 +406,9 @@ body.presenting .sidebar-resizer { display: none; }
 .empty-icon .ic { width: 56px; height: 56px; stroke-width: 1.4; }
 .empty h2 { color: var(--fg); font-weight: 600; }
 .empty .hint { font-size: 13px; opacity: 0.8; }
+/* BI-150: while a file is awaited / failed, that is all the empty tab says. */
+.empty.has-open-status > :not(.empty-icon):not(.open-status) { display: none; }
+.open-status-name { color: var(--fg); overflow-wrap: anywhere; }
 
 /* ---- extraction panel ---- */
 .ext-panel {

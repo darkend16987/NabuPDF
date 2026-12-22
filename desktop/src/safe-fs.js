@@ -10,7 +10,7 @@
 // seconds (measured 21 s for an unreachable share) per call, and the session restore
 // does one call PER remembered tab.
 //
-// Two things here:
+// Three things here:
 //
 //   probe()          stat a path asynchronously and stop WAITING after `ms`. The stat
 //                    itself cannot be cancelled (it holds a libuv thread-pool slot until
@@ -21,6 +21,8 @@
 //                    ordered by construction; once the read is async, two quick sends to
 //                    the same renderer could otherwise arrive in the order their reads
 //                    FINISHED (a small file overtaking a big one).
+//   readDocument()   read a file the USER asked to open, and always come back with an answer:
+//                    the bytes, or why not. Never "nothing" (BI-150).
 //
 // Pure Node, no Electron import: tested directly (test/safe-fs.test.js).
 // ---------------------------------------------------------------------------
@@ -91,6 +93,76 @@ async function probeMany(paths, opts) {
   return new Map(states);
 }
 
+// readDocument: when to tell the user we are waiting, how long a stat may take before we call
+// the disk unresponsive (a sleeping HDD needs ~10 s, Windows reports a dead share after
+// ~21 s), and how long a file held by another program (antivirus, sync, an export still being
+// written) is retried: ~3.8 s in all.
+const SLOW_MS = 800;
+const OPEN_STAT_TIMEOUT_MS = 60000;
+const RETRY_DELAYS_MS = [250, 500, 1000, 2000];
+const RETRY_CODES = new Set(["EBUSY", "EPERM", "EAGAIN", "EMFILE", "UNKNOWN"]);
+
+function reasonFor(err) {
+  const code = err && err.code;
+  if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+  if (code === "EBUSY") return "locked";
+  if (code === "EPERM" || code === "EACCES") return "denied";
+  return "unreadable";
+}
+
+/**
+ * Read the document at `p` for a user who is waiting for it (BI-150). Never throws.
+ * Resolves to `{ data, waited }`, `{ reason }` or `{ cancelled: true }`; `reason` is
+ * "missing" | "timeout" | "locked" | "denied" | "unreadable".
+ * `onSlow` is called at most once, when the answer takes longer than `slowMs`.
+ * Aborting `signal` stops the wait (the fs call itself cannot be cancelled).
+ */
+async function readDocument(
+  p,
+  { fsp = fs.promises, onSlow, signal, slowMs = SLOW_MS, statMs = OPEN_STAT_TIMEOUT_MS, retryDelays = RETRY_DELAYS_MS } = {}
+) {
+  let waited = false;
+  let stop = false;
+  const timers = new Set();
+  const after = (ms, fn) => timers.add(setTimeout(fn, ms));
+
+  const work = async () => {
+    for (let i = 0; ; i++) {
+      try {
+        const stats = await Promise.race([
+          fsp.stat(p),
+          new Promise((_, reject) => after(statMs, () => reject(Object.assign(new Error("stat timed out"), { timedOut: true })))),
+        ]);
+        if (!stats.isFile()) return { reason: "missing" };
+        if (stop) return { cancelled: true };
+        const data = await fsp.readFile(p);
+        return { data, waited };
+      } catch (err) {
+        if (err && err.timedOut) return { reason: "timeout" };
+        if (stop || i >= retryDelays.length || !RETRY_CODES.has(err && err.code)) return { reason: reasonFor(err) };
+        await new Promise((r) => after(retryDelays[i], r));
+        if (stop) return { cancelled: true };
+      }
+    }
+  };
+  const aborted = new Promise((resolve) => {
+    if (!signal) return;
+    const onAbort = () => resolve({ cancelled: true });
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  after(slowMs, () => {
+    waited = true;
+    if (onSlow) onSlow();
+  });
+  try {
+    return await Promise.race([aborted, work()]);
+  } finally {
+    stop = true;
+    for (const t of timers) clearTimeout(t);
+  }
+}
+
 /**
  * Per-key serial execution. `run(key, fn)` calls `fn()` once every earlier job for the same
  * key has settled, and resolves/rejects with fn's outcome. A failing job never blocks the
@@ -113,4 +185,4 @@ function createOrdered() {
   };
 }
 
-module.exports = { PROBE_TIMEOUT_MS, probe, exists, isFile, isDirectory, probeMany, createOrdered };
+module.exports = { PROBE_TIMEOUT_MS, probe, exists, isFile, isDirectory, probeMany, readDocument, createOrdered };

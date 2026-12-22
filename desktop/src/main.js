@@ -178,24 +178,45 @@ const sendQueue = SafeFs.createOrdered();
 const argvQueue = SafeFs.createOrdered();
 const argvKey = {};
 
+// The newest file asked for, per renderer, and how to stop waiting for an older one: a file
+// on a disk that does not answer must not hold up the next file the user picks (BI-150).
+const openRequests = new WeakMap(); // webContents -> { id, stopWaiting }
+
 // Read a PDF off disk and push it to a window's renderer to open. Guards the
 // path so only real .pdf files are read (defence against a bogus argv entry).
+//
+// The user asked for this file, so the tab must never sit there silently empty: a slow
+// disk is waited for (and said so), a locked file is retried, and a file that cannot be
+// read says why (BI-150). It used to give up after 3 s without a word.
 function sendFileToView(webContents, filePath) {
   if (!webContents) return Promise.resolve();
+  const previous = openRequests.get(webContents);
+  const request = { id: (previous ? previous.id : 0) + 1, stopWaiting: null };
+  openRequests.set(webContents, request);
+  if (previous && previous.stopWaiting) previous.stopWaiting();
   return sendQueue.run(webContents, async () => {
     try {
       if (webContents.isDestroyed()) return;
       if (!filePath || !/\.pdf$/i.test(filePath)) return;
-      if (!(await SafeFs.isFile(filePath))) return;
-      const data = await fs.promises.readFile(filePath);
-      if (webContents.isDestroyed()) return; // the tab was closed while the disk was busy
-      webContents.send("file:open", {
-        path: filePath,
-        name: path.basename(filePath),
-        data,
+      const doc = { path: filePath, name: path.basename(filePath) };
+      const ctl = new AbortController();
+      const res = await SafeFs.readDocument(filePath, {
+        signal: ctl.signal,
+        onSlow: () => {
+          if (webContents.isDestroyed() || openRequests.get(webContents) !== request) {
+            ctl.abort();
+            return;
+          }
+          request.stopWaiting = () => ctl.abort();
+          webContents.send("file:open-status", { ...doc, state: "waiting" });
+        },
       });
+      request.stopWaiting = null;
+      if (webContents.isDestroyed() || res.cancelled) return; // the tab was closed while the disk was busy
+      if (res.data) webContents.send("file:open", { ...doc, data: res.data, waited: res.waited });
+      else webContents.send("file:open-status", { ...doc, state: "failed", reason: res.reason });
     } catch (_) {
-      /* ignore unreadable file — the empty tab is still usable */
+      /* renderer gone mid-send */
     }
   });
 }
@@ -331,8 +352,7 @@ function openCombineBatch(paths, dropped) {
 // frozen. SafeFs.probe stops waiting after 3 s.
 //
 // A probe that TIMES OUT still returns the path: the user asked for this file, and the
-// open flow (sendFileToView) probes again and leaves the tab empty if it really cannot
-// be read. Dropping it here would make "double-click a file on a slow share" do nothing
+// open flow (sendFileToView) keeps waiting for it and says so in the tab (BI-150). Dropping it here would make "double-click a file on a slow share" do nothing
 // at all - and, worse, fall through to restoring last session's tabs.
 //
 // NOTE: this also matches the path in a `--nabu-combine "x.pdf"` argv, because the

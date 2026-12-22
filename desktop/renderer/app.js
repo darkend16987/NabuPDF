@@ -6346,7 +6346,41 @@ async function combineDroppedPdfs(pdfs) {
 // process opens a window and pushes the file here once the renderer is ready.
 if (window.desktop.onOpenFile) {
   window.desktop.onOpenFile((file) => {
-    if (file && file.data) loadBytes(toU8(file.data), file.name, file.path || null);
+    if (!file || !file.data) return;
+    setOpenStatus(null);
+    // A slow file arriving after the user has put another document in this tab must not
+    // displace it (BI-8, BI-150): offer it instead.
+    if (file.waited && state.bytes) {
+      toast(t("Đã đọc xong file") + " " + file.name, "", {
+        label: t("Mở trong tab mới"),
+        onClick: () => window.desktop.openPaths([file.path], false),
+      });
+      return;
+    }
+    loadBytes(toU8(file.data), file.name, file.path || null);
+  });
+}
+
+// What the empty tab says while main waits for a slow disk or a locked file, and when it
+// gives up (BI-150). `status` is main's { path, name, state, reason } or null to clear.
+let openStatusPath = null;
+function setOpenStatus(status) {
+  const box = $("open-status");
+  openStatusPath = status ? status.path : null;
+  box.hidden = !status;
+  $("empty-state").classList.toggle("has-open-status", !!status);
+  if (!status) return;
+  $("open-status-name").textContent = status.name;
+  const show = new Set([status.state, status.reason]);
+  for (const el of box.querySelectorAll("[data-open]")) el.hidden = !show.has(el.dataset.open);
+}
+$("open-retry").onclick = () => {
+  if (openStatusPath) window.desktop.openPaths([openStatusPath], !state.bytes);
+};
+if (window.desktop.onOpenStatus) {
+  window.desktop.onOpenStatus((status) => {
+    if (!state.bytes) setOpenStatus(status);
+    else if (status.state === "failed") toast(t("Chưa mở được file") + ": " + status.name, "bad");
   });
 }
 
