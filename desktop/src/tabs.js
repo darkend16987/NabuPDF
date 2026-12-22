@@ -274,6 +274,10 @@ class TabbedWindow {
       this._layout();
       Session.schedule(); // remember where the user put this window
     });
+    // BI-149: coming back from the taskbar fires NO "resize" (measured: 0 events), and
+    // whatever was laid out while minimised was skipped below. Which of these fires depends
+    // on the state the window comes back in, so listen to all of them; _layout is idempotent.
+    for (const ev of ["restore", "maximize", "show"]) this.base.on(ev, () => this._layout());
     this.base.on("move", () => Session.schedule());
     this.base.on("focus", () => {
       _focused = this;
@@ -318,6 +322,11 @@ class TabbedWindow {
 
   _layout() {
     if (this.base.isDestroyed()) return;
+    // BI-149: a minimised window reports a 0x0 content area. Laying out against that
+    // squashed the strip and the document to nothing, and they stayed that way after the
+    // window came back. Keep the previous bounds; the restore listeners lay out for real.
+    const size = this._contentSize();
+    if (!size.w || !size.h) return;
     const r = this._rects();
     // The chrome view is a 40px band with nothing split, and the WHOLE window as
     // soon as a pane appears — the document views then sit on top of it and the
@@ -1081,6 +1090,9 @@ class TabbedWindow {
 
   focus() {
     if (!this.base.isDestroyed()) {
+      // show() alone brings a minimised window back at its normal size, losing "maximised"
+      // (BI-149); restore() returns it to the state it was minimised from.
+      if (this.base.isMinimized()) this.base.restore();
       this.base.show();
       this.base.focus();
     }

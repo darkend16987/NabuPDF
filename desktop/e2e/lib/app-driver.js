@@ -502,6 +502,14 @@ class AppDriver {
     return !!this._hasExited;
   }
 
+  // Bấm đúp một PDF trong Explorer khi app đang chạy: khởi chạy tiến trình thứ hai cùng `--user-data-dir`; khoá một-phiên-bản
+  // chuyển đường dẫn sang app này (`second-instance`) rồi tiến trình đó tự thoát. Trả về ngay.
+  openFromExplorer(file) {
+    const env = { ...process.env, NABU_TEST_HOOKS: this.hooksDir };
+    delete env.ELECTRON_RUN_AS_NODE;
+    return spawn(electronBin(), [".", `--user-data-dir=${this.userDataDir}`, file], { cwd: DESKTOP, env, stdio: "ignore" });
+  }
+
   alive() {
     return !this._hasExited;
   }
