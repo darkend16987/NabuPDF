@@ -1,0 +1,245 @@
+"use strict";
+
+// Lưới cho takeoff-store.js — tag đếm và bảng đếm nằm trong file PDF (BI-152).
+//
+// Điều phải giữ: lưu, mở lại, sửa, lưu — không mất và không nhân đôi điểm nào; đúng chỗ ở trang xoay và trang bị cắt;
+// trình Chú thích của Nabu (bản này và các bản cũ) để yên các tag; cái không đọc được thì được báo, không bị xóa.
+//
+// Chạy: node desktop/test/takeoff-store.test.js   (hoặc: npm run test:takeoff)
+
+const zlib = require("zlib");
+const PDFLib = require("pdf-lib");
+const { PDFDocument, PDFName, PDFDict, PDFHexString, degrees } = PDFLib;
+const C = require("../renderer/takeoff-core.js");
+const S = require("../renderer/takeoff-store.js");
+const M = require("../renderer/managed-codec.js");
+const F = require("../renderer/foreign-annot.js");
+const A = require("../renderer/annot-scan.js");
+
+let pass = 0;
+let fail = 0;
+function check(name, actual, expected) {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  if (a === b) pass++;
+  else {
+    fail++;
+    console.error(`FAIL ${name}\n  expected ${b}\n  actual   ${a}`);
+  }
+}
+
+// PNG 1x1 dựng tay: test không có canvas. Có kênh trong suốt như ảnh canvas thật, nên trong PDF nó thành HAI object.
+function png() {
+  const crcT = [...Array(256)].map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); const o = Buffer.alloc(8); o.writeUInt32BE(d.length, 0); const e = Buffer.alloc(4); e.writeUInt32BE(crc(b), 0); return Buffer.concat([o.subarray(0, 4), b, e]); };
+  const ih = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ih), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 255, 0, 0, 128]))), chunk("IEND", Buffer.alloc(0))]);
+}
+const ART = { png: png(), w: 30, h: 9 };
+const pt = (x, y, src, w = 12, h = 6) => ({ bbox: [x, y, x + w, y + h], src: src || "text" });
+const T = (page, name, pts, more) => ({ page, name, size: "22x40", cat: "Cột", floor: "Tầng 1", zone: "", mat: "B25", note: "ghi chú “đ”", sched: 4, color: "#2563eb", pts, ...more });
+const reload = async (doc) => PDFDocument.load(await doc.save());
+const slim = (t) => [t.page, t.name, t.size, t.cat, t.floor, t.mat, t.note, t.sched, t.color, t.pts.map((p) => [p.src, ...p.bbox.map(Math.round)])];
+const objects = (doc) => doc.context.enumerateIndirectObjects().length;
+
+async function blank(n = 1, size = [600, 400]) {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < n; i++) doc.addPage(size).drawText("x", { x: 1, y: 1 });
+  return doc;
+}
+
+(async () => {
+  // ---- A. vòng lưu – mở – sửa – lưu, ở cả bốn góc xoay và trang bị cắt ---------------
+  for (const rot of [0, 90, 180, 270]) {
+    let doc = await blank();
+    const page = doc.getPages()[0];
+    page.setRotation(degrees(rot));
+    page.setCropBox(50, 30, 500, 300);
+    const map = S.pageMap(page);
+    check(`A1 khung trang đang hiển thị, xoay ${rot}`, [map.width, map.height], rot % 180 ? [300, 500] : [500, 300]);
+    const tag = T(1, "ĐC-4", [pt(20, 30), pt(100, 200, "shape"), pt(60, 90, "manual", 10, 10)]);
+    await S.writeTag(doc, null, tag, ART, new Map());
+    doc = await reload(doc);
+    let r = S.read(doc);
+    check(`A2 mở lại đủ thuộc tính và điểm, xoay ${rot}`, r.tags.map(slim), [slim(tag)]);
+    check(`A3 không báo nhầm bị dời hay nằm ngoài trang, xoay ${rot}`, [r.tags[0].moved, r.tags[0].outside, r.unread], [false, 0, []]);
+    const next = { ...r.tags[0], pts: [...r.tags[0].pts.slice(1), pt(200, 100)] };
+    await S.writeTag(doc, r.tags[0].id, next, ART, new Map());
+    doc = await reload(doc);
+    r = S.read(doc);
+    check(`A4 sửa rồi lưu: thay chứ không nhân đôi, xoay ${rot}`, r.tags.map(slim), [slim(next)]);
+  }
+
+  // Mốc độc lập với phép đổi của ta: viewport của pdf.js, thứ vẽ trang lên màn hình.
+  {
+    const pdfjs = require("pdfjs-dist/legacy/build/pdf.js");
+    for (const rot of [0, 90, 180, 270]) {
+      const doc = await blank();
+      const page = doc.getPages()[0];
+      page.setRotation(degrees(rot));
+      page.setCropBox(50, 30, 700, 300); // lòi ra ngoài MediaBox
+      const view = await (await pdfjs.getDocument({ data: new Uint8Array(await doc.save()), verbosity: 0 }).promise).getPage(1);
+      const vp = view.getViewport({ scale: 1 });
+      const map = S.pageMap(page);
+      check(`A5 khớp viewport của pdf.js, xoay ${rot}`, [map.width, map.height, ...map.toUser(70, 40), ...map.toView(300, 200)].map(Math.round),
+        [vp.width, vp.height, ...vp.convertToPdfPoint(70, 40), ...vp.convertToViewportPoint(300, 200)].map(Math.round));
+    }
+  }
+
+  {
+    const doc = await blank();
+    const page = doc.getPages()[0];
+    page.node.set(PDFName.of("MediaBox"), doc.context.obj([600, 400, 0, 0]));
+    page.node.delete(PDFName.of("CropBox"));
+    const map = S.pageMap(page);
+    check("A6 MediaBox ghi ngược góc vẫn ra trang bình thường", [map.width, map.height, map.toUser(10, 20)], [600, 400, [10, 380]]);
+  }
+
+  // ---- B. xoay trang SAU khi đếm: điểm vẫn bám đúng chỗ trên bản vẽ ---------------------
+  {
+    let doc = await blank();
+    await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50)]), null, new Map());
+    const user = S.pageMap(doc.getPages()[0]).boxToUser([100, 50, 112, 56]);
+    doc.getPages()[0].setRotation(degrees(90));
+    doc = await reload(doc);
+    const t = S.read(doc).tags[0];
+    check("B1 cùng một chỗ trong hệ trục gốc", S.pageMap(doc.getPages()[0]).boxToUser(t.pts[0].bbox).map(Math.round), user.map(Math.round));
+  }
+
+  // ---- C. không phình file, không xóa nhầm hình của tag khác ------------------------------
+  {
+    let doc = await blank();
+    let trash = new Map();
+    let id = await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50, "shape")]), ART, trash);
+    doc = await reload(doc);
+    const n = objects(doc);
+    for (let k = 0; k < 5; k++) {
+      trash = new Map();
+      await S.writeTag(doc, S.read(doc).tags[0].id, T(1, "C-1", [pt(100 + k, 50, "shape")]), ART, trash);
+      await doc.flush();
+      S.sweep(doc, trash);
+      doc = await reload(doc);
+    }
+    check("C1 ghi lại 5 lần, số object không tăng", objects(doc), n);
+    id = S.read(doc).tags[0].id;
+    trash = new Map();
+    check("C2 xóa tag", [S.remove(doc, id, trash), S.read(doc).tags.length, S.remove(doc, id, trash)], [true, 0, false]);
+    S.sweep(doc, trash);
+    doc = await reload(doc);
+    check("C3 xóa sạch cả hình vẽ và ảnh", [...doc.context.enumerateIndirectObjects()].filter(([, o]) => o.dict && String(o.dict.get(PDFName.of("Subtype")) || "").match(/Form|Image/)).length, 0);
+  }
+  {
+    // Nhân đôi trang: hai tag có thể dùng chung một hình. Sửa cái này không được làm trắng cái kia.
+    let doc = await blank();
+    await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50, "shape")]), ART, new Map());
+    const [p2] = await doc.copyPages(doc, [0]);
+    doc.addPage(p2);
+    const annots = (i) => doc.getPages()[i].node.Annots();
+    const ap = doc.context.lookup(annots(0).get(0)).get(PDFName.of("AP"));
+    doc.context.lookup(annots(1).get(0)).set(PDFName.of("AP"), ap);
+    const trash = new Map();
+    await S.writeTag(doc, S.read(doc).tags[0].id, T(1, "C-1", [pt(10, 10)]), null, trash);
+    S.sweep(doc, trash);
+    doc = await reload(doc);
+    const other = doc.context.lookup(doc.context.lookup(doc.getPages()[1].node.Annots().get(0)).lookup(PDFName.of("AP")).get(PDFName.of("N")));
+    check("C4 hình dùng chung vẫn còn cho tag kia", !!other, true);
+    check("C5 mỗi trang một tag", S.read(doc).tags.map((t) => [t.page, t.pts.length, Math.round(t.pts[0].bbox[0])]), [[1, 1, 10], [2, 1, 100]]);
+  }
+  {
+    // Cùng MỘT object chú thích ở hai trang: ghi trang 1 không được đổi luôn trang 2.
+    let doc = await blank(2);
+    await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50)]), null, new Map());
+    const [a, b] = doc.getPages();
+    b.node.set(PDFName.of("Annots"), doc.context.obj([a.node.Annots().get(0)]));
+    await S.writeTag(doc, S.read(doc).tags[0].id, T(1, "C-1", [pt(10, 10), pt(50, 50)]), null, new Map());
+    doc = await reload(doc);
+    check("C6 ghi trang 1 không đổi trang 2", S.read(doc).tags.map((t) => [t.page, t.pts.length]), [[1, 2], [2, 1]]);
+    await S.writeTag(doc, S.read(doc).tags[1].id, T(2, "C-1", [pt(1, 1), pt(5, 50), pt(90, 9)]), null, new Map());
+    check("C7 rồi ghi trang 2", S.read(await reload(doc)).tags.map((t) => [t.page, t.pts.length]), [[1, 2], [2, 3]]);
+  }
+
+  // ---- D. trình Chú thích của Nabu để yên ------------------------------------------------
+  {
+    const doc = await blank();
+    await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50)]), null, new Map());
+    await S.writeTable(doc, null, { page: 1, at: [50, 300], rot: 0, scope: "all", sig: "[]" }, { ...ART, w: 200, h: 80 }, "Bảng đếm", new Map());
+    const refs = doc.getPages()[0].node.Annots().asArray();
+    check("D1 stripManagedAnnots (mỗi lần Áp dụng) không gỡ", [M.stripManagedAnnots(doc), S.read(doc).tags.length, S.read(doc).tables.length], [0, 1, 1]);
+    check("D2 không bị nhấc vào overlay", refs.map((r) => F.readForeign(PDFLib, doc, r, doc.context.lookup(r), F.replyTargets(PDFLib, doc)).skip), ["flags", "flags"]);
+    const list = A.scanDoc(PDFLib, doc);
+    check("D3 danh sách Chú thích gọi đúng tên", list.map((i) => [A.labelOf(i), i.text]), [["Tag đếm", "C-1 (22x40): 1"], ["Bảng đếm", "Bảng đếm"]]);
+  }
+
+  // ---- E. bảng ----------------------------------------------------------------------------
+  {
+    let doc = await blank();
+    doc.getPages()[0].setRotation(degrees(90));
+    const map = S.pageMap(doc.getPages()[0]);
+    await S.writeTable(doc, null, { page: 1, at: map.toUser(40, 60), rot: 90, scope: "page", sig: "x" }, { ...ART, w: 200, h: 80 }, "b", new Map());
+    doc = await reload(doc);
+    let t = S.read(doc).tables[0];
+    check("E1 đọc lại", [t.scope, t.sig, t.rot, t.moved, S.pageMap(doc.getPages()[0]).toView(...t.at).map(Math.round)], ["page", "x", 90, false, [40, 60]]);
+    // Xoay trang rồi dựng lại bảng to hơn: góc trên-trái và hướng chữ giữ như lúc chèn.
+    doc.getPages()[0].setRotation(degrees(0));
+    await S.writeTable(doc, t.id, { ...t, sig: "y" }, { ...ART, w: 200, h: 120 }, "b", new Map());
+    doc = await reload(doc);
+    t = S.read(doc).tables;
+    check("E2 dựng lại tại chỗ, không thành hai bảng", [t.length, t[0].sig, t[0].at.map(Math.round), t[0].rot], [1, "y", map.toUser(40, 60).map(Math.round), 90]);
+    const rect = doc.context.lookup(doc.getPages()[0].node.Annots().get(0)).lookup(PDFName.of("Rect")).asArray().map((v) => Math.round(v.asNumber()));
+    check("E3 trang đã xoay về 0 mà bảng vẫn nằm theo hướng lúc chèn (rộng 120, cao 200 trong hệ gốc)", [rect[2] - rect[0], rect[3] - rect[1]], [120, 200]);
+  }
+
+  // ---- F. dữ liệu lạ: báo ra, không ném lỗi, không xóa --------------------------------------
+  {
+    let doc = await blank(2);
+    await S.writeTag(doc, null, T(1, "C-1", [pt(100, 50)]), null, new Map());
+    const add = (page, raw) => {
+      const d = doc.context.obj({ Type: "Annot", Subtype: "Stamp", Rect: [0, 0, 9, 9] });
+      d.set(S.KEY, PDFHexString.fromText(raw));
+      let arr = doc.getPages()[page - 1].node.Annots();
+      if (!arr) doc.getPages()[page - 1].node.set(PDFName.of("Annots"), (arr = doc.context.obj([])));
+      arr.push(doc.context.register(d));
+    };
+    add(2, "{hỏng");
+    add(2, JSON.stringify({ v: 2, t: "count", name: "C-9", pts: [] }));
+    add(2, JSON.stringify({ v: 1, t: "count", name: "C-9", pts: [[1, 2, "a", 3]] }));
+    doc = await reload(doc);
+    const r = S.read(doc);
+    check("F1 hỏng, bản mới hơn, điểm sai kiểu", [r.tags.length, r.unread], [1, [2, 2, 2]]);
+    const d = doc.context.lookup(doc.getPages()[0].node.Annots().get(0));
+    check("F2 dict vẫn là chú thích chuẩn, có khóa Locked và được in", [d instanceof PDFDict, d.lookup(PDFName.of("F")).asNumber() & (4 | 128)], [true, 132]);
+    d.set(PDFName.of("Rect"), doc.context.obj([0, 0, 50, 50]));
+    check("F3 phần mềm khác dời chú thích: báo", S.read(doc).tags[0].moved, true);
+    doc.getPages()[0].setCropBox(300, 0, 300, 400);
+    check("F4 cắt trang sau khi đếm: biết có điểm nằm ngoài", S.read(doc).tags[0].outside, 1);
+  }
+
+  // ---- G. ghép và tách trang bằng pdf-lib: tag đi theo trang ---------------------------------
+  {
+    const src = await blank(3);
+    for (const p of [1, 2, 3]) await S.writeTag(src, null, T(p, "C-" + p, [pt(10 * p, 50)]), null, new Map());
+    const out = await PDFDocument.create();
+    for (const p of await out.copyPages(await reload(src), [2, 0])) out.addPage(p);
+    check("G1 tách hai trang, đảo thứ tự", S.read(await reload(out)).tags.map((t) => [t.page, t.name]), [[1, "C-3"], [2, "C-1"]]);
+  }
+
+  // ---- H. nối với takeoff-core: đếm lại rồi lưu lại không nhân đôi -----------------------------
+  {
+    let doc = await blank();
+    const fresh = [{ page: 1, name: "C-1", size: "22x40", pts: [pt(20, 30), pt(120, 30)] }];
+    const save = async (list, mode) => {
+      const plan = C.planSave(list, S.read(doc).tags, mode);
+      for (const c of plan.changes) await S.writeTag(doc, c.target && c.target.id, { color: "#2563eb", ...c.tag }, null, new Map());
+      doc = await reload(doc);
+      return [plan.added, plan.same, plan.stale, C.tagTotal(S.read(doc).tags)];
+    };
+    check("H1 lưu lần đầu", await save(fresh, "add"), [2, 0, 0, 2]);
+    check("H2 lưu lại y hệt: không thêm gì", await save(fresh, "add"), [0, 2, 0, 2]);
+    check("H3 thêm một, thiếu một: giữ điểm cũ", await save([{ ...fresh[0], pts: [pt(20, 30), pt(220, 30)] }], "add"), [1, 1, 1, 3]);
+    check("H4 thay bằng kết quả mới", await save([{ ...fresh[0], pts: [pt(20, 30)] }], "replace"), [0, 1, 2, 1]);
+  }
+
+  console.log(`takeoff-store: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

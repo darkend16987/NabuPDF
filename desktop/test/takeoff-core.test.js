@@ -170,12 +170,106 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   check("F8 tên cột nói rõ đây là cỡ trên giấy", C.exportTables(rows, items, { mode: "shape" })[0].header[1], "Cỡ trên giấy");
 }
 
+// ---- T. tag đã lưu (BI-152) --------------------------------------------------------------
+{
+  const at = (x, y, src) => ({ bbox: [x, y, x + 12, y + 6], src: src || "text" });
+  const tag = (id, page, name, pts, more) => ({ id, page, name, size: "", cat: "", floor: "", zone: "", mat: "", note: "", sched: null, color: "#2563eb", pts, ...more });
+  const n = (tags) => tags.map((t) => [t.name, t.page, t.pts.length]);
+
+  check("T1 cùng mã dù viết khác; tên tự đặt so nguyên văn", [C.tagKey("C-1") === C.tagKey("c 1"), C.tagKey("ĐC-4") === C.tagKey("DC-4"), C.tagKey("Cột tròn") === C.tagKey("CỘT TRÒN")], [true, false, true]);
+  check("T2 kích thước viết khác vẫn là một", ["22 X 40", "22×40", "22*40 "].map(C.normSize), ["22x40", "22x40", "22x40"]);
+  check("T3 cùng vị trí: cùng cách đếm lệch ≤ 2 pt; khác cách đếm thì không", [
+    C.samePoint(at(10, 10), at(11, 11)), C.samePoint(at(10, 10), at(13, 10)), C.samePoint(at(10, 10, "text"), at(10, 10, "outline")),
+    C.samePoint(at(10, 10), at(10, 10, "shape")), C.samePoint(at(10, 10, "manual"), at(14, 10, "shape")),
+  ], [true, false, true, false, true]);
+
+  // Lưu: thêm, không nhân đôi, không tự xóa.
+  const old = [tag("1", 1, "C-1", [at(10, 10), at(100, 10), at(200, 10, "manual")], { floor: "Tầng 1" })];
+  const fresh = [{ page: 1, name: "C1", size: "", pts: [at(10, 10), at(300, 10)] }];
+  const add = C.planSave(fresh, old, "add");
+  check("T4 thêm: giữ điểm cũ, báo điểm không gặp lại", [add.added, add.same, add.stale, n(add.changes.map((c) => c.tag))], [1, 1, 1, [["C-1", 1, 4]]]);
+  const rep = C.planSave(fresh, old, "replace");
+  check("T5 thay: bỏ điểm cũ nhưng giữ điểm đặt tay và thuộc tính", [rep.changes[0].tag.pts.length, rep.changes[0].tag.floor, rep.changes[0].target.id], [3, "Tầng 1", "1"]);
+  check("T6 không sửa vào tag đang hiện", old[0].pts.length, 3);
+  check("T7 trang khác, kích thước khác: tag khác", C.planSave([{ page: 2, name: "C-1", size: "", pts: [at(1, 1)] }, { page: 1, name: "C-1", size: "22x40", pts: [at(1, 1)] }], old, "add").changes.map((c) => c.target), [null, null]);
+  check("T8 điểm trùng ngay trong một lần đếm chỉ tính một", C.planSave([{ page: 9, name: "C-1", size: "", pts: [at(1, 1), at(1, 1)] }], [], "add").added, 1);
+
+  // Đếm trùng hai cách, so nhãn với hình.
+  const shapes = [0, 1, 2].map((k) => ({ id: "s" + k, page: 1, bbox: [100 * k, 50, 100 * k + 8, 65], src: "shape" }));
+  const labels = [0, 1].map((k) => ({ id: "l" + k, page: 1, key: "C1", show: "C-1", size: null, bbox: [100 * k + 10, 40, 100 * k + 30, 46], src: "text" }));
+  const beam = { id: "g", page: 1, key: "GM1", show: "GM-1", size: null, bbox: [60, 300, 80, 306], src: "text" };
+  const cmp = C.compare([...labels, beam], shapes, [], [1]);
+  check("T9 so nhãn với hình theo từng mã và từng vị trí", [cmp.rows.map((r) => [r.show, r.labels, r.shapes]), cmp.loneLabels, cmp.loneShapes], [[["C-1", 2, 2], ["GM-1", 1, 0]], ["g"], ["s2"]]);
+  check("T10 hai nhãn tranh một hình: một–một, gần nhất được", [...C.nearPairs([{ page: 1, bbox: [9, 0, 20, 6] }, { page: 1, bbox: [30, 0, 40, 6] }], [{ page: 1, bbox: [0, 0, 8, 8] }]).ofLabel], [[0, 0]]);
+  check("T11 không ghép nhãn với hình ở trang khác", C.nearPairs([{ page: 2, bbox: [9, 0, 20, 6] }], [{ page: 1, bbox: [0, 0, 8, 8] }]).ofLabel.size, 0);
+  check("T12 chỉ so trang đã quét bằng cả hai cách, bỏ cái đã loại", [C.compare(labels, shapes, [], [2]).labels, C.compare([{ ...labels[0], off: true }, labels[1]], shapes, [], [1]).labels], [0, 1]);
+  const lab = [{ page: 1, name: "C-1", size: "", pts: labels }];
+  const shp = [tag("9", 1, "Cột", shapes)];
+  check("T13 lưu nhãn cạnh hình đã đếm: báo sẽ cộng hai lần", C.doubled(lab, shp), { n: 2, names: ["Cột"] });
+  check("T14 chiều ngược lại cũng vậy; cùng cách đếm thì không", [C.doubled([{ page: 1, name: "Cột", pts: shapes }], [tag("1", 1, "C-1", labels)]).n, C.doubled(lab, [tag("1", 1, "C-1", labels)]).n], [2, 0]);
+  check("T15 cỡ của hình là cỡ trên giấy, không ghi thành kích thước cấu kiện", [true, false].map((s) => C.rowsToTags([{ show: "Mẫu 1", size: "8x15 mm", ids: ["s0", "s1"], pages: [{ page: 1, count: 2 }] }], shapes, s)[0].size), ["", "8x15 mm"]);
+
+  // Sửa hàng loạt.
+  const set = [tag("1", 1, "C-1", [at(1, 1)], { floor: "Tầng 1" }), tag("2", 1, "C-2", [at(50, 1), at(1, 1)], { mat: "B25", sched: 2 }), tag("3", 2, "C-1", [at(1, 1)])];
+  check("T16 ô chung và ô nhiều giá trị", (({ name, floor, mat, cat, sched }) => [name, floor, mat, cat, sched])(C.commonFields(set.slice(0, 2))), [null, null, null, "", null]);
+  check("T17 số theo bảng thống kê: trống, đúng, sai", ["", " 24 ", "2,5", "-1", "24 cây"].map((s) => String(C.parseCount(s))), ["null", "24", "undefined", "undefined", "undefined"]);
+  const p1 = C.planPatch(set, ["1", "3"], { floor: "Tầng 2" });
+  check("T18 chỉ đổi ô đã sửa, chỉ ở tag đang chọn", p1.changed.map((t) => [t.id, t.name, t.floor]), [["1", "C-1", "Tầng 2"], ["3", "C-1", "Tầng 2"]]);
+  check("T19 không sửa vào danh sách đang hiện", set[0].floor, "Tầng 1");
+  const p2 = C.planPatch(set, ["2"], { name: "C-1" });
+  check("T20 đổi tên thành tag có sẵn: nhập một, không trùng điểm, không rơi thông tin", [p2.changed.map((t) => [t.id, t.pts.length, t.floor, t.mat, t.sched]), p2.removed.map((t) => t.id), p2.into], [[["1", 2, "Tầng 1", "B25", 2]], ["2"], ["C-1"]]);
+  check("T21 hai tag trùng tên có sẵn mà không chọn thì để yên", C.planPatch([set[0], { ...set[0], id: "8" }, set[1]], ["2"], { floor: "x" }).removed, []);
+
+  // Bảng: tổng bảng = tổng điểm, trong mọi cách gộp.
+  const many = [];
+  for (let i = 0; i < 40; i++) many.push(tag("m" + i, 1 + (i % 3), ["C-1", "C1", "C-2", "Cột tròn"][i % 4], Array.from({ length: (i * 7) % 5 + 1 }, (_, k) => at(20 * k, i)), { size: ["", "22x40", "22 X 40"][i % 3], floor: i % 5 ? "Tầng 1" : "", sched: i % 6 ? i : null }));
+  const points = many.reduce((a, t) => a + t.pts.length, 0);
+  const sumCol = (rows, c) => rows.reduce((a, r) => a + Number(r[c]), 0);
+  const all = C.drawingTable(many, 1, "all", (s) => s);
+  const x = C.tagExportTables(many, { t: (s) => s });
+  check("T22 tổng bảng vẽ = tổng Excel = số dòng chi tiết = tổng số điểm", [sumCol(all.rows, all.header.length - 1), all.total, sumCol(x[0].rows, x[0].sum_col), x[1].rows.length, C.tagTotal(many)], Array(5).fill(points));
+  check("T23 bảng của từng trang cộng lại bằng bảng mọi trang", [1, 2, 3].reduce((a, p) => a + C.drawingTable(many, p, "page", (s) => s).total, 0), points);
+  check("T24 cột trống không hiện", all.header, ["STT", "Mã", "Kích thước", "Tầng", "Số lượng"]);
+  check("T25 số theo thống kê: thiếu một tag thì không cộng nửa vời", C.summary([tag("1", 1, "C-1", [at(1, 1)], { sched: 4 }), tag("2", 2, "C-1", [at(1, 1)])]).map((r) => [r.count, r.sched]), [[2, null]]);
+  const sig = C.tableSig(set, 1, "all");
+  const sigOf = (f) => C.tableSig(set.map(f), 1, "all") === sig;
+  check("T26 dấu vết bảng đổi khi bất cứ thứ gì bảng vẽ ra đổi: số, cách viết mã, số trang ở chân bảng",
+    [sigOf((t) => ({ ...t })), sigOf((t, i) => (i ? t : { ...t, pts: [] })), sigOf((t) => ({ ...t, name: t.name.replace("-", "") })), sigOf((t) => ({ ...t, page: t.page + 1 }))], [true, false, false, false]);
+
+  // Lưu lại sau khi đổi tên mẫu, sửa mã đọc nhầm hay vừa ghép được kích thước: chuyển điểm, không cộng thêm.
+  const total = (plan, tags) => { const by = new Map(plan.changes.filter((c) => c.target).map((c) => [c.target.id, c.tag])); return C.tagTotal(tags.map((t) => by.get(t.id) || t)) + C.tagTotal(plan.changes.filter((c) => !c.target).map((c) => c.tag)); };
+  const h1 = [tag("1", 1, "Hình 1", shapes, { floor: "Tầng 3", sched: 3 })];
+  const mv = C.planSave([{ page: 1, name: "C1", size: "", pts: shapes }], h1, "add");
+  check("T28 đổi tên mẫu rồi lưu lại: 3 vẫn là 3, thuộc tính đi theo", [total(mv, h1), mv.moved, mv.added, mv.changes.map((c) => [c.tag.name, c.tag.pts.length, c.tag.floor, c.tag.sched])], [3, { n: 3, names: ["Hình 1"] }, 0, [["Hình 1", 0, "Tầng 3", 3], ["C1", 3, "Tầng 3", 3]]]);
+  const sz = C.planSave([{ page: 1, name: "C-1", size: "22x40", pts: labels }], [tag("1", 1, "C-1", labels)], "add");
+  check("T29 lần sau ghép được kích thước: 2 nhãn vẫn là 2", [total(sz, [tag("1", 1, "C-1", labels)]), sz.moved.n], [2, 2]);
+  const fix = C.planSave([{ page: 1, name: "C-7", size: "", pts: [labels[1]] }, { page: 1, name: "C-1", size: "", pts: [labels[0]] }], [tag("1", 1, "C-1", labels, { floor: "T1" })], "add");
+  check("T30 sửa một nhãn đọc nhầm: chỉ nhãn đó chuyển, không mang thuộc tính của tag cũ", fix.changes.map((c) => [c.tag.name, c.tag.pts.length, c.tag.floor || ""]), [["C-1", 1, "T1"], ["C-7", 1, ""]]);
+  check("T31 trang khác cùng tọa độ thì không chuyển", C.planSave([{ page: 2, name: "C1", size: "", pts: shapes }], h1, "add").moved.n, 0);
+
+  // Hai hình mẫu cùng đặt một tên; và hai tag cùng mã có sẵn trên một trang (trang ghép từ file khác).
+  const two = [{ page: 1, name: "C1", size: "", pts: [at(1, 1, "shape"), at(50, 1, "shape")] }, { page: 1, name: "C-1", size: "", pts: [at(90, 1, "shape")] }];
+  const had = [tag("1", 1, "C1", [at(300, 1, "manual")])];
+  check("T32 hai dòng cùng tên cộng vào một tag, không dòng nào đè dòng nào", [total(C.planSave(two, had, "add"), had), C.planSave(two, had, "add").changes.length, total(C.planSave(two, [], "add"), [])], [4, 1, 3]);
+  const pair = [tag("1", 1, "C1", two[0].pts), tag("2", 1, "C1", two[1].pts)];
+  check("T33 điểm đã có ở tag sinh đôi: không thêm, không báo cũ nhầm", [C.planSave(two, pair, "add").changes.length, total(C.planSave(two, pair, "replace"), pair)], [0, 3]);
+
+  check("T34 điểm đặt tay trên cột, nhãn đứng cạnh: báo cộng hai lần, cả hai chiều", [
+    C.doubled([{ page: 1, name: "C-1", pts: [labels[0]] }], [tag("1", 1, "C-1", [{ bbox: [0, 52, 10, 62], src: "manual" }])]).n,
+    C.doubled([{ page: 1, name: "C-1", pts: [{ bbox: [0, 52, 10, 62], src: "manual" }] }], [tag("1", 1, "C-1", [labels[0]])]).n,
+  ], [1, 1]);
+  const g = C.planPatch([tag("1", 1, "C-1", [at(1, 1)], { sched: 10, note: "a", floor: "T1" }), tag("2", 1, "C-2", [at(50, 1)], { sched: 5, note: "b", floor: "T2" })], ["2"], { name: "C-1" });
+  check("T35 gộp: ghi chú nối lại, giá trị phải bỏ thì được nêu ra", [g.changed[0].note, g.lost], ["a; b", ["T2", "5"]]);
+  check("T27 cùng mã cùng màu, mã mới lấy màu chưa dùng", [C.pickColor("C1", set), C.pickColor("D-9", set) !== "#2563eb"], ["#2563eb", true]);
+}
+
 // ---- G. những chỗ nối trong app (ghim trên mã nguồn đang ship) ----------------------------
 {
   const R = (f) => fs.readFileSync(path.join(__dirname, "..", "renderer", f), "utf8").replace(/\r\n/g, "\n");
   const panel = R("takeoff-panel.js");
+  const tagsJs = R("takeoff-tags.js");
   const app = R("app.js");
-  check("G1 canRun() chặn bản quyền TRƯỚC mọi thứ (BI-26)", /function canRun\(\) \{\s*if \(gateProFeature\(\)\) return false;/.test(panel), true);
+  check("G1 canRun() chặn bản quyền TRƯỚC mọi thứ (BI-26)", /function canRun\(engine\) \{\s*if \(gateProFeature\(\)\) return false;/.test(panel), true);
   check("G2 panel không tự cộng: không đếm .length của items ra màn hình", /tk\.items\.length\s*[,}]/.test(panel), false);
   check("G3 panel không sửa tài liệu", /state\.bytes\s*=[^=]|commitBytes|pushUndo/.test(panel), false);
   check("G4 PDF đi bằng Blob, không qua base64 (BI-24/BI-49)", /new Blob\(\[bytes\]/.test(panel) && !/b64|pdfJsonBody/.test(panel), true);
@@ -183,12 +277,15 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   check("G6 lớp ô sáng đi theo zoom (BI-36)", app.includes('".tk-layer"') && panel.includes("layer.dataset.pscale"), true);
   check("G7 vào chế độ chỉnh sửa thì bảng đóng lại", /\(!has \|\| editing\) && window\.Takeoff && window\.Takeoff\.active\) window\.Takeoff\.close\(\)/.test(app), true);
 
+  check("G12 mọi lần ghi tag đi qua một chỗ, qua cổng bản quyền, bằng commitBytes (BI-3, BI-26)",
+    [(tagsJs.match(/commitBytes\(/g) || []).length, /function mutate\(work\) \{\s*if \(tg\.busy \|\| !ctx\.canRun\(\)\) return Promise\.resolve\(false\);/.test(tagsJs), /state\.bytes\s*=[^=]/.test(tagsJs)], [1, true, false]);
+  check("G13 Lưu, Lưu thành và chèn trang phải ghi điểm đang đánh dấu trước, hỏng thì dừng", (app.match(/if \(window\.Takeoff && !\(await window\.Takeoff\.finish\(\)\)\) return;/g) || []).length, 3);
   check("G10 sang mục khác thì ô gõ mã phải đổi theo, kể cả đang có con trỏ", /tk\.shown !== it\.id\) inp\.value/.test(panel), true);
   check("G11 không dùng PageRange.parseSpec (nó bỏ qua mẩu sai và kéo số vượt về trang cuối)", /PageRange\.parseSpec\(/.test(panel), false);
 
   // Mỗi câu tr("…") phải có bản tiếng Anh; quên thì người dùng EN thấy tiếng Việt mà không test nào báo.
   const dict = R("i18n.js");
-  const said = new Set([...(panel + R("takeoff-core.js")).matchAll(/\b(?:tr|t|refuse)\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]));
+  const said = new Set([...(panel + tagsJs + R("takeoff-core.js")).matchAll(/\b(?:tr|t|refuse)\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]));
   check("G8 mọi câu của bảng đều có trong từ điển", [...said].filter((s) => !dict.includes(JSON.stringify(s).replace(/\\\\/g, "\\") + ":") && s !== "OCR"), []);
   const html = R("index.html");
   const block = html.slice(html.indexOf('id="tk-panel"'), html.indexOf("<!-- Tìm & Thay thế."));

@@ -82,6 +82,7 @@
     if (!state.bytes || !state.numPages) return "empty";
     if (window.Editor && window.Editor.active) return "busy-annot";
     if (window.TextEdit && window.TextEdit.active) return "busy-text";
+    if (window.Takeoff && window.Takeoff.pending) return "busy-count"; // điểm đếm chưa ghi (BI-152)
     return null;
   }
 
@@ -90,6 +91,7 @@
     empty: "Tài liệu đích chưa mở file nào.",
     "busy-annot": "Tài liệu đích đang chú thích dở.",
     "busy-text": "Tài liệu đích đang sửa chữ dở.",
+    "busy-count": "Tài liệu đích đang đánh dấu điểm đếm dở.",
     "not-column": "Thả vào cột trang (danh sách trang bên trái) của cửa sổ đích.",
     busy: "Tài liệu đích đang bận — thử lại sau.",
     "no-target": "Không tìm thấy tài liệu đích.",
@@ -165,7 +167,7 @@
     // it. The toolbar already freezes page operations in this state; the drag gesture
     // never did (that predates this feature), so the refusal lands here.
     const busy = whyBlocked();
-    if (busy === "busy-annot" || busy === "busy-text") return fail("src-busy");
+    if (busy === "busy-annot" || busy === "busy-text" || busy === "busy-count") return fail("src-busy");
     const indices = offered.indices.filter((i) => i >= 0 && i < state.numPages);
     if (!indices.length) return fail("no-pages");
     showOverlay(tr("Đang chuẩn bị trang…"));

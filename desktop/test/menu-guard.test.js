@@ -137,6 +137,9 @@ for (const c of FREE) {
   // Ctrl+O are real menu accelerators, so blocking them here would change the keyboard.
   check(`A11 ${c}: never blocked by the menu guard`, blocked(c, { has: false, editing: true, modal: true, busy: true }), false);
 }
+// BI-152: điểm đếm đã đánh dấu mà chưa ghi — lệnh đổi tài liệu phải chờ, Lưu / hoàn tác / zoom thì không.
+for (const c of [...PAGE, ...TOOL, ...JOB]) check(`A24 ${c}: blocked while takeoff points are pending`, blocked(c, { marking: true }), true);
+for (const c of FREE) check(`A25 ${c}: free while takeoff points are pending`, blocked(c, { marking: true }), false);
 check("A12 unknown command passes through (dispatcher ignores it anyway)", blocked("nope", { busy: true }), false);
 check("A13 refusal text is a string", typeof menuBlockReason("rotateL", ctx({ editing: true })), "string");
 
@@ -152,6 +155,7 @@ ok("B4 context: editing covers Editor AND TextEdit", /Editor\.active/.test(CTX_S
 ok("B5 context: modal via modalOpen()", /modalOpen\(\)/.test(CTX_SRC));
 ok("B6 context: busy via the #overlay", /\$\("overlay"\)\.hidden/.test(CTX_SRC));
 // `Editor.active` is a GETTER — calling it threw a TypeError once (see the keydown ladder).
+ok("B8 context: pending takeoff points", /marking: !!\(window\.Takeoff && window\.Takeoff\.pending\)/.test(CTX_SRC));
 ok("B7 context: Editor.active read as a property, not called", !/\.active\(\)/.test(CTX_SRC));
 
 // ---- C. main.js ⇄ app.js contract ------------------------------------------
@@ -179,7 +183,7 @@ const I18N = fs.readFileSync(path.join(__dirname, "..", "renderer", "i18n.js"), 
 const refusals = [
   ...new Set([...(GUARD_SRC + fnSource(APP, "menuDisabledReason")).matchAll(/return "([^"]+)";/g)].map((m) => m[1])),
 ];
-ok("C5 refusal strings parsed", refusals.length === 7);
+ok("C5 refusal strings parsed", refusals.length === 8);
 for (const s of refusals) ok(`C6 refusal "${s}" has an English entry in i18n.js`, I18N.includes(JSON.stringify(s) + ":"));
 ok("C7 dispatcher translates the refusal", /toast\(window\.t \? window\.t\(why\) : why/.test(DISP));
 

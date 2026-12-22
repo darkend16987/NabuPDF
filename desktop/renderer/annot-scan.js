@@ -56,9 +56,10 @@
     Stamp: "Con dấu / ảnh", Caret: "Dấu chèn", FileAttachment: "Tệp đính kèm", Sound: "Âm thanh",
     Redact: "Vùng chờ bôi đen",
   };
-  const EXTRA_LABEL = { callout: "Hộp văn bản có mũi tên", arrow: "Mũi tên", cloud: "Khoanh mây" };
+  const EXTRA_LABEL = { callout: "Hộp văn bản có mũi tên", arrow: "Mũi tên", cloud: "Khoanh mây", count: "Tag đếm", table: "Bảng đếm" };
 
   function labelOf(item) {
+    if (item.takeoff) return EXTRA_LABEL[item.takeoff]; // tag và bảng của Đếm cấu kiện (BI-152)
     if (item.kind) {
       // A partner's plain Line lives in the editor as a 2-point open `poly` (Nabu has no line
       // kind, BI-100) — the list still calls it what the partner drew.
@@ -197,6 +198,7 @@
             arrow: leNames.some((n) => /Arrow$/.test(n || "")),
             cloudy: be instanceof PDFDict && nameOf(be.lookup(N("S"))) === "C",
           };
+          if (d.get(N("NabuTakeoff"))) item.takeoff = /"t":"table"/.test(textOf(d.lookup(N("NabuTakeoff")))) ? "table" : "count";
           const irt = d.get(N("IRT"));
           if (irt instanceof PDFRef && nameOf(d.lookup(N("RT"))) !== "Group") {
             replies.push([irt.toString(), item]);

@@ -1510,6 +1510,17 @@
     // nothing to ADD but plenty to REMOVE, and returning early left them in the PDF —
     // so Ctrl+S and "Xong" both looked like they worked and changed nothing. BI-60.
     if (!hasAny() && !ed._importedManaged) return false;
+    // BI-152: trang bị bôi đen được dựng lại thành ảnh, nên tag đếm trên đó thôi được cộng. Phải nói TRƯỚC khi làm;
+    // không đồng ý thì ném lỗi như mọi lần bake hỏng: vẫn ở chế độ sửa, chưa có gì được ghi.
+    const redacted = Object.keys(ed.annots).filter((k) => ed.annots[k].some((x) => x.kind === "redact")).map((k) => +k + 1);
+    if (redacted.length && window.TakeoffStore) {
+      const found = window.TakeoffStore.read(await PDFDocument.load(state.bytes));
+      const hit = [...found.tags, ...found.tables].filter((t) => redacted.includes(t.page)).length;
+      if (hit && !(await window.uiConfirm(
+        window.t("Trang có vùng bôi đen sẽ thành ảnh: {n} tag và bảng đếm trên đó sẽ không sửa được và không còn được cộng nữa.", { n: hit }),
+        { okText: window.t("Vẫn áp dụng"), cancelText: window.t("Quay lại") }
+      ))) throw new Error(window.t("Chưa áp dụng vùng bôi đen."));
+    }
     rememberSignatureWidths();
     showOverlay("Đang áp dụng chỉnh sửa…");
     try {

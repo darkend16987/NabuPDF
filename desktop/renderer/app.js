@@ -358,7 +358,8 @@ let lastAutosaveLen = -1; // byte length of the last snapshot (cheap "changed?" 
 function docHasUnsavedChanges() {
   return (
     !!state.dirty ||
-    !!(window.Editor && window.Editor.active && window.Editor.hasUnsaved && window.Editor.hasUnsaved())
+    !!(window.Editor && window.Editor.active && window.Editor.hasUnsaved && window.Editor.hasUnsaved()) ||
+    !!(window.Takeoff && window.Takeoff.pending) // điểm đếm đã đánh dấu mà chưa ghi (BI-152)
   );
 }
 
@@ -2433,6 +2434,7 @@ async function insertFileAt(at) {
 async function insertBuffersAt(buffers, at) {
   if (gateProFeature()) return; // also covers drag-drop onto the thumbnail strip
   if (!state.bytes || !buffers.length) return;
+  if (window.Takeoff && !(await window.Takeoff.finish())) return; // BI-152: thả trang vào giữa lúc đang đánh dấu điểm
   const where = posLabel(at);
   showOverlay("Đang chèn…");
   pushUndo();
@@ -2936,6 +2938,7 @@ async function runDeleteRange() {
 // when it has none (drag-dropped / never-saved doc) or a silent write fails.
 async function saveDoc() {
   if (!state.bytes) return;
+  if (window.Takeoff && !(await window.Takeoff.finish())) return; // BI-152: ghi điểm đang đánh dấu, hỏng thì dừng
   if (window.Editor) await window.Editor.bakePending();
   if (state.path) {
     // BI-130: báo main phiên này đã xoá nội dung thật chưa (cờ + trang ẩn đang có). Chỉ `false` mới cho
@@ -2960,6 +2963,7 @@ async function saveDoc() {
 // Save As: always prompt, then adopt the chosen path as the document's location.
 async function saveAsDoc() {
   if (!state.bytes) return;
+  if (window.Takeoff && !(await window.Takeoff.finish())) return;
   if (window.Editor) await window.Editor.bakePending();
   const res = await window.desktop.savePdf(state.bytes, state.name);
   if (res.saved) {
@@ -6092,6 +6096,7 @@ function menuBlockReason(cmd, ctx) {
   const JOB = new Set(["print", "encrypt", "extractImages", "pdfToImages", "imagesToPdf", "combine"]);
   if (!PAGE.has(cmd) && !TOOL.has(cmd) && !JOB.has(cmd)) return null;
   if (ctx.busy) return "Đang xử lý — chờ xong rồi thử lại.";
+  if (ctx.marking) return "Bấm Xong để ghi các điểm vừa đánh dấu trước đã."; // BI-152
   if (ctx.modal) return "Đóng hộp thoại đang mở trước đã.";
   if (PAGE.has(cmd)) {
     if (!ctx.has) return "Mở PDF trước.";
@@ -6160,6 +6165,7 @@ function menuGuardContext() {
     // second job under it — but a menu item can.
     busy: !$("overlay").hidden,
     ready: sidecar.state === "ready",
+    marking: !!(window.Takeoff && window.Takeoff.pending),
   };
 }
 
@@ -6171,8 +6177,8 @@ window.desktop.onMenuCommand((cmd) => {
     saveAs: saveAsDoc,
     print: printDoc,
     // Same routing as Ctrl+Z/Y: annotation-level undo while the editor is open.
-    undo: () => (window.Editor && window.Editor.active ? window.Editor.undo() : undo()),
-    redo: () => (window.Editor && window.Editor.active ? window.Editor.redo() : redo()),
+    undo: () => (window.Takeoff && window.Takeoff.pending ? window.Takeoff.undoPoint() : window.Editor && window.Editor.active ? window.Editor.undo() : undo()),
+    redo: () => (window.Takeoff && window.Takeoff.pending ? undefined : window.Editor && window.Editor.active ? window.Editor.redo() : redo()),
     rotateL: () => rotateSelected(-90),
     rotateR: () => rotateSelected(90),
     delete: deleteSelected,

@@ -6,10 +6,11 @@
  * Hai cách đếm: theo NHÃN (chữ thật, chữ SHX của AutoCAD, chữ đã hóa thành nét — bản Full đọc bằng OCR) và
  * theo HÌNH khép kín cùng kích thước với hình mẫu người dùng bấm vào.
  *
- * File này không tự tính con số nào: mọi số lấy từ window.TakeoffCore (takeoff-core.js). Nó không sửa tài
- * liệu (không đụng state.bytes), và kết quả gắn với đúng một phiên bản của tài liệu: bytes đổi là bỏ hết.
+ * File này không tự tính con số nào: mọi số lấy từ window.TakeoffCore (takeoff-core.js). Đếm thì không sửa tài
+ * liệu, và kết quả gắn với đúng một phiên bản của tài liệu: bytes đổi là bỏ hết. Ghi tag vào PDF là việc của thẻ
+ * "Đã lưu" (takeoff-tags.js, BI-152) — file này chỉ đưa kết quả sang và chuyển chuột/phím cho nó.
  *
- * Nạp SAU app.js, takeoff-core.js và page-range.js; chỉ công bố window.Takeoff (BI-14).
+ * Nạp SAU app.js, takeoff-core.js, takeoff-tags.js; chỉ công bố window.Takeoff (BI-14).
  */
 (function () {
   const Core = window.TakeoffCore;
@@ -20,7 +21,7 @@
 
   const tk = {
     open: false,
-    mode: "label", // "label" | "shape"
+    mode: "label", // "label" | "shape" | "tags"
     bytes: null, // phiên bản tài liệu mà mọi thứ bên dưới nói về
     labels: new Map(), // trang (từ 1) → câu trả lời của sidecar
     shapes: new Map(),
@@ -41,7 +42,23 @@
     abort: null,
     shown: null, // id mục mà ô gõ mã đang hiện
     sticky: null, // thông báo phải sống qua lần refresh kế tiếp
+    cmp: null, // so nhãn với hình trên các trang đã quét bằng cả hai cách
+    alike: new Set(), // dấu vết các bản tài liệu chỉ khác nhau ở tag
+    swallow: false, // cú "click" theo sau một lần bấm chọn trên bản vẽ không được bỏ nhầm ô sáng bên dưới
   };
+
+  const tags = window.TakeoffTags.create({
+    canRun: () => canRun(false),
+    shown: () => tk.open && tk.mode === "tags",
+    keep: (was, now) => {
+      if (tk.bytes !== was) return;
+      tk.bytes = now;
+      for (const b of [was, now]) tk.alike.add(mark(b)); // Ctrl+Z / Ctrl+Y giữa hai bản này không làm kết quả đếm sai đi
+    },
+    drawAll: () => drawAll(),
+    sync: () => render(),
+    goToPage: (p, bbox) => showSpot(p, bbox),
+  });
 
   // ---- dữ liệu ---------------------------------------------------------------
 
@@ -60,6 +77,15 @@
     tk.seq = [];
     tk.cur = null;
     tk.sticky = null;
+    tk.cmp = null;
+    tk.alike.clear();
+  }
+
+  /** Dấu vết một bản tài liệu: độ dài + FNV-1a. Lịch sử hoàn tác giữ bản SAO nên không so bằng === được. */
+  function mark(bytes) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193);
+    return bytes.length + ":" + (h >>> 0);
   }
 
   function hasWork() {
@@ -68,32 +94,41 @@
 
   /** Tính lại mọi thứ hiện trên màn hình từ dữ liệu đã quét. Rẻ, không gọi sidecar. */
   function recompute() {
-    if (tk.mode === "label") {
-      const keep = Core.prefixFilter($("tk-prefix").value);
-      tk.items = [];
-      tk.review = [];
-      for (const p of tk.pages.label) {
-        const res = tk.labels.get(p);
-        if (!res) continue;
-        const r = Core.readLabels(p, res.labels, tk.edits);
-        tk.items.push(...r.items.filter((it) => it.typed || keep(it)));
-        // Nhãn đọc ra mã mà người dùng không đếm thì khỏi xem lại; nhãn không đọc được thì phải xem.
-        tk.review.push(...r.review.filter((it) => !it.off && (!it.key || keep(it)) && Core.inRegions(it.page, it.bbox, tk.regions)));
-      }
-    } else {
-      tk.review = [];
-      tk.items = Core.countShapes(
-        tk.pages.shape.filter((p) => tk.shapes.has(p)).map((p) => ({ page: p, shapes: tk.shapes.get(p).shapes })),
-        tk.samples,
-        Number($("tk-tol").value) / 100,
-        tk.edits
-      );
-    }
+    const label = labelResult();
+    const shape = shapeResult();
+    tk.items = tk.mode === "label" ? label.items : tk.mode === "shape" ? shape : [];
+    tk.review = tk.mode === "label" ? label.review : [];
+    const both = tk.pages.label.filter((p) => tk.labels.has(p) && tk.pages.shape.includes(p) && tk.shapes.has(p));
+    tk.cmp = both.length && label.items.length && tk.samples.length ? { pages: both, ...Core.compare(label.items, shape, tk.regions, both) } : null;
     tk.rows = Core.buildRows(tk.items, tk.regions);
     if (tk.cur && !itemById(tk.cur)) tk.cur = null;
     tk.seq = tk.seq.filter((id) => itemById(id));
     render();
     drawAll();
+  }
+
+  function labelResult() {
+    const keep = Core.prefixFilter($("tk-prefix").value);
+    const items = [];
+    const review = [];
+    for (const p of tk.pages.label) {
+      const res = tk.labels.get(p);
+      if (!res) continue;
+      const r = Core.readLabels(p, res.labels, tk.edits);
+      items.push(...r.items.filter((it) => it.typed || keep(it)));
+      // Nhãn đọc ra mã mà người dùng không đếm thì khỏi xem lại; nhãn không đọc được thì phải xem.
+      review.push(...r.review.filter((it) => !it.off && (!it.key || keep(it)) && Core.inRegions(it.page, it.bbox, tk.regions)));
+    }
+    return { items, review };
+  }
+
+  function shapeResult() {
+    return Core.countShapes(
+      tk.pages.shape.filter((p) => tk.shapes.has(p)).map((p) => ({ page: p, shapes: tk.shapes.get(p).shapes })),
+      tk.samples,
+      Number($("tk-tol").value) / 100,
+      tk.edits
+    );
   }
 
   const itemById = (id) => tk.items.find((it) => it.id === id) || tk.review.find((it) => it.id === id) || null;
@@ -153,13 +188,21 @@
     if (!tk.open) return;
     const label = tk.mode === "label";
     $("tk-mode-label").setAttribute("aria-pressed", String(label));
-    $("tk-mode-shape").setAttribute("aria-pressed", String(!label));
+    $("tk-mode-shape").setAttribute("aria-pressed", String(tk.mode === "shape"));
+    $("tk-mode-tags").setAttribute("aria-pressed", String(tk.mode === "tags"));
+    $("tk-mode-tags").textContent = tags.count() ? tr("Đã lưu ({n})", { n: tags.count() }) : tr("Đã lưu");
+    const locked = tk.busy || tags.busy || tags.picking;
+    for (const id of ["tk-mode-label", "tk-mode-shape", "tk-mode-tags"]) $(id).disabled = locked;
+    $("tk-live").hidden = tk.mode === "tags";
+    $("tk-saved").hidden = tk.mode !== "tags";
+    if (tk.mode === "tags") return tags.render();
     $("tk-label-opts").hidden = !label;
     $("tk-shape-opts").hidden = label;
+    $("tk-scan").disabled = $("tk-sample").disabled = tags.busy; // tài liệu sắp đổi: quét lúc này là quét bản cũ
     $("tk-scan").hidden = !label || tk.busy;
     $("tk-sample").hidden = label || tk.busy;
     $("tk-stop").hidden = !tk.busy;
-    for (const id of ["tk-mode-label", "tk-mode-shape", "tk-in", "tk-out", "tk-pages"]) $(id).disabled = tk.busy;
+    for (const id of ["tk-in", "tk-out", "tk-pages"]) $(id).disabled = tk.busy;
     $("tk-in").classList.toggle("active", tk.pick === "in");
     $("tk-out").classList.toggle("active", tk.pick === "out");
     $("tk-sample").classList.toggle("active", tk.pick === "sample");
@@ -228,8 +271,47 @@
 
     renderCurrent();
     const can = tk.rows.length > 0 && !tk.busy;
+    $("tk-save-tags").disabled = !can || tags.busy;
+    renderCompare();
     $("tk-xlsx").disabled = !can;
     $("tk-csv").disabled = !can;
+  }
+
+  /** Chỗ nhãn và hình không khớp nhau là chỗ phải mở bản vẽ ra xem, nên mỗi loại lệch bấm được để đi tới. */
+  function renderCompare() {
+    const c = tk.busy ? null : tk.cmp;
+    $("tk-compare").hidden = !c;
+    if (!c) return;
+    const near = c.rows.filter((r) => r.shapes);
+    const none = c.rows.filter((r) => !r.shapes);
+    const off = c.loneShapes.length + near.reduce((n, r) => n + r.labels - r.shapes, 0);
+    const p = Core.pageText(c.pages);
+    $("tk-compare-title").textContent = off || none.length ? tr("So nhãn với hình, trang {p}: có chỗ lệch", { p }) : tr("So nhãn với hình, trang {p}: khớp", { p });
+    const list = $("tk-compare-list");
+    list.textContent = "";
+    for (const r of near) {
+      const row = el("div", "tk-row tg-row");
+      row.append(el("span", "tk-name", r.show), el("span", "tk-count" + (r.labels === r.shapes ? "" : " tg-bad"), tr("{a} nhãn · {b} hình", { a: r.labels, b: r.shapes })));
+      list.appendChild(row);
+    }
+    const jump = (kind, ids, text) => {
+      if (!ids.length) return;
+      const b = el("button", "tk-row tg-bad", text);
+      b.type = "button";
+      b.onclick = () => {
+        const i = ids.indexOf(tk.cur);
+        if (tk.mode !== kind) setMode(kind);
+        tk.seq = ids.slice();
+        goTo(ids[(i + 1) % ids.length]);
+      };
+      list.appendChild(b);
+    };
+    const skip = new Set(none.map((r) => r.key));
+    const byId = new Map(labelResult().items.map((it) => [it.id, it]));
+    jump("shape", c.loneShapes, tr("{n} hình không có nhãn ở gần", { n: c.loneShapes.length }));
+    const lone = c.loneLabels.filter((id) => byId.has(id) && !skip.has(byId.get(id).key));
+    jump("label", lone, tr("{n} nhãn không có hình ở gần", { n: lone.length }));
+    if (none.length) list.appendChild(el("p", "fr-note", tr("Mã không có hình mẫu nào ở gần: {list}. Muốn chỉ so một loại cấu kiện thì lọc mã, ví dụ: C.", { list: none.map((r) => r.show).join(", ") })));
   }
 
   function renderCurrent() {
@@ -276,16 +358,19 @@
     if (old) old.remove();
     if (!tk.open || editing()) return;
     const p = i + 1;
-    const regions = tk.regions.filter((r) => r.all || r.page === p);
+    const tagging = tk.mode === "tags";
+    if (tagging && !tags.count() && !tags.picking) return;
+    const regions = tagging ? [] : tk.regions.filter((r) => r.all || r.page === p);
     const items = tk.items.filter((it) => it.page === p);
     const loose = tk.review.filter((it) => it.page === p && !it.key);
-    if (!regions.length && !items.length && !loose.length) return;
+    if (!tagging && !regions.length && !items.length && !loose.length) return;
     const canvas = m.wrap.querySelector("canvas");
     const layer = el("div", "tk-layer");
     layer.style.width = (canvas && canvas.style.width) || m.cw + "px";
     layer.style.height = (canvas && canvas.style.height) || m.ch + "px";
     layer.dataset.pscale = String(state.scale); // applyScaleToDom kéo giãn theo số này khi đang zoom (BI-36)
     const s = state.scale;
+    if (tagging) tags.layer(p, layer, box, s);
     for (const r of regions) layer.appendChild(box("tk-region " + r.mode, r.bbox, s, 0));
     for (const it of items) {
       if (!Core.inRegions(p, it.bbox, tk.regions)) continue;
@@ -313,10 +398,11 @@
 
   // ---- quét ---------------------------------------------------------------------
 
-  function canRun() {
+  /** `engine` = false: việc này không cần sidecar (đọc và ghi tag). */
+  function canRun(engine) {
     if (gateProFeature()) return false; // BI-26: menu và phím tắt không đi qua nút
     if (!state.bytes) return refuse("Mở PDF trước.");
-    if (sidecar.state !== "ready" || !sidecar.base) return refuse("Engine chưa sẵn sàng.");
+    if (engine !== false && (sidecar.state !== "ready" || !sidecar.base)) return refuse("Engine chưa sẵn sàng.");
     if (editing()) return refuse("Bấm Xong ở chế độ chỉnh sửa trước đã.");
     if (state.bytes.length > MAX_BIN) return refuse("PDF quá lớn để đếm (giới hạn ~1GB).");
     return true;
@@ -448,6 +534,22 @@
     }
   }
 
+  async function showSpot(page, b) {
+    await renderPageCanvas(page - 1);
+    drawAll();
+    const m = state.pageMetas[page - 1];
+    const v = $("viewer");
+    if (!m || !m.canvas) return;
+    const r = m.canvas.getBoundingClientRect();
+    const o = v.getBoundingClientRect();
+    const s = r.width / m.page.getViewport({ scale: 1 }).width;
+    v.scrollTo({
+      left: v.scrollLeft + r.left - o.left + ((b[0] + b[2]) / 2) * s - o.width / 2,
+      top: v.scrollTop + r.top - o.top + ((b[1] + b[3]) / 2) * s - o.height / 2,
+      behavior: "smooth",
+    });
+  }
+
   function step(dir) {
     if (!tk.seq.length) return;
     const i = tk.seq.indexOf(tk.cur);
@@ -504,14 +606,15 @@
   $("viewer").addEventListener(
     "mousedown",
     (e) => {
-      if (!tk.open || !tk.pick || e.button !== 0) return;
+      tk.swallow = false;
+      if (!tk.open || !(tk.pick || tags.picking) || e.button !== 0) return;
       const wrap = e.target.closest && e.target.closest(".page-wrap");
       const i = wrap ? +wrap.dataset.index : -1;
       const m = state.pageMetas && state.pageMetas[i];
       if (!m || !m.canvas) return;
       e.preventDefault();
       e.stopPropagation();
-      const d = { i, canvas: m.canvas, el: el("div", "cap-marquee") };
+      const d = { i, canvas: m.canvas, el: el("div", "cap-marquee"), tag: tags.picking };
       Object.assign(d, { from: local(d, e) });
       wrap.appendChild(d.el);
       tk.drag = d;
@@ -523,7 +626,7 @@
     "mousemove",
     (e) => {
       const d = tk.drag;
-      if (!d || tk.pick === "sample") return;
+      if (!d || d.tag || tk.pick === "sample") return;
       const c = local(d, e);
       d.el.style.left = Math.min(c.x, d.from.x) + "px";
       d.el.style.top = Math.min(c.y, d.from.y) + "px";
@@ -542,6 +645,11 @@
       d.el.remove();
       const c = local(d, e);
       const s = state.scale;
+      tk.swallow = true;
+      if (d.tag) {
+        if (Math.hypot(c.x - d.from.x, c.y - d.from.y) < DRAG_THRESHOLD) tags.onPageClick(d.i + 1, d.from.x / s, d.from.y / s);
+        return;
+      }
       const what = tk.pick;
       if (what === "sample") {
         setPick(null);
@@ -563,9 +671,14 @@
   );
 
   document.addEventListener("click", (e) => {
-    if (!tk.open || tk.pick || tk.busy) return;
+    if (!tk.open || tk.pick || tk.busy || tags.picking) return;
+    if (tk.swallow) {
+      tk.swallow = false;
+      return;
+    }
     const hl = e.target.closest && e.target.closest(".tk-hl");
     if (!hl) return;
+    if (hl.dataset.tag) return tags.onLayerClick(hl);
     const id = hl.dataset.id;
     if (hl.classList.contains("loose")) {
       tk.seq = tk.review.map((r) => r.id);
@@ -578,18 +691,33 @@
 
   // ---- xuất ----------------------------------------------------------------------
 
-  async function doExport(fmt) {
-    if (tk.busy || !tk.rows.length || !canRun()) return;
-    // Còn nhãn chưa đếm hoặc trang chưa quét thì nói trước khi con số rời khỏi app.
+  /** Còn nhãn chưa đếm hoặc trang chưa quét thì phải nói trước khi con số rời khỏi bảng này. */
+  function pendingNotes() {
     const open = tk.review.filter((r) => !r.key).length;
     const notes = warnings();
     if (open) notes.push(tr("{n} nhãn chưa đọc được nên chưa đếm.", { n: open }));
     const doubt = tk.review.length - open;
     if (doubt) notes.push(tr("{n} nhãn đọc chưa chắc nhưng đang được đếm.", { n: doubt }));
-    if (notes.length) {
-      const ok = await uiConfirm(notes.join("\n\n"), { title: tr("Xuất bảng đếm"), okText: tr("Vẫn xuất"), cancelText: tr("Hủy") });
-      if (!ok) return;
+    return notes;
+  }
+
+  async function saveAsTags() {
+    if (tk.busy || tags.busy || !tk.rows.length || !canRun(false)) return;
+    const notes = pendingNotes();
+    if (notes.length && !(await uiConfirm(notes.join("\n\n"), { title: tr("Lưu thành tag"), okText: tr("Vẫn lưu"), cancelText: tr("Hủy") }))) return;
+    if (await tags.save(Core.rowsToTags(tk.rows, tk.items, tk.mode === "shape"))) setMode("tags");
+  }
+
+  async function doExport(fmt) {
+    if (tk.mode === "tags") {
+      if (tags.busy || !tags.count() || !canRun()) return;
+      const notes = tags.warnings();
+      if (notes.length && !(await uiConfirm(notes.join("\n\n"), { title: tr("Xuất bảng đếm"), okText: tr("Vẫn xuất"), cancelText: tr("Hủy") }))) return;
+      return writeFile(fmt, tags.exportTables());
     }
+    if (tk.busy || !tk.rows.length || !canRun()) return;
+    const notes = pendingNotes();
+    if (notes.length && !(await uiConfirm(notes.join("\n\n"), { title: tr("Xuất bảng đếm"), okText: tr("Vẫn xuất"), cancelText: tr("Hủy") }))) return;
     const label = tk.mode === "label";
     const prefix = $("tk-prefix").value.trim();
     const info = [
@@ -603,6 +731,15 @@
     ];
     if (label) info.push([tr("Lưu ý"), tr("Đây là số NHÃN trên bản vẽ. Dầm, giằng liên tục có thể có nhiều nhãn cho một cấu kiện.")]);
     const tables = Core.exportTables(tk.rows, tk.items, { t: tr, info, mode: tk.mode });
+    if (tk.cmp) {
+      const rows = tk.cmp.rows.map((r) => [r.show, r.labels, r.shapes, r.labels - r.shapes]);
+      rows.push([tr("Hình không có nhãn ở gần"), 0, tk.cmp.loneShapes.length, -tk.cmp.loneShapes.length]);
+      tables.push({ name: tr("So nhãn - hình"), header: [tr("Mã"), tr("Số nhãn"), tr("Số hình"), tr("Lệch")], rows });
+    }
+    return writeFile(fmt, tables);
+  }
+
+  async function writeFile(fmt, tables) {
     try {
       const res = await sidecarFetch("/takeoff-export", {
         method: "POST",
@@ -633,14 +770,15 @@
   }
 
   function open() {
-    if (!canRun()) return;
+    if (!canRun(false)) return;
     if (window.FindReplace && window.FindReplace.active) window.FindReplace.close(); // cùng một chỗ trên màn hình
     if (tk.bytes && tk.bytes !== state.bytes) drop();
+    tags.load();
     tk.open = true;
     $("tk-panel").hidden = false;
     place();
     recompute();
-    $("tk-pages").focus();
+    if (tk.mode !== "tags") $("tk-pages").focus();
   }
 
   /** Đóng bảng chỉ là cất đi: kết quả và phần sửa tay còn nguyên cho tới khi tài liệu đổi. */
@@ -648,6 +786,12 @@
     if (!tk.open) return;
     if (tk.busy) stopScan();
     if (tk.pick) setPick(null);
+    // Còn điểm vừa đánh dấu thì ghi xong mới cất bảng: bấm ✕ không được làm mất công bấm tay.
+    if (tags.pending && state.bytes) {
+      tags.finish().then((ok) => ok && close());
+      return;
+    }
+    if (tags.picking) tags.finish();
     tk.open = false;
     $("tk-panel").hidden = true;
     clearLayers();
@@ -655,6 +799,8 @@
 
   /** renderAll / rerenderChanged gọi. Chỉ bỏ kết quả khi bytes THẬT SỰ khác — vẽ lại trang thì không mất gì. */
   function invalidate() {
+    if (tk.open) tags.load();
+    if (tk.bytes && state.bytes && tk.bytes !== state.bytes && tk.alike.size && tk.alike.has(mark(state.bytes))) tk.bytes = state.bytes;
     if (!tk.bytes || tk.bytes === state.bytes) {
       if (tk.open) drawAll();
       return;
@@ -668,6 +814,7 @@
   }
 
   function reset() {
+    tags.forget();
     close();
     drop();
     $("tk-pages").value = "";
@@ -680,6 +827,10 @@
   $("tk-close").onclick = close;
   $("tk-mode-label").onclick = () => setMode("label");
   $("tk-mode-shape").onclick = () => setMode("shape");
+  $("tk-mode-tags").onclick = () => setMode("tags");
+  $("tk-save-tags").onclick = saveAsTags;
+  $("tg-xlsx").onclick = () => doExport("xlsx");
+  $("tg-csv").onclick = () => doExport("csv");
   $("tk-scan").onclick = scanLabels;
   $("tk-stop").onclick = () => {
     stopScan();
@@ -721,7 +872,7 @@
   };
 
   function setMode(mode) {
-    if (tk.busy) return;
+    if (tk.busy || tags.busy || tags.picking) return;
     if (tk.pick) setPick(null);
     tk.mode = mode;
     tk.cur = null;
@@ -742,8 +893,12 @@
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key !== "Escape" || !tk.open) return;
-      if (tk.pick) setPick(null);
+      if (!tk.open || $("confirm-modal").hidden === false) return;
+      if (tags.adding && draftKey(e)) return;
+      if (e.key !== "Escape") return;
+      if (tags.adding) tags.finish();
+      else if (tags.picking) tags.stopPlacing();
+      else if (tk.pick) setPick(null);
       else if ($("tk-panel").contains(document.activeElement)) close();
       else return;
       e.preventDefault();
@@ -751,6 +906,39 @@
     },
     true
   );
+  /** Phím khi đang đánh dấu điểm. Trả true nếu đã xử lý: Ctrl+Z lùi một điểm; lệnh khác của tài liệu phải chờ Xong. */
+  function draftKey(e) {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "");
+    const k = e.key.toLowerCase();
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && k === "z" && !typing) tags.undoPoint();
+    else if (e.key === "Enter" && !typing && !(document.activeElement && document.activeElement.tagName === "BUTTON")) tags.finish();
+    else if (e.key === "Delete" && !typing) void 0;
+    // Zoom chạy bình thường; Lưu và Mở là phím tắt của menu gốc, tự gọi finish() hoặc hỏi.
+    else if (ctrl && !typing && !["=", "+", "-", "_", "0", "s", "o", "control", "c"].includes(k)) toast(tr(MARKING), "bad");
+    else return false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return true;
+  }
+  const MARKING = "Bấm Xong để ghi các điểm vừa đánh dấu trước đã.";
+
+  // Còn điểm chưa ghi thì nút của phần khác (xoay, xoá trang, hoàn tác, ký…) chưa bấm được: chúng đổi tài liệu ngay
+  // dưới bản nháp. Bản vẽ, bảng này, hộp thoại và các nút zoom vẫn dùng bình thường.
+  for (const type of ["mousedown", "click"]) {
+    window.addEventListener(
+      type,
+      (e) => {
+        if (!tags.pending || !e.target.closest) return;
+        if (e.target.closest("#viewer, #tk-panel, .modal, #btn-zoom-in, #btn-zoom-out, #zoom-input, #btn-fit-width, #btn-fit-height, #btn-fit-page")) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (type === "mousedown") toast(tr(MARKING), "bad");
+      },
+      true
+    );
+  }
+
   window.addEventListener("resize", () => tk.open && place());
   window.addEventListener("i18n:changed", () => tk.open && render());
 
@@ -759,13 +947,20 @@
       return tk.open;
     },
     get picking() {
-      return !!tk.pick;
+      return !!tk.pick || tags.picking;
     },
+    /** Số điểm đã đánh dấu mà chưa ghi vào PDF. */
+    get pending() {
+      return tags.pending;
+    },
+    /** Gọi trước khi lưu file. false = còn điểm chưa ghi được, nơi gọi phải dừng. */
+    finish: () => tags.finish(),
+    undoPoint: () => tags.undoPoint(),
     open,
     close,
     reset,
     invalidate,
     drawLayer,
-    hasHits: () => tk.open && (tk.items.length > 0 || tk.review.length > 0 || tk.regions.length > 0),
+    hasHits: () => tk.open && ((tk.mode === "tags" && (tags.count() > 0 || tags.picking)) || tk.items.length > 0 || tk.review.length > 0 || tk.regions.length > 0),
   };
 })();

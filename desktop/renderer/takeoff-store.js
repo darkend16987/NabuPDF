@@ -1,0 +1,295 @@
+"use strict";
+
+/**
+ * Nabu PDF — tag đếm và bảng đếm NẰM TRONG file PDF (nửa đọc/ghi, không DOM). BI-152.
+ *
+ * Mỗi tag (một mã trên một trang) và mỗi bảng là một chú thích /Stamp chuẩn, có hình vẽ sẵn nên Acrobat và Foxit
+ * vẫn hiện đúng. Dữ liệu để Nabu mở lại sửa được nằm ở khóa riêng /NabuTakeoff.
+ *
+ * VÌ SAO KHÔNG DÙNG /NabuKind. Mọi chú thích có /NabuKind bị stripManagedFromPage gỡ ra ở mỗi lần "Áp dụng" rồi viết
+ * lại từ overlay của trình Chú thích. Trình đó (kể cả các bản Nabu đã phát hành) không biết loại này, nên tag sẽ biến
+ * mất không một lời báo. Với khóa riêng, trình Chú thích coi tag là của phần mềm khác; cờ Locked làm nó để yên
+ * (foreign-annot.js FLAG_SKIP) và người dùng Acrobat không kéo lệch được.
+ *
+ * TỌA ĐỘ. Trong file: hệ trục gốc của trang (chưa xoay), nên xoay trang không làm lệch điểm. Ra ngoài: point, gốc
+ * trên-trái, trang đang hiển thị — cùng hệ với takeoff-core.js.
+ *
+ * Nạp sau pdf-lib; chỉ công bố window.TakeoffStore (BI-14).
+ */
+(function () {
+  const PDFLib = (typeof window !== "undefined" && window.PDFLib) || (typeof require === "function" ? require("pdf-lib") : null);
+  const { PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFRawStream, PDFStream, PDFHexString } = PDFLib;
+  const Core = (typeof window !== "undefined" && window.TakeoffCore) || (typeof require === "function" ? require("./takeoff-core.js") : null);
+
+  const N = (s) => PDFName.of(s);
+  const KEY = N("NabuTakeoff");
+  const VERSION = 1;
+  const FLAGS = 4 | 128 | 512; // Print + Locked + LockedContents
+  const PAD = 2; // khung vẽ rộng hơn nhãn/hình bao nhiêu point
+  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m" };
+  const SRC_BACK = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [v, k]));
+
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const f = (v) => String(Math.round(v * 1000) / 1000);
+
+  // ---- tọa độ -------------------------------------------------------------------
+
+  /** Khung có thể ghi ngược góc ([595 842 0 0]): pdf.js lật lại, ta cũng vậy. */
+  const upright = (b) => ({ x: Math.min(b.x, b.x + b.width), y: Math.min(b.y, b.y + b.height), width: Math.abs(b.width), height: Math.abs(b.height) });
+
+  /** Phép đổi giữa trang đang hiển thị và hệ trục gốc. `rot` để dựng lại đúng hướng lúc chèn (bảng). */
+  function pageMap(page, rot) {
+    const m = upright(page.getMediaBox());
+    const c = upright(page.getCropBox());
+    // Như pdf.js và PyMuPDF: phần nhìn thấy là giao của CropBox và MediaBox.
+    let x0 = Math.max(m.x, c.x);
+    let y0 = Math.max(m.y, c.y);
+    let x1 = Math.min(m.x + m.width, c.x + c.width);
+    let y1 = Math.min(m.y + m.height, c.y + c.height);
+    if (!(x1 > x0 && y1 > y0)) [x0, y0, x1, y1] = [m.x, m.y, m.x + m.width, m.y + m.height];
+    const a = ((((rot == null ? page.getRotation().angle : rot) % 360) + 360) % 360) / 90;
+    const toUser = [
+      (x, y) => [x0 + x, y1 - y],
+      (x, y) => [x0 + y, y0 + x],
+      (x, y) => [x1 - x, y0 + y],
+      (x, y) => [x1 - y, y1 - x],
+    ][a];
+    const toView = [
+      (X, Y) => [X - x0, y1 - Y],
+      (X, Y) => [Y - y0, X - x0],
+      (X, Y) => [x1 - X, Y - y0],
+      (X, Y) => [y1 - Y, x1 - X],
+    ][a];
+    const w = x1 - x0;
+    const h = y1 - y0;
+    const box = (g) => (b) => {
+      const p = g(b[0], b[1]);
+      const q = g(b[2], b[3]);
+      return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+    };
+    return { rot: a * 90, width: a % 2 ? h : w, height: a % 2 ? w : h, toUser, toView, boxToUser: box(toUser), boxToView: box(toView) };
+  }
+
+  // ---- đọc ----------------------------------------------------------------------
+
+  const nums = (doc, arr) => (arr instanceof PDFArray ? arr.asArray().map((v) => { const n = doc.context.lookup(v); return n instanceof PDFNumber ? n.asNumber() : NaN; }) : []);
+  const str = (v, max) => (typeof v === "string" ? v.slice(0, max || 200) : "");
+  const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
+
+  /** Duyệt mọi chú thích của tính năng này. Cùng một object nằm ở hai trang thì đánh dấu để lúc ghi tách ra. */
+  function* each(doc) {
+    const pages = doc.getPages();
+    const times = new Map();
+    for (const p of pages) for (const v of (p.node.Annots() || { asArray: () => [] }).asArray()) if (v instanceof PDFRef) times.set(v.toString(), (times.get(v.toString()) || 0) + 1);
+    for (let i = 0; i < pages.length; i++) {
+      const arr = pages[i].node.Annots();
+      if (!arr) continue;
+      for (let j = 0; j < arr.size(); j++) {
+        const raw = arr.get(j);
+        const dict = doc.context.lookup(raw);
+        if (!(dict instanceof PDFDict) || !dict.get(KEY)) continue;
+        const name = raw instanceof PDFRef ? raw.toString() : "i" + j;
+        yield { page: i + 1, node: pages[i], arr, j, raw, dict, shared: times.get(name) > 1, id: i + 1 + ":" + name };
+      }
+    }
+  }
+
+  function payload(doc, dict) {
+    try {
+      const v = doc.context.lookup(dict.get(KEY));
+      const d = JSON.parse(v.decodeText());
+      return d && typeof d === "object" ? d : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Mọi tag và bảng trong file. Cái không hiểu được (hỏng, hay do bản Nabu mới hơn ghi) nằm ở `unread` với số trang:
+   * giao diện phải nói ra, và không hàm nào ở đây xóa hay viết đè nó.
+   */
+  function read(doc) {
+    const tags = [];
+    const tables = [];
+    const unread = [];
+    for (const e of each(doc)) {
+      const d = payload(doc, e.dict);
+      const rect = nums(doc, doc.context.lookup(e.dict.get(N("Rect"))));
+      // Phần mềm khác dời hay co giãn chú thích: hình đã đi chỗ khác mà điểm thì chưa.
+      const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
+      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && d.pts.every((p) => finite(p, 4))) {
+        const map = pageMap(e.node);
+        const pts = d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual" }));
+        tags.push({
+          id: e.id, page: e.page, name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
+          mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
+          color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
+          outside: pts.filter((p) => { const [x, y] = Core.centre(p.bbox); return x < 0 || y < 0 || x > map.width || y > map.height; }).length,
+        });
+      } else if (d && d.v === VERSION && d.t === "table" && finite(d.at, 2)) {
+        tables.push({ id: e.id, page: e.page, at: d.at.slice(0, 2), rot: [0, 90, 180, 270].includes(d.rot) ? d.rot : 0, scope: d.scope === "page" ? "page" : "all", sig: str(d.sig, 1e7), moved });
+      } else {
+        unread.push(e.page);
+      }
+    }
+    return { tags, tables, unread };
+  }
+
+  // ---- ghi ----------------------------------------------------------------------
+
+  /** Các object chỉ phục vụ hình vẽ của một chú thích: form /AP và ảnh trong nó. */
+  function artRefs(doc, dict, out) {
+    const ap = doc.context.lookup(dict.get(N("AP")));
+    const n = ap instanceof PDFDict ? ap.get(N("N")) : null;
+    if (!(n instanceof PDFRef)) return out;
+    out.set(n.toString(), n);
+    const form = doc.context.lookup(n);
+    const res = form instanceof PDFStream ? doc.context.lookup(form.dict.get(N("Resources"))) : null;
+    const xo = res instanceof PDFDict ? doc.context.lookup(res.get(N("XObject"))) : null;
+    if (xo instanceof PDFDict) {
+      for (const [, v] of xo.entries()) {
+        if (!(v instanceof PDFRef)) continue;
+        out.set(v.toString(), v);
+        const img = doc.context.lookup(v);
+        const mask = img instanceof PDFStream ? img.dict.get(N("SMask")) : null; // ảnh có nền trong suốt là hai object
+        if (mask instanceof PDFRef) out.set(mask.toString(), mask);
+      }
+    }
+    return out;
+  }
+
+  /** Xóa object hình vẽ cũ, trừ cái mà một tag hay bảng khác còn dùng (trang nhân đôi có thể chung hình). */
+  function sweep(doc, trash) {
+    const used = new Map();
+    for (const e of each(doc)) artRefs(doc, e.dict, used);
+    for (const [k, ref] of trash) if (!used.has(k)) doc.context.delete(ref);
+  }
+
+  function find(doc, id) {
+    for (const e of each(doc)) if (e.id === id) return e;
+    return null;
+  }
+
+  /** Ghi một chú thích: chép đè đúng object cũ (id không đổi) hoặc thêm mới. Trả id. */
+  function put(doc, pageNo, old, body, trash) {
+    const ctx = doc.context;
+    const [x0, y0, x1, y1] = body.rect;
+    const form = PDFRawStream.of(
+      ctx.obj({ Type: "XObject", Subtype: "Form", FormType: 1, BBox: [x0, y0, x1, y1], Resources: body.resources }),
+      new TextEncoder().encode(body.ops)
+    );
+    const data = { ...body.data, v: VERSION, rect: [x0, y0, x1, y1] };
+    const dict = ctx.obj({ Type: "Annot", Subtype: "Stamp", Rect: [x0, y0, x1, y1], F: FLAGS, AP: { N: ctx.register(form) } });
+    dict.set(N("T"), PDFHexString.fromText("Nabu PDF"));
+    dict.set(N("Contents"), PDFHexString.fromText(body.contents));
+    if (body.color) dict.set(N("C"), ctx.obj(body.color));
+    dict.set(KEY, PDFHexString.fromText(JSON.stringify(data)));
+    const page = doc.getPages()[pageNo - 1];
+    if (old) {
+      artRefs(doc, old.dict, trash);
+      const nm = old.dict.get(N("NM"));
+      if (nm && !old.shared) dict.set(N("NM"), nm);
+      if (old.raw instanceof PDFRef && !old.shared) {
+        ctx.assign(old.raw, dict);
+        return old.id;
+      }
+      const ref = ctx.register(dict);
+      old.arr.set(old.j, ref);
+      return pageNo + ":" + ref.toString();
+    }
+    const ref = ctx.register(dict);
+    dict.set(N("NM"), PDFHexString.fromText("nabu-tk-" + Date.now().toString(36) + "-" + ref.objectNumber));
+    let arr = page.node.Annots();
+    if (!arr) {
+      arr = ctx.obj([]);
+      page.node.set(N("Annots"), arr);
+    }
+    arr.push(ref);
+    return pageNo + ":" + ref.toString();
+  }
+
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+  /** Đặt ảnh vào ô (x, y, w, h) của trang ĐANG HIỂN THỊ, thẳng với người đọc dù trang có /Rotate. */
+  function imageOp(map, x, y, w, h) {
+    const o = map.toUser(x, y + h);
+    const u = map.toUser(x + w, y + h);
+    const v = map.toUser(x, y);
+    return `q ${f(u[0] - o[0])} ${f(u[1] - o[1])} ${f(v[0] - o[0])} ${f(v[1] - o[1])} ${f(o[0])} ${f(o[1])} cm /Im0 Do Q`;
+  }
+
+  const union = (bs) => bs.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+
+  /**
+   * Ghi một tag. `id` = tag cũ cần thay (hoặc null). `art` = { png, w, h } là ảnh tên mã, vẽ cạnh các điểm đếm theo hình
+   * hoặc đặt tay — nhãn thì bản vẽ đã có chữ sẵn. Số lượng không được ghi ở đâu ngoài /Contents (chỉ để đọc).
+   */
+  async function writeTag(doc, id, tag, art, trash) {
+    const page = doc.getPages()[tag.page - 1];
+    const map = pageMap(page);
+    const ops = ["/GS0 gs", rgb(tag.color).map(f).join(" ") + " RG", rgb(tag.color).map(f).join(" ") + " rg", "1.1 w"];
+    const drawn = [];
+    const named = [];
+    for (const p of tag.pts) {
+      const b = p.bbox;
+      const v = [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD];
+      const u = map.boxToUser(v);
+      drawn.push(v);
+      ops.push(`${f(u[0])} ${f(u[1])} ${f(u[2] - u[0])} ${f(u[3] - u[1])} re B`);
+      if (art && (p.src === "shape" || p.src === "manual")) {
+        // Bên phải điểm; sát mép phải thì đặt sang trái để tên không rơi ra ngoài trang.
+        const x = v[2] + 1 + art.w <= map.width ? v[2] + 1 : Math.max(0, v[0] - 1 - art.w);
+        const y = Math.max(0, Math.min((b[1] + b[3] - art.h) / 2, map.height - art.h));
+        named.push(imageOp(map, x, y, art.w, art.h));
+        drawn.push([x, y, x + art.w, y + art.h]);
+      }
+    }
+    const resources = { ExtGState: { GS0: { Type: "ExtGState", ca: 0.18 }, GS1: { Type: "ExtGState", ca: 1 } } };
+    if (named.length) {
+      const img = await doc.embedPng(art.png);
+      resources.XObject = { Im0: img.ref };
+      ops.push("/GS1 gs", ...named);
+    }
+    const out = map.boxToUser(union(drawn));
+    const size = Core.normSize(tag.size);
+    return put(doc, tag.page, id ? find(doc, id) : null, {
+      rect: [out[0] - 1, out[1] - 1, out[2] + 1, out[3] + 1].map(r2),
+      ops: ops.join("\n"),
+      resources,
+      color: rgb(tag.color).map(r2),
+      contents: `${tag.name}${size ? " (" + size + ")" : ""}: ${tag.pts.length}`,
+      data: {
+        t: "count", name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
+        sched: tag.sched == null ? null : tag.sched, color: tag.color,
+        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m"]),
+      },
+    }, trash);
+  }
+
+  /** Ghi một bảng: table = { page, at: góc trên-trái theo hệ gốc, rot, scope, sig }, art = { png, w, h }. */
+  async function writeTable(doc, id, table, art, contents, trash) {
+    const map = pageMap(doc.getPages()[table.page - 1], table.rot);
+    const [x, y] = map.toView(table.at[0], table.at[1]);
+    const img = await doc.embedPng(art.png);
+    return put(doc, table.page, id ? find(doc, id) : null, {
+      rect: map.boxToUser([x, y, x + art.w, y + art.h]).map(r2),
+      ops: imageOp(map, x, y, art.w, art.h),
+      resources: { XObject: { Im0: img.ref } },
+      contents,
+      data: { t: "table", at: table.at.map(r2), rot: table.rot, scope: table.scope, sig: table.sig },
+    }, trash);
+  }
+
+  function remove(doc, id, trash) {
+    const e = find(doc, id);
+    if (!e) return false;
+    artRefs(doc, e.dict, trash);
+    e.arr.remove(e.j);
+    if (e.raw instanceof PDFRef && !e.shared && ![...each(doc)].some((o) => o.raw === e.raw)) doc.context.delete(e.raw);
+    return true;
+  }
+
+  const api = { KEY, pageMap, read, writeTag, writeTable, remove, sweep };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (typeof window !== "undefined") window.TakeoffStore = api;
+})();

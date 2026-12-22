@@ -706,7 +706,9 @@
       <div class="tk-modes">
         <button id="tk-mode-label" aria-pressed="true" title="Đếm các nhãn ghi mã cấu kiện: C1, GM-2, ĐC-4…">Theo nhãn</button>
         <button id="tk-mode-shape" aria-pressed="false" title="Bấm vào một hình mẫu, app đếm các hình khép kín cùng kích thước">Theo hình</button>
+        <button id="tk-mode-tags" aria-pressed="false" title="Các tag đếm đã lưu trong file PDF: thêm bớt điểm, gán thuộc tính, chèn bảng"></button>
       </div>
+      <div id="tk-live" class="tk-body">
       <label>Trang (để trống: trang đang xem)
         <span class="fr-row">
           <input type="text" id="tk-pages" placeholder="Ví dụ: 5, 7-9" autocomplete="off" spellcheck="false" />
@@ -752,11 +754,72 @@
         <summary id="tk-review-title"></summary>
         <div class="tk-list" id="tk-review-list"></div>
       </details>
+      <details class="tk-review tk-compare" id="tk-compare" hidden open>
+        <summary id="tk-compare-title"></summary>
+        <div class="tk-list" id="tk-compare-list"></div>
+      </details>
       <div class="fr-actions">
+        <button id="tk-save-tags" class="primary" disabled title="Ghi kết quả thành tag trong file PDF để mở lại vẫn sửa được">Lưu thành tag</button>
         <button id="tk-xlsx" disabled title="Xuất bảng tổng hợp và danh sách chi tiết ra Excel">Xuất Excel</button>
         <button id="tk-csv" disabled title="Xuất bảng tổng hợp ra CSV">Xuất CSV</button>
       </div>
-      <p class="fr-note">Bấm vào một dòng để nhảy tới từng vị trí. Bấm vào ô sáng trên bản vẽ để bỏ hoặc lấy lại. Kết quả chưa được lưu vào file PDF: hãy xuất trước khi đóng.</p>
+      <p class="fr-note">Bấm vào một dòng để nhảy tới từng vị trí. Bấm vào ô sáng trên bản vẽ để bỏ hoặc lấy lại. Kết quả chỉ nằm trong file PDF sau khi bấm Lưu thành tag.</p>
+      </div>
+      <!-- Thẻ "Đã lưu" (takeoff-tags.js, BI-152). -->
+      <div id="tk-saved" class="tk-body" hidden>
+        <p class="fr-status" id="tg-status" role="status"></p>
+        <ul class="tk-warn" id="tg-warn"></ul>
+        <div class="tk-regions" id="tg-draft" hidden>
+          <button id="tg-done" class="primary"></button>
+          <button id="tg-cancel">Hủy</button>
+        </div>
+        <div class="tk-list tg-list" id="tg-rows"></div>
+        <p class="tk-total" id="tg-total" hidden></p>
+        <div class="tk-cur" id="tg-cur" hidden>
+          <button id="tg-prev" class="icon-only" title="Vị trí trước"><svg class="ic find-up"><use href="#ic-chevron"/></svg></button>
+          <span id="tg-pos"></span>
+          <button id="tg-next" class="icon-only" title="Vị trí kế tiếp"><svg class="ic"><use href="#ic-chevron"/></svg></button>
+          <button id="tg-drop">Bỏ điểm này</button>
+        </div>
+        <div class="tk-regions" id="tg-newbar">
+          <button id="tg-all"></button>
+          <span class="fr-row tg-new">
+            <input type="text" id="tg-new-name" placeholder="Mã mới, ví dụ C-1" autocomplete="off" spellcheck="false" />
+            <button id="tg-new" title="Bấm từng vị trí trên bản vẽ để đếm, dùng cho bản quét hoặc chỗ máy bỏ sót">Đếm tay</button>
+          </span>
+        </div>
+        <div class="tg-form" id="tg-form" hidden>
+          <p class="tg-form-title" id="tg-form-title"></p>
+          <label>Mã <input type="text" id="tg-name" maxlength="60" autocomplete="off" spellcheck="false" /></label>
+          <label>Kích thước <input type="text" id="tg-size" maxlength="60" autocomplete="off" spellcheck="false" /></label>
+          <label>Hạng mục <input type="text" id="tg-cat" list="tg-list-cat" maxlength="60" autocomplete="off" /></label>
+          <label>Tầng <input type="text" id="tg-floor" list="tg-list-floor" maxlength="60" autocomplete="off" /></label>
+          <label>Khu vực <input type="text" id="tg-zone" list="tg-list-zone" maxlength="60" autocomplete="off" /></label>
+          <label>Vật liệu <input type="text" id="tg-mat" list="tg-list-mat" maxlength="60" autocomplete="off" /></label>
+          <label title="Số lượng ghi trong bảng thống kê của hồ sơ; khác với số đã đếm thì app báo lệch">Số theo bảng thống kê <input type="text" id="tg-sched" inputmode="numeric" maxlength="6" autocomplete="off" /></label>
+          <label>Ghi chú <input type="text" id="tg-note" maxlength="200" autocomplete="off" /></label>
+          <datalist id="tg-list-cat"></datalist><datalist id="tg-list-floor"></datalist><datalist id="tg-list-zone"></datalist><datalist id="tg-list-mat"></datalist>
+          <div class="tk-regions tg-wide">
+            <button id="tg-apply" class="primary" disabled>Áp dụng</button>
+            <button id="tg-points" title="Bấm lên bản vẽ để thêm điểm bị sót hoặc bỏ điểm thừa">Thêm / bỏ điểm</button>
+            <button id="tg-delete">Xoá tag</button>
+          </div>
+        </div>
+        <div class="tk-regions tg-tablebar">
+          <button id="tg-table" title="Đặt bảng tổng hợp lên bản vẽ; bảng tự cập nhật mỗi khi tag thay đổi">Chèn bảng lên bản vẽ</button>
+          <select id="tg-scope" aria-label="Bảng gồm tag của">
+            <option value="all">Mọi trang</option>
+            <option value="page">Chỉ trang này</option>
+          </select>
+          <button id="tg-rebuild" class="primary" hidden>Dựng lại bảng</button>
+        </div>
+        <div class="tk-list" id="tg-tables"></div>
+        <div class="fr-actions">
+          <button id="tg-xlsx" disabled title="Xuất bảng tổng hợp và danh sách chi tiết ra Excel">Xuất Excel</button>
+          <button id="tg-csv" disabled title="Xuất bảng tổng hợp ra CSV">Xuất CSV</button>
+        </div>
+        <p class="fr-note">Tag nằm trong file PDF, Acrobat và Foxit cũng thấy. Mỗi lần sửa là một bước Ctrl+Z. Nhớ lưu file.</p>
+      </div>
     </div>
 
     <!-- Tìm & Thay thế. Deliberately NOT a .modal: stepping through matches means
@@ -1865,6 +1928,8 @@
     <!-- Đếm cấu kiện (BI-151): takeoff-core.js là phần tính thuần (test bằng node), phải nạp TRƯỚC
          takeoff-panel.js; panel gắn nút ngay lúc nạp trên các biến trần của app.js nên phải SAU app.js. -->
     <script src="takeoff-core.js"></script>
+    <script src="takeoff-store.js"></script>
+    <script src="takeoff-tags.js"></script>
     <script src="takeoff-panel.js"></script>
     <script src="compare.js"></script>
     <script src="capture.js"></script>

@@ -754,8 +754,8 @@
       blocks: [
         {
           p: T(
-            "**Công cụ ▾ → Đếm cấu kiện**: đếm cột, cọc, đài, dầm… trên bản vẽ PDF. Chỉ đọc, **không sửa file**. Có hai cách đếm:",
-            "**Công cụ ▾ → Đếm cấu kiện**: counts columns, piles, footings, beams… on a PDF drawing. It only reads and **never changes the file**. There are two ways to count:"
+            "**Công cụ ▾ → Đếm cấu kiện**: đếm cột, cọc, đài, dầm… trên bản vẽ PDF. Có hai cách đếm:",
+            "**Công cụ ▾ → Đếm cấu kiện**: counts columns, piles, footings, beams… on a PDF drawing. There are two ways to count:"
           ),
         },
         {
@@ -777,8 +777,20 @@
               "Marks the app is unsure of are listed **for review**. The result is a **number of marks**, not always of members: a long beam may be marked more than once."
             ),
             T(
-              "Kết quả **không lưu vào PDF**; hãy xuất Excel hoặc CSV trước khi đóng file.",
-              "Results are **not stored in the PDF**; export to Excel or CSV before closing the file."
+              "**So nhãn với hình** — đếm cùng một trang bằng cả hai cách, app ghép từng nhãn với hình nằm cạnh nó và chỉ ra chỗ lệch: hình không có nhãn, nhãn không có hình.",
+              "**Labels vs shapes** — count the same page both ways and the app pairs each mark with the shape next to it, then points out the differences: shapes with no mark, marks with no shape."
+            ),
+            T(
+              "**Lưu thành tag** — ghi kết quả vào chính file PDF; mở lại vẫn sửa được, Acrobat và Foxit cũng thấy. Đếm lại rồi lưu lại thì không bị nhân đôi. Nhớ `Ctrl+S`.",
+              "**Save as tags** — writes the result into the PDF itself; still editable after reopening, and visible in Acrobat and Foxit. Counting and saving again never doubles it. Remember `Ctrl+S`."
+            ),
+            T(
+              "Thẻ **Đã lưu**: tick nhiều tag để gán hạng mục, tầng, vật liệu một lượt; **Thêm / bỏ điểm** để bấm chỗ bị sót; **Đếm tay** cho bản quét; nhập **số theo bảng thống kê** để app báo chỗ lệch.",
+              "The **Saved** tab: tick several tags to set category, floor or material at once; **Add / remove points** for anything missed; **Count by hand** for scans; type the **quantity per schedule** and the app flags differences."
+            ),
+            T(
+              "**Chèn bảng lên bản vẽ** — bảng tổng hợp nằm trên trang và tự cập nhật mỗi khi tag thay đổi.",
+              "**Insert table on drawing** — a summary table on the page that updates whenever the tags change."
             ),
           ],
         },

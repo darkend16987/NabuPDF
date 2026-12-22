@@ -1091,6 +1091,23 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tk-warn:empty { display: none; }
 .tk-list { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; flex: none; }
 .tk-list:empty { display: none; }
+.tk-body { display: flex; flex-direction: column; gap: 10px; }
+.tg-list { max-height: 240px; }
+#tg-status:empty { display: none; }
+.tg-row { cursor: default; }
+.tg-go { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tg-go .tk-size { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-go .tk-pp { flex: none; }
+.tg-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.tg-bad { color: #f59e0b; }
+.tg-new { flex: 1; min-width: 0; }
+.tg-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.tg-form label { min-width: 0; }
+.tg-form input { width: 100%; min-width: 0; box-sizing: border-box; }
+.tg-form-title, .tg-wide { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+.tk-compare summary { color: var(--fg); }
+.tk-compare p { margin: 4px 0 0; }
+.tg-tablebar { border-top: 1px solid var(--line); padding-top: 8px; }
 .tk-row {
   display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left;
   font-size: 13px; padding: 4px 8px; background: transparent; border: 1px solid transparent; border-radius: 6px;
@@ -1114,6 +1131,12 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tk-hl.current { background: rgba(255, 138, 0, 0.45); outline: 2px solid #f97316; }
 /* Đã bỏ: gạch nét đứt, vẫn còn đó để lấy lại — biến mất hẳn thì không ai biết mình đã bỏ gì. */
 .tk-hl.off { background: transparent; outline: 1px dashed #9ca3af; }
+.tk-hl.tag { background: transparent; outline: none; }
+.tk-hl.tag:hover, .tk-hl.tag.sel { outline: 2px solid var(--tag); }
+.tk-hl.tag.current { background: rgba(255, 138, 0, 0.35); outline: 2px solid #f97316; }
+.tk-hl.tag.dim { pointer-events: none; }
+.tk-hl.tag.off { background: rgba(255, 255, 255, 0.75); outline: 2px dashed #e5484d; }
+.tk-hl.add { background: rgba(34, 197, 94, 0.45); outline: 2px solid #16a34a; border-radius: 50%; }
 .tk-hl.loose { background: rgba(251, 191, 36, 0.34); outline: 1px dashed #f59e0b; }
 .tk-region { position: absolute; border: 2px dashed #2563eb; }
 .tk-region.out { border-color: #e5484d; background: rgba(229, 72, 77, 0.08); }

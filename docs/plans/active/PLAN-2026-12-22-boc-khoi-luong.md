@@ -1,6 +1,6 @@
 # PLAN 2026-12-22 — Bóc khối lượng trên bản vẽ PDF
 
-> **Trạng thái: ĐỢT 1 đã làm xong mã và test (duyệt 2026-12-22), chưa phát hành.** Các đợt sau chờ duyệt riêng. Kết quả ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
+> **Trạng thái: ĐỢT 1 và ĐỢT 2 đã làm xong mã và test (2026-12-22), chưa phát hành.** Các đợt sau chờ duyệt riêng. Kết quả ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
 > Tên tính năng và tên nút trong tài liệu này là tên tạm.
 
 ## 1. Tóm tắt
@@ -216,6 +216,8 @@ Tỷ lệ lập từ cạnh 1200; kiểm bằng bề rộng 5480 thì lệch 0,0
 
 ## 8. Mô hình dữ liệu
 
+> Đợt 2 làm gọn hơn sơ đồ dưới đây: không có danh mục item riêng, thuộc tính nằm ở từng tag. Lý do ở mục 14.
+
 **Đề xuất: lưu trong chính file PDF.** Phần mềm khác vẫn thấy tag và bảng; Nabu mở lại thì sửa được.
 
 ```
@@ -327,7 +329,7 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 |---|---|---|---|
 | ~~Q1~~ | Vector hay bản quét? | **Đã rõ một phần:** hai bộ nhận được đều là vector | — |
 | ~~Q2~~ | Cột/móng hay sàn/tường trước? | **Đã chốt 2026-12-22:** cột/móng trước, rồi sàn/tường | — |
-| Q3 | Lưu trong PDF hay file riêng? | Trong PDF | Định dạng lưu của đợt 2, khó đổi về sau |
+| Q3 | Lưu trong PDF hay file riêng? | Trong PDF — đợt 2 đã làm theo đề xuất này | Định dạng lưu của đợt 2, khó đổi sau khi phát hành |
 | Q4 | Có vào bản Lite không? | Có, trừ phần đọc nhãn dạng nét và đợt 6 | Bản Lite đếm theo hình, gõ tên bằng tay |
 | Q5 | Miễn phí hay trả phí? | Chưa có căn cứ để đề xuất | Khoá nút và hàm |
 | Q6 | Làm tròn: từng dòng rồi cộng, hay cộng rồi làm tròn? Mấy số lẻ? | Từng dòng, 3 số lẻ | Tổng trong mọi bảng |
@@ -356,3 +358,23 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 **Soát độc lập trước khi giao:** một lượt đọc mã riêng tìm ra 8 lỗi có thể làm sai số mà không báo (Enter liên tiếp ghi nhầm mã, `C1 300x300` không ngoặc bị bỏ, nhãn màu bị bỏ, Đ1 cộng chung D1, đếm cả phần trang bị cắt, bỏ đài mất cột, gõ sai số trang thì đếm trang khác, file xuất thiếu ghi chú). Đã sửa cả 8, mỗi lỗi có test.
 
 **Chưa kiểm:** số bóc tay của người trong nghề; hồ sơ từ đơn vị thiết kế khác; mở file bằng Excel thật; bản đóng gói (sidecar chưa build lại).
+
+### Đợt 2 — Tag, thuộc tính, bảng (2026-12-22)
+
+**Đã có:** nút "Lưu thành tag" và thẻ "Đã lưu". Thêm hoặc bỏ từng điểm bằng chuột, đếm tay cho bản quét, sửa hàng loạt 8 thuộc tính, chèn bảng lên bản vẽ (tự cập nhật), so nhãn với hình theo từng vị trí, nhập số của bảng thống kê để app báo lệch, xuất Excel/CSV từ tag.
+
+| Nghiệm thu | Kết quả |
+|---|---|
+| Lưu, mở lại, sửa, lưu: không mất hay nhân đôi điểm | Đạt ở test và trên app thật, kể cả Ctrl+S hai lần liền, đếm lại rồi lưu lại, vẽ lại hỏng giữa chừng |
+| Tổng bảng = tổng điểm | Đạt: bảng vẽ, Excel, dòng chi tiết và số điểm đều bằng nhau |
+| Đúng ở trang xoay 0/90/180/270 | Khớp viewport của pdf.js ở cả 4 góc, có trang bị cắt. Trên app thật đã đo ở 0 và 90 |
+| Hồ sơ thật (53 trang) | 16 cột: nhãn và hình khớp ở cả ba mã. Ghi tag 0,6 s, chèn bảng khoảng 1,5 s. Ngoài khung tag không khác một pixel khi vẽ bằng MuPDF |
+
+**Khác với phương án ban đầu**
+- Không có danh mục cấu kiện chung cho cả file. Thuộc tính nằm ở từng tag (một mã trên một trang), vì cùng C-1 ở hai trang là hai tầng, và khóa cấp tài liệu bị mất khi ghép hoặc tách file.
+- "So với bảng" là người dùng tự gõ số của bảng thống kê. App chưa tự đọc bảng thống kê trong bản vẽ.
+- Chiều cao, tiết diện dạng số và cao độ để sang đợt 3, lúc cần tính m³.
+
+**Soát độc lập trước khi giao:** 12 mục, trong đó 4 mục làm sai số lượng mà không báo. Đã sửa cả 12, các mục làm sai số lượng đều có test. Riêng việc chặn đánh dấu trên file PDF bị khóa mới sửa trong mã, chưa có ca thử. Chi tiết ở BI-152.
+
+**Chưa kiểm:** mở bằng Acrobat/Foxit thật; lưới corpus 1.104 file (máy này không có corpus và qpdf); file đã ký có tag; bản đóng gói.
