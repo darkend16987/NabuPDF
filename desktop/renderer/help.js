@@ -749,6 +749,43 @@
     },
 
     {
+      id: "takeoff",
+      title: T("Đếm cấu kiện", "Count members"),
+      blocks: [
+        {
+          p: T(
+            "**Công cụ ▾ → Đếm cấu kiện**: đếm cột, cọc, đài, dầm… trên bản vẽ PDF. Chỉ đọc, **không sửa file**. Có hai cách đếm:",
+            "**Công cụ ▾ → Đếm cấu kiện**: counts columns, piles, footings, beams… on a PDF drawing. It only reads and **never changes the file**. There are two ways to count:"
+          ),
+        },
+        {
+          ul: [
+            T(
+              "**Theo nhãn** — đọc mã ghi trên bản vẽ (C-1, ĐC-4, GM-2…) rồi cộng theo mã và kích thước. Gõ `C, GM` vào ô mã để chỉ đếm các mã đó.",
+              "**By label** — reads the marks on the drawing (C-1, ĐC-4, GM-2…) and adds them up by mark and size. Type `C, GM` in the mark box to count only those."
+            ),
+            T(
+              "**Theo hình** — bấm vào một cột mẫu, app đếm mọi hình khép kín cùng kích thước, kể cả hình xoay. Dùng khi bản vẽ không ghi nhãn.",
+              "**By shape** — click one sample column and the app counts every closed shape of the same size, rotated ones included. Use it when the drawing has no marks."
+            ),
+            T(
+              "Bảng thống kê, mặt cắt và ghi chú cũng có nhãn: **khoanh vùng loại trừ** quanh chúng, hoặc bấm thẳng vào ô sáng trên trang để bỏ từng cái.",
+              "Schedules, sections and notes carry marks too: draw an **exclude region** around them, or click a highlight on the page to drop it."
+            ),
+            T(
+              "Nhãn đọc chưa chắc nằm trong danh sách **cần xem lại**. Kết quả là **số nhãn**, không phải lúc nào cũng bằng số cấu kiện: một dầm dài có thể ghi nhãn nhiều lần.",
+              "Marks the app is unsure of are listed **for review**. The result is a **number of marks**, not always of members: a long beam may be marked more than once."
+            ),
+            T(
+              "Kết quả **không lưu vào PDF**; hãy xuất Excel hoặc CSV trước khi đóng file.",
+              "Results are **not stored in the PDF**; export to Excel or CSV before closing the file."
+            ),
+          ],
+        },
+      ],
+    },
+
+    {
       id: "export",
       title: T("Xuất & chuyển đổi", "Export & convert"),
       blocks: [

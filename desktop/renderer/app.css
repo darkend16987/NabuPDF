@@ -1075,7 +1075,48 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .bv-names:empty { display: none; }
 .bv-names li.bad { color: #e5484d; }
 
-.fr-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 4; }
+.fr-layer, .tk-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 4; }
+/* ---- Đếm cấu kiện (takeoff-panel.js) ---- */
+.tk-panel { width: 340px; max-height: calc(100vh - 150px); overflow-y: auto; }
+.tk-modes { display: flex; gap: 6px; }
+.tk-modes button { flex: 1; }
+.tk-modes button[aria-pressed="true"], .tk-regions button.active, #tk-sample.active {
+  border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
+.fr-panel label.tk-inline { flex-direction: row; align-items: center; justify-content: space-between; }
+.tk-regions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-regions button { font-size: 12px; }
+.tk-regions label.chk { flex: 1 0 100%; flex-direction: row; align-items: center; gap: 6px; color: var(--fg); }
+.tk-warn { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.45; color: #f59e0b; }
+.tk-warn:empty { display: none; }
+.tk-list { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow: auto; flex: none; }
+.tk-list:empty { display: none; }
+.tk-row {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left;
+  font-size: 13px; padding: 4px 8px; background: transparent; border: 1px solid transparent; border-radius: 6px;
+}
+.tk-row:hover { background: var(--bg-3); }
+.tk-row.current { border-color: var(--accent); }
+.tk-name { font-weight: 600; }
+.tk-size, .tk-pp { font-size: 11px; color: var(--muted); }
+.tk-pp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tk-total { margin: 0; padding: 4px 8px 0; font-size: 13px; font-weight: 600; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.tk-cur { display: flex; align-items: center; gap: 4px; }
+.tk-cur input[type="text"] { flex: 1; min-width: 0; }
+#tk-pos { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tk-review summary { font-size: 12px; cursor: pointer; color: #f59e0b; }
+.tk-review .tk-list { max-height: 130px; margin-top: 4px; }
+.tk-hl {
+  position: absolute; pointer-events: auto; cursor: pointer; border-radius: 2px;
+  background: rgba(34, 197, 94, 0.3); outline: 1px solid #16a34a;
+}
+.tk-hl.current { background: rgba(255, 138, 0, 0.45); outline: 2px solid #f97316; }
+/* Đã bỏ: gạch nét đứt, vẫn còn đó để lấy lại — biến mất hẳn thì không ai biết mình đã bỏ gì. */
+.tk-hl.off { background: transparent; outline: 1px dashed #9ca3af; }
+.tk-hl.loose { background: rgba(251, 191, 36, 0.34); outline: 1px dashed #f59e0b; }
+.tk-region { position: absolute; border: 2px dashed #2563eb; }
+.tk-region.out { border-color: #e5484d; background: rgba(229, 72, 77, 0.08); }
 .fr-hl {
   position: absolute; pointer-events: auto; cursor: pointer;
   background: rgba(56, 189, 248, 0.38);

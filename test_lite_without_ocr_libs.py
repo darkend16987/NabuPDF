@@ -72,6 +72,28 @@ def child() -> None:
         r = run(api.compare(api.CompareRequest(pdf_a_b64=pdf(None), pdf_b_b64=pdf(None), mode=mode)))
         assert r.success, (mode, "scan", getattr(r, "error", None))
 
+    # Đếm cấu kiện (BI-151): cả hai cách quét và xuất Excel phải chạy khi không có thư viện OCR.
+    class _Req:
+        def __init__(self, data):
+            self.data = data
+
+        async def body(self):
+            return self.data
+
+        async def is_disconnected(self):
+            return False
+
+    d = fitz.open()
+    p = d.new_page(width=300, height=300)
+    p.insert_text((40, 60), "C-1 (22x40)")
+    p.draw_rect(fitz.Rect(40, 80, 48, 95))
+    raw = d.tobytes()
+    r = run(api.takeoff_scan_bin(_Req(raw), page=1, what="labels"))
+    assert [f["text"] for f in r["labels"]] == ["C-1 (22x40)"], r
+    assert len(run(api.takeoff_scan_bin(_Req(raw), page=1, what="shapes"))["shapes"]) == 1
+    table = {"name": "A", "header": ["x"], "rows": [[1]], "sum_col": 0}
+    assert run(api.takeoff_export(api.TakeoffExportRequest(fmt="xlsx", tables=[table]))).body[:2] == b"PK"
+
     # Các thư viện Lite GIỮ phải nạp được: cv2 (so sánh bản vẽ), docx + openpyxl (xuất Office), Gemini SDK, font.
     import cv2  # noqa: F401
     import numpy  # noqa: F401

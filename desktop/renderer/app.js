@@ -661,6 +661,7 @@ async function loadBytes(bytes, name, fullPath) {
   if (window.Editor) window.Editor.reset(); // drop annotations from any previous doc
   if (window.TextEdit) window.TextEdit.reset(); // drop any in-progress text edits
   if (window.FindReplace) window.FindReplace.reset(); // a new document, so a new query
+  if (window.Takeoff) window.Takeoff.reset(); // số đếm thuộc về đúng một tài liệu (BI-151)
   try {
     await renderAll();
   } catch (err) {
@@ -1032,6 +1033,7 @@ async function renderViewer() {
   // bytes may have changed, so its hits are dropped and (if the panel is open) the
   // query is re-run against what is actually on the page now.
   if (window.FindReplace) window.FindReplace.invalidate();
+  if (window.Takeoff) window.Takeoff.invalidate(); // tự so bytes: vẽ lại trang thì không mất gì
 }
 
 // A page crossed the render band (500 px around the viewport).
@@ -1130,6 +1132,7 @@ async function renderPageCanvas(i) {
     // Same deal for Tìm & Thay thế: its matches span the WHOLE document, so a page
     // scrolled into view long after the scan must paint its own highlights here.
     if (window.FindReplace && window.FindReplace.hasHits()) window.FindReplace.drawLayer(i);
+    if (window.Takeoff && window.Takeoff.hasHits()) window.Takeoff.drawLayer(i);
   } catch (err) {
     m.wrap.dataset.rendered = "0"; // let it retry on the next intersection
     if (err && err.name === "RenderingCancelledException") {
@@ -1548,6 +1551,7 @@ async function rerenderChanged(changed) {
     if (window.Editor) window.Editor.syncOverlays();
     if (window.TextEdit) window.TextEdit.syncOverlays();
     if (window.FindReplace) window.FindReplace.invalidate(); // same reason as in renderAll
+    if (window.Takeoff) window.Takeoff.invalidate();
     if (window.SidePanels) window.SidePanels.docChanged(); // state.pdf was replaced above
   } finally {
     hideOverlay();
@@ -3448,7 +3452,7 @@ function applyScaleToDom() {
     // real page: 6.4 ms for a CAD sheet (446 spans), 96–134 ms for a text-heavy page
     // (~20 000 spans) — against 0.1 ms for the transform. See
     // docs/RESEARCH-2026-09-20b-cad-perf-real-files.md §4/P2.
-    for (const sel of [".text-layer", ".note-layer", ".search-layer", ".fr-layer"]) {
+    for (const sel of [".text-layer", ".note-layer", ".search-layer", ".fr-layer", ".tk-layer"]) {
       const l = m.wrap.querySelector(sel);
       if (!l) continue;
       // Each layer carries the scale IT was built at — not the page's, because
@@ -5067,6 +5071,9 @@ const GATED_BTNS = [
   // paid feature needs its own id here regardless (BI-9); batch-variants.js canRun()
   // gates the function too (BI-26).
   "btn-batch-variants",
+  // Đếm cấu kiện nằm trong "Công cụ ▾" (đã khoá); có mục riêng ở đây và canRun() trong takeoff-panel.js
+  // gọi gateProFeature() vì menu không đi qua nút (BI-9, BI-26).
+  "btn-takeoff",
 ];
 
 function licBlocked() {
@@ -5349,6 +5356,10 @@ function updateToolbar() {
   const bci = $("btn-copy-img");
   if (bci) bci.disabled = !has || editing;
   if ((!has || editing) && window.Capture && window.Capture.active) window.Capture.exit();
+  // Đếm cấu kiện cần tài liệu + engine; vào chế độ chỉnh sửa thì cất bảng đi (kết quả vẫn giữ, BI-151).
+  const btk = $("btn-takeoff");
+  if (btk) btk.disabled = !(ready && has) || editing;
+  if ((!has || editing) && window.Takeoff && window.Takeoff.active) window.Takeoff.close();
   // Comments panel works in both view and edit mode (live notes while editing).
   const bcm = $("btn-comments");
   if (bcm) bcm.disabled = !has;
@@ -6073,7 +6084,7 @@ function menuBlockReason(cmd, ctx) {
   // a document / the engine is needed is the toolbar button's own rule (clickToolbarFor).
   const TOOL = new Set([
     "find", "findReplace", "batchVariants", "annotate", "editText",
-    "extractAI", "searchable", "translate", "compress", "compare", "copyImage", "sign", "office",
+    "extractAI", "searchable", "translate", "compress", "compare", "takeoff", "copyImage", "sign", "office",
   ]);
   // Open a dialog or run a job over the document. Their functions already check for a
   // document themselves (convertReady / printDoc); here they only yield to a dialog
@@ -6203,6 +6214,7 @@ window.desktop.onMenuCommand((cmd) => {
     translate: () => clickToolbarFor("btn-translate"),
     compress: () => clickToolbarFor("btn-compress"),
     compare: () => clickToolbarFor("btn-diff"),
+    takeoff: () => clickToolbarFor("btn-takeoff"),
     copyImage: () => clickToolbarFor("btn-copy-img"),
     sign: () => clickToolbarFor("btn-sign"),
     office: () => clickToolbarFor("btn-to-office"),

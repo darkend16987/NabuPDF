@@ -160,6 +160,8 @@ const INDEX_RULES = [
   ["app.js", "text-edit.js", "shares app.js globals"],
   ["app.js", "find-replace.js", "wires its buttons at load time on app.js globals (BI-14)"],
   ["app.js", "compare.js", "shares app.js globals"],
+  ["app.js", "takeoff-panel.js", "wires its buttons at load time on app.js globals (BI-151)"],
+  ["takeoff-core.js", "takeoff-panel.js", "takes window.TakeoffCore at load time (BI-151)"],
   ["app.js", "capture.js", "shares app.js globals"],
   ["app.js", "page-move.js", "bare insertBuffersAt / deletePages / thumbGapAt…"],
   ["app.js", "sign.js", "shares app.js globals"],

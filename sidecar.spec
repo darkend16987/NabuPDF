@@ -175,6 +175,13 @@ extra_hiddenimports = [
     # PDF→Office converter — imported lazily inside the /pdf-to-office endpoint,
     # so pin it (and the analysis follows src.output.writer already).
     "src.output.pdf_office",
+    # Đếm cấu kiện (BI-151) - imported statically by api.py; pinned like the others.
+    "src.takeoff",
+    "src.takeoff.paths",
+    "src.takeoff.shapes",
+    "src.takeoff.labels",
+    "src.takeoff.outline_labels",
+    "src.takeoff.export",
     # Add modules here as PyInstaller reports them missing at runtime.
 ]
 

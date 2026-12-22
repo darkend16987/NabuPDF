@@ -181,7 +181,8 @@
       spaceHeld: pan.space,
       overlayEditing: !!(window.Editor && window.Editor.active),
       textEditing: !!(window.TextEdit && window.TextEdit.active),
-      capturing: !!(window.Capture && window.Capture.active),
+      // Khoanh vùng / chọn hình mẫu của Đếm cấu kiện dùng chuột trái y như Copy ảnh.
+      capturing: !!((window.Capture && window.Capture.active) || (window.Takeoff && window.Takeoff.picking)),
       typing: typingNow(),
       focusInteractive: focusInteractive(),
       // Same test app.js uses for its own arrow-key navigation: the compare and

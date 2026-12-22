@@ -90,7 +90,7 @@ const PAGE = [
 ];
 const TOOL = [
   "find", "findReplace", "batchVariants", "annotate", "editText",
-  "extractAI", "searchable", "translate", "compress", "compare", "copyImage", "sign", "office",
+  "extractAI", "searchable", "translate", "compress", "compare", "takeoff", "copyImage", "sign", "office",
 ];
 const JOB = ["print", "encrypt", "extractImages", "pdfToImages", "imagesToPdf", "combine"];
 const FREE = [
@@ -266,7 +266,7 @@ for (const id of proxied) {
 }
 // The toolbar path to a dd-item is gated when the item OR its trigger is gated; the
 // licence-sensitive ones must therefore be inside a gated dropdown or gated themselves.
-for (const id of ["btn-to-office", "btn-diff", "btn-copy-img", "btn-searchable", "btn-translate", "btn-compress"]) {
+for (const id of ["btn-to-office", "btn-diff", "btn-takeoff", "btn-copy-img", "btn-searchable", "btn-translate", "btn-compress"]) {
   ok(`G3 #${id}: toolbar path is gated (own id or dropdown) — the menu inherits it`,
     gatedList.includes(id) || gatedList.includes(ddOf[id]), { own: gatedList.includes(id), dd: ddOf[id] });
 }
@@ -282,7 +282,7 @@ const PROXY_MAP = {
   nup: "btn-nup", pageNumbers: "mi-page-numbers", selectAllPages: "btn-select-all",
   findReplace: "btn-find-replace", annotate: "btn-edit", editText: "btn-text-edit", extractAI: "btn-ocr",
   searchable: "btn-searchable", translate: "btn-translate", compress: "btn-compress", compare: "btn-diff",
-  copyImage: "btn-copy-img", sign: "btn-sign", office: "btn-to-office",
+  takeoff: "btn-takeoff", copyImage: "btn-copy-img", sign: "btn-sign", office: "btn-to-office",
   fitWidth: "btn-fit-width", fitHeight: "btn-fit-height", fitPage: "btn-fit-page", comments: "btn-comments",
 };
 const parsedMap = {};

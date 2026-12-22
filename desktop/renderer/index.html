@@ -258,6 +258,7 @@
             <div class="dd-head">Tài liệu</div>
             <button class="dd-item" id="btn-compress"><svg class="ic"><use href="#ic-compress"/></svg>Nén (giảm dung lượng)…</button>
             <button class="dd-item" id="btn-diff"><svg class="ic"><use href="#ic-diff"/></svg>So sánh 2 file PDF…</button>
+            <button class="dd-item" id="btn-takeoff" title="Đếm cột, cọc, đài móng… trên bản vẽ theo nhãn hoặc theo hình, xuất Excel/CSV"><svg class="ic"><use href="#ic-ruler"/></svg>Đếm cấu kiện trên bản vẽ…</button>
             <button class="dd-item" id="btn-copy-img" title="Bấm vào ảnh để copy, hoặc kéo chọn một vùng. Dán (Ctrl+V) sang app khác."><svg class="ic"><use href="#ic-photo"/></svg>Copy ảnh trong trang</button>
             <div class="dd-sep"></div>
             <div class="dd-head">Bảo mật</div>
@@ -693,6 +694,69 @@
     <div class="present-hud" id="present-hud" hidden>
       <span id="present-page" class="present-page"></span>
       <button id="present-exit" class="icon-only" title="Thoát toàn màn hình (Esc)"><svg class="ic"><use href="#ic-fullscreen-exit"/></svg></button>
+    </div>
+
+    <!-- Đếm cấu kiện (takeoff-panel.js, BI-151). Bảng nổi, không phải .modal: phải nhìn và bấm được bản vẽ
+         phía sau. Mọi vùng có chữ động nằm trong SKIP_IDS của i18n (BI-10). -->
+    <div class="fr-panel tk-panel" id="tk-panel" hidden>
+      <div class="fr-head">
+        <b>Đếm cấu kiện</b>
+        <button id="tk-close" class="icon-only" title="Đóng" aria-label="Đóng">✕</button>
+      </div>
+      <div class="tk-modes">
+        <button id="tk-mode-label" aria-pressed="true" title="Đếm các nhãn ghi mã cấu kiện: C1, GM-2, ĐC-4…">Theo nhãn</button>
+        <button id="tk-mode-shape" aria-pressed="false" title="Bấm vào một hình mẫu, app đếm các hình khép kín cùng kích thước">Theo hình</button>
+      </div>
+      <label>Trang (để trống: trang đang xem)
+        <span class="fr-row">
+          <input type="text" id="tk-pages" placeholder="Ví dụ: 5, 7-9" autocomplete="off" spellcheck="false" />
+          <button id="tk-scan" class="primary">Đếm</button>
+          <button id="tk-sample" class="primary" hidden>Chọn hình mẫu</button>
+          <button id="tk-stop" hidden>Dừng</button>
+        </span>
+      </label>
+      <div id="tk-label-opts">
+        <label>Chỉ đếm các mã (để trống: mọi mã)
+          <input type="text" id="tk-prefix" placeholder="Ví dụ: C, GM, ĐC" autocomplete="off" spellcheck="false" />
+        </label>
+      </div>
+      <div id="tk-shape-opts" hidden>
+        <label class="tk-inline">Cho phép lệch kích thước
+          <select id="tk-tol">
+            <option value="1">1%</option>
+            <option value="2" selected>2%</option>
+            <option value="5">5%</option>
+          </select>
+        </label>
+        <button id="tk-sample-clear" hidden></button>
+      </div>
+      <div class="tk-regions">
+        <button id="tk-in" title="Khoanh vùng: chỉ đếm những gì nằm trong vùng">Chỉ đếm trong vùng</button>
+        <button id="tk-out" title="Khoanh vùng: bỏ qua những gì nằm trong vùng, như bảng thống kê, khung tên">Loại trừ vùng</button>
+        <button id="tk-region-clear" hidden></button>
+        <label class="chk"><input type="checkbox" id="tk-region-all" /> Vùng áp dụng cho mọi trang</label>
+      </div>
+      <p class="fr-status" id="tk-status" role="status"></p>
+      <ul class="tk-warn" id="tk-warn"></ul>
+      <div class="tk-list" id="tk-rows"></div>
+      <p class="tk-total" id="tk-total" hidden></p>
+      <div class="tk-cur" id="tk-cur" hidden>
+        <button id="tk-prev" class="icon-only" title="Vị trí trước"><svg class="ic find-up"><use href="#ic-chevron"/></svg></button>
+        <span id="tk-pos"></span>
+        <button id="tk-next" class="icon-only" title="Vị trí kế tiếp"><svg class="ic"><use href="#ic-chevron"/></svg></button>
+        <input type="text" id="tk-edit" aria-label="Mã của mục đang xem" autocomplete="off" spellcheck="false" />
+        <button id="tk-save" title="Ghi lại mã vừa sửa (Enter)">Lưu</button>
+        <button id="tk-off"></button>
+      </div>
+      <details class="tk-review" id="tk-review" hidden open>
+        <summary id="tk-review-title"></summary>
+        <div class="tk-list" id="tk-review-list"></div>
+      </details>
+      <div class="fr-actions">
+        <button id="tk-xlsx" disabled title="Xuất bảng tổng hợp và danh sách chi tiết ra Excel">Xuất Excel</button>
+        <button id="tk-csv" disabled title="Xuất bảng tổng hợp ra CSV">Xuất CSV</button>
+      </div>
+      <p class="fr-note">Bấm vào một dòng để nhảy tới từng vị trí. Bấm vào ô sáng trên bản vẽ để bỏ hoặc lấy lại. Kết quả chưa được lưu vào file PDF: hãy xuất trước khi đóng.</p>
     </div>
 
     <!-- Tìm & Thay thế. Deliberately NOT a .modal: stepping through matches means
@@ -1798,6 +1862,10 @@
          bare globals (state / sidecarFetch / pdfJsonBody / uiConfirm / gateProFeature),
          and resolves window.FindReplace.pure at CALL time for the /edit-text payload. -->
     <script src="batch-variants.js"></script>
+    <!-- Đếm cấu kiện (BI-151): takeoff-core.js là phần tính thuần (test bằng node), phải nạp TRƯỚC
+         takeoff-panel.js; panel gắn nút ngay lúc nạp trên các biến trần của app.js nên phải SAU app.js. -->
+    <script src="takeoff-core.js"></script>
+    <script src="takeoff-panel.js"></script>
     <script src="compare.js"></script>
     <script src="capture.js"></script>
     <!-- page-move.js: AFTER app.js (uses the bare globals state / $ / toast /

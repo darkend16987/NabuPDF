@@ -50,6 +50,11 @@ from src.pdf import compress as _compress_core
 from src.pdf import incremental as _incremental_core
 from src.pdf import pagenum as _pagenum_core
 from src.pdf import split as _split_core
+from src.takeoff import export as _takeoff_export
+from src.takeoff import labels as _takeoff_labels
+from src.takeoff import outline_labels as _takeoff_outline
+from src.takeoff import paths as _takeoff_paths
+from src.takeoff import shapes as _takeoff_shapes
 from src.pdf.util import (
     WRITE_GARBAGE,
     _MAX_PDF_B64,
@@ -2632,13 +2637,16 @@ _FIND_CACHE: dict = {"entry": None}  # (key, pages), swapped as ONE tuple so a
 _FIND_CACHE_MAX_PARTS = 80_000
 
 
-def _find_build_index(doc) -> tuple[list, int]:
-    """Flatten `doc` to per-page lists of (joined, offsets, parts, span_base)."""
+def _find_build_index(doc, only: list[int] | None = None) -> tuple[list, int]:
+    """Flatten `doc` to per-page lists of (joined, offsets, parts, span_base).
+
+    `only` = chỉ các trang (từ 0) này — bảng Đếm cấu kiện quét từng trang (BI-151).
+    """
     import fitz  # PyMuPDF (cached; the caller already ensured it imports)
 
     pages: list = []
     total_parts = 0
-    for pno in range(doc.page_count):
+    for pno in range(doc.page_count) if only is None else only:
         page = doc[pno]
         # get_text returns bbox in UNROTATED page space; the overlay draws in
         # displayed space. Identity on an unrotated page, so no behaviour change.
@@ -2931,6 +2939,140 @@ async def text_find_bin(
         )
     return _text_find_core(
         pdf_bytes, query, match_case, whole_word, max_hits, code_boundary=code_boundary
+    )
+
+
+# ---------------------------------------------------------------------------
+# Đếm cấu kiện (BI-151) — trả QUAN SÁT trên một trang; mọi phép đếm ở takeoff-core.js
+# ---------------------------------------------------------------------------
+
+_TAKEOFF_OCR_CHUNK = 16  # sau mỗi mẻ thì hỏi lại xem người dùng còn chờ không
+
+
+@app.post("/takeoff-scan-bin")
+async def takeoff_scan_bin(request: Request, page: int = 1, what: str = "labels"):
+    """Quét MỘT trang (đánh số từ 1). Thân yêu cầu là PDF nguyên khối (BI-49).
+
+    Mỗi lần một trang để giao diện có tiến độ và dừng được giữa chừng: ngắt kết nối là dừng, OCR đang chạy
+    chỉ còn chạy nốt mẻ hiện tại.
+
+    what=labels: chữ thật + chú thích AutoCAD SHX + (chỉ bản Full) chữ đã hóa thành nét, đọc bằng OCR.
+        `outline` nói phần chữ-thành-nét ra sao: none | read | lite | failed | capped. Giao diện PHẢI nói
+        ra khi khác none/read — nếu không, "0 cột" trông như bản vẽ không có cột.
+    what=shapes: hình khép kín kèm hai cạnh, diện tích, chu vi (point).
+    """
+    if what not in ("labels", "shapes"):
+        raise HTTPException(status_code=400, detail="what phải là labels | shapes")
+    _require_fitz()
+    pdf_bytes = await request.body()
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail="Không nhận được nội dung PDF.")
+    if len(pdf_bytes) > _MAX_PDF_BIN:
+        raise HTTPException(status_code=400, detail=f"PDF quá lớn (tối đa ~{_MAX_PDF_BIN // 1_000_000}MB).")
+
+    doc = _open_pdf_stream(pdf_bytes)
+    try:
+        if not 1 <= page <= doc.page_count:
+            raise HTTPException(status_code=400, detail=f"Không có trang {page}.")
+        pg = doc[page - 1]
+        mat = tuple(pg.rotation_matrix)
+        out: dict[str, Any] = {
+            "success": True, "page": page,
+            "width": round(pg.rect.width, 2), "height": round(pg.rect.height, 2),
+            "image_page": _takeoff_image_page(pg),
+        }
+        if what == "shapes":
+            pg = _takeoff_paths.strip_annots(pg)
+            out["shapes"], out["capped"] = _takeoff_shapes.scan_shapes(
+                pg.get_cdrawings(), mat, pg.rect.width, pg.rect.height
+            )
+            return out
+
+        found = _takeoff_labels.text_labels(_find_build_index(doc, [page - 1])[0][0])
+        for f in found:
+            if _has_mojibake_chars(f["text"]):
+                f["bad"] = True  # font hỏng bảng mã: chữ có đó nhưng nội dung sai
+        # SHX sau chữ thật; nhãn nét sau cùng. Cùng một chỗ có hai nguồn thì nguồn chắc hơn thắng.
+        w, h = pg.rect.width, pg.rect.height
+        for f in _takeoff_labels.shx_labels(pg, mat):
+            if _takeoff_visible(f["bbox"], w, h) and not _takeoff_covered(f["bbox"], found):
+                found.append(f)
+        pg = _takeoff_paths.strip_annots(pg)
+        groups = _takeoff_outline.group_labels(_takeoff_outline.glyphs(pg.get_cdrawings(), mat))
+        groups = [g for g in groups if _takeoff_visible(g["bbox"], w, h) and not _takeoff_covered(g["bbox"], found)]
+    finally:
+        doc.close()
+
+    # Từ đây không còn chạm fitz (src/offload.py, luật 1).
+    out["labels"] = found
+    out["outline_total"] = len(groups)
+    out["outline"] = "none"
+    if groups:
+        if _edition.is_lite():
+            out["outline"] = "lite"
+            return out
+        out["outline"] = "read"
+        if len(groups) > _takeoff_outline.MAX_LABELS:
+            groups = groups[: _takeoff_outline.MAX_LABELS]
+            out["outline"] = "capped"
+        try:
+            engine = await call_ocr(_get_ocr)
+            for i in range(0, len(groups), _TAKEOFF_OCR_CHUNK):
+                if await request.is_disconnected():
+                    return Response(status_code=499)
+                batch = groups[i : i + _TAKEOFF_OCR_CHUNK]
+                texts, confs = await call_ocr(_takeoff_read_batch, engine, batch)
+                for g, t, c in zip(batch, texts, confs):
+                    found.append({"text": t, "bbox": g["bbox"], "src": "outline", "conf": c, "k": len(g["glyphs"])})
+        except Exception as e:
+            # Chữ thật và SHX vẫn dùng được; phần nét phải báo là KHÔNG đọc được, đừng để thành số 0.
+            logger.exception("takeoff outline OCR failed")
+            out["labels"] = [f for f in found if f["src"] != "outline"]
+            out["outline"] = "failed"
+            out["outline_error"] = str(getattr(e, "detail", None) or e)
+    return out
+
+
+def _takeoff_read_batch(engine, batch):
+    return _takeoff_outline.read_labels(engine, [_takeoff_outline.render_label(g) for g in batch])
+
+
+def _takeoff_visible(box, w, h) -> bool:
+    """Tâm nằm trong phần trang nhìn thấy. Phần bị CropBox cắt đi vẫn còn trong file, nhưng không được đếm."""
+    return 0 <= (box[0] + box[2]) / 2 <= w and 0 <= (box[1] + box[3]) / 2 <= h
+
+
+def _takeoff_covered(box, items) -> bool:
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] for b in (i["bbox"] for i in items))
+
+
+def _takeoff_image_page(pg) -> bool:
+    """Trang là một ảnh quét (ảnh phủ hơn nửa trang): không có chữ lẫn nét để đếm."""
+    area = pg.rect.width * pg.rect.height or 1
+    return any(
+        (i["bbox"][2] - i["bbox"][0]) * (i["bbox"][3] - i["bbox"][1]) > 0.5 * area for i in pg.get_image_info()
+    )
+
+
+class TakeoffExportRequest(BaseModel):
+    fmt: str = "xlsx"  # "xlsx" | "csv"
+    tables: list[dict[str, Any]]  # [{name, header, rows, sum_col?, sum_label?, notes?}] — CSV lấy bảng đầu + bảng notes
+
+
+@app.post("/takeoff-export")
+async def takeoff_export(req: TakeoffExportRequest):
+    """Ghi bảng đếm ra Excel/CSV, trả file nguyên khối. Không tính lại con số nào."""
+    if req.fmt not in ("xlsx", "csv"):
+        raise HTTPException(status_code=400, detail="fmt phải là xlsx | csv")
+    if not req.tables or not all(isinstance(t.get("header"), list) and isinstance(t.get("rows"), list)
+                                 and t.get("name") for t in req.tables):
+        raise HTTPException(status_code=400, detail="Thiếu bảng để xuất.")
+    if req.fmt == "csv":
+        return Response(_takeoff_export.to_csv(req.tables), media_type="text/csv")
+    return Response(
+        _takeoff_export.to_xlsx(req.tables),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
 
