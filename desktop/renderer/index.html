@@ -1715,6 +1715,8 @@
          mọi file mở PDF, vì nó sửa prototype của parser. Xem renderer/pdflib-stream-length.js. -->
     <script src="pdflib-stream-length.js"></script>
     <script src="vendor/pdf.min.js"></script>
+    <!-- Vá pdf.js (nhóm trong suốt non-isolated, BI-148) — NGAY SAU thư viện, trước mọi lần vẽ trang. -->
+    <script src="pdfjs-groups.js"></script>
     <!-- edition.js (BI-147, bản Lite không OCR): PHẢI đứng trước i18n.js — i18n ghi nhớ chuỗi gốc của từng nút lúc dựng sổ, nên
          chữ của bản Lite phải được viết lại TRƯỚC đó. Bản Full: không làm gì. -->
     <script src="edition.js"></script>

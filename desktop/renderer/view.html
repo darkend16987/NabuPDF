@@ -47,6 +47,8 @@
     </div>
 
     <script src="vendor/pdf.min.js"></script>
+    <!-- Vá pdf.js (nhóm trong suốt non-isolated, BI-148) — NGAY SAU thư viện, trước mọi lần vẽ trang. -->
+    <script src="pdfjs-groups.js"></script>
     <!-- raster-cap.js BEFORE view.js: every page rasterised here goes through
          window.RasterCap.viewRasterDpr, the same one index.html uses (BI-78). -->
     <script src="raster-cap.js"></script>

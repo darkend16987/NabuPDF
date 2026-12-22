@@ -27,6 +27,7 @@
     "test:foreign": "node test/foreign-annot.test.js",
     "test:nup": "node test/page-nup.test.js",
     "test:thumbs": "node test/thumb-queue.test.js",
+    "test:groups": "node test/pdfjs-groups.test.js",
     "test:raster": "node test/raster-cap.test.js",
     "test:split": "node test/split-layout.test.js",
     "test:pagedrop": "node test/page-drop.test.js",

@@ -51,11 +51,33 @@ const pdfjsWorker = firstExisting([
   "pdfjs-dist/build/pdf.worker.min.js",
 ]);
 
+// Two edits to pdf.js 3.11 (BI-148, background in renderer/pdfjs-groups.js). A pdf.js bump that moves
+// either line must fail HERE, not as wrong colours on somebody's Illustrator file.
+const PDFJS_EDITS = [
+  // CanvasGraphics is not exported and renderer/pdfjs-groups.js has to patch it.
+  ["e.CanvasGraphics=CanvasGraphics;", "e.CanvasGraphics=CanvasGraphics;globalThis.pdfjsCanvasGraphics=CanvasGraphics;"],
+  // MAX_GROUP_SIZE: above it a group canvas is downscaled, but composeSMask ignores that scale, so on
+  // a page wider than 4096 px every soft mask lands in the wrong place.
+  ["const o=4096,l=16;class CachedCanvases", "const o=16384,l=16;class CachedCanvases"],
+];
+function patchPdfjs(src) {
+  for (const [from, to] of PDFJS_EDITS) {
+    if (src.split(from).length !== 2) throw new Error(`[vendor] pdf.js: cannot apply edit "${from}" (BI-148)`);
+    src = src.replace(from, to);
+  }
+  return src;
+}
+
 const isMjs = pdfjsMain && pdfjsMain.endsWith(".mjs");
 const ok =
   copy(pdfLib, "pdf-lib.min.js") &&
   copy(pdfjsMain, isMjs ? "pdf.min.mjs" : "pdf.min.js") &&
   copy(pdfjsWorker, isMjs ? "pdf.worker.min.mjs" : "pdf.worker.min.js");
+
+if (ok) {
+  const out = path.join(outDir, isMjs ? "pdf.min.mjs" : "pdf.min.js");
+  fs.writeFileSync(out, patchPdfjs(fs.readFileSync(out, "utf8")));
+}
 
 if (!ok) {
   console.warn(

@@ -124,6 +124,8 @@ const INDEX_RULES = [
   ["pdflib-stream-length.js", "editor-bake.js", "mọi đường mở PDF phải chạy trên parser đã vá"],
   ["vendor/pdf-lib.min.js", "managed-codec.js", "needs window.PDFLib at load"],
   ["vendor/pdf-lib.min.js", "page-vault.js", "needs window.PDFLib at load"],
+  ["vendor/pdf.min.js", "pdfjs-groups.js", "vá pdfjsCanvasGraphics ngay khi nạp (BI-148)"],
+  ["pdfjs-groups.js", "app.js", "mọi lần vẽ trang phải chạy trên pdf.js đã vá (BI-148)"],
   ["raster-cap.js", "app.js", "renderPageCanvas calls window.RasterCap on every page (BI-78)"],
   ["thumb-queue.js", "app.js", "app.js calls ThumbQueue.createThumbQueue at load time"],
   ["page-vault.js", "app.js", "app.js reads window.PageVault while rendering thumbnails"],
@@ -168,6 +170,8 @@ const INDEX_RULES = [
 ];
 
 const VIEW_RULES = [
+  ["vendor/pdf.min.js", "pdfjs-groups.js", "vá pdfjsCanvasGraphics ngay khi nạp (BI-148)"],
+  ["pdfjs-groups.js", "view.js", "mọi lần vẽ trang phải chạy trên pdf.js đã vá (BI-148)"],
   ["raster-cap.js", "view.js", "view.js calls window.RasterCap.viewRasterDpr (BI-78)"],
   ["i18n.js", "view.js", "view.js uses window.I18N"],
 ];
