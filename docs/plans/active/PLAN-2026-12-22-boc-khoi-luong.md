@@ -187,13 +187,15 @@ Tỷ lệ lập từ cạnh 1200; kiểm bằng bề rộng 5480 thì lệch 0,0
 **Không làm trong kế hoạch này:**
 - Cốt thép: chưa đủ thông tin.
 - File dự án riêng, đọc/ghi `.lhbx`, XFDF.
-- Trừ giao dầm–sàn–cột tự động, ván khuôn, đơn giá và dự toán.
+- Tự nhận ra dầm để trừ giao (app trừ theo chiều cao dầm người dùng khai), ván khuôn, đơn giá và dự toán.
 - Vẽ kiểu CAD ngoài những gì cần để đo.
 - Tự nhận diện toàn bộ cấu kiện không cần mẫu.
 
 **Không được đổi:** Ctrl+F và Tìm & Thay thế; file chưa dùng tính năng này phải lưu ra byte như cũ; luồng bảo vệ file đã ký.
 
 ## 7. Kiến trúc
+
+> Đây là kiến trúc **dự kiến**. Mã thật khác: tag là `/Stamp` mang khóa `/NabuTakeoff`, không có loại chú thích mới trong `editor.js`. Bản đồ mã thật ở [HANDOFF-boc-khoi-luong.md](HANDOFF-boc-khoi-luong.md) §4.
 
 | Phần | Ở đâu | Việc |
 |---|---|---|
@@ -353,7 +355,7 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 
 **Khác với phương án ban đầu**
 - Một lần quét là một trang, để có tiến độ và dừng được giữa chừng.
-- Nút đặt sau cổng bản quyền trả phí, theo mặc định của các công cụ cùng nhóm. Q5 vẫn chờ người dùng quyết.
+- Nút đặt sau cổng bản quyền trả phí, theo mặc định của các công cụ cùng nhóm. Đã đổi: miễn phí từ 2026-12-23.
 
 **Soát độc lập trước khi giao:** một lượt đọc mã riêng tìm ra 8 lỗi có thể làm sai số mà không báo (Enter liên tiếp ghi nhầm mã, `C1 300x300` không ngoặc bị bỏ, nhãn màu bị bỏ, Đ1 cộng chung D1, đếm cả phần trang bị cắt, bỏ đài mất cột, gõ sai số trang thì đếm trang khác, file xuất thiếu ghi chú). Đã sửa cả 8, mỗi lỗi có test.
 
