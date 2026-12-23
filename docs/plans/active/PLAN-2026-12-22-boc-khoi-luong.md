@@ -1,6 +1,6 @@
 # PLAN 2026-12-22 — Bóc khối lượng trên bản vẽ PDF
 
-> **Trạng thái: ĐỢT 1 và ĐỢT 2 đã làm xong mã và test (2026-12-22), chưa phát hành.** Các đợt sau chờ duyệt riêng. Kết quả ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
+> **Trạng thái: ĐỢT 1, 2 và 3 đã làm xong mã và test (2026-12-22), chưa phát hành.** Các đợt sau chờ duyệt riêng. Kết quả ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
 > Tên tính năng và tên nút trong tài liệu này là tên tạm.
 
 ## 1. Tóm tắt
@@ -378,3 +378,23 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 **Soát độc lập trước khi giao:** 12 mục, trong đó 4 mục làm sai số lượng mà không báo. Đã sửa cả 12, các mục làm sai số lượng đều có test. Riêng việc chặn đánh dấu trên file PDF bị khóa mới sửa trong mã, chưa có ca thử. Chi tiết ở BI-152.
 
 **Chưa kiểm:** mở bằng Acrobat/Foxit thật; lưới corpus 1.104 file (máy này không có corpus và qpdf); file đã ký có tag; bản đóng gói.
+
+### Đợt 3 — Bê tông cột, móng, đài (2026-12-22)
+
+**Đã có:** mục "Bê tông" cho tag đã lưu, với ba cách tính: tiết diện × chiều cao, diện tích hình trên bản vẽ × chiều cao, hoặc gõ thẳng thể tích một cái. Đặt tỷ lệ trang bằng đoạn chuẩn và đoạn kiểm, có bắt điểm vào nét vẽ. Cao độ các tầng để chia m³ theo tầng. m³ hiện ở danh sách, bảng trên bản vẽ và Excel.
+
+| Nghiệm thu | Kết quả |
+|---|---|
+| Diện tích đài lệch DWG tối đa 0,5% | Đạt: 8 đài vát góc của hồ sơ thật lệch tối đa 0,10% |
+| m³ khớp 100% số tính tay khi cùng kích thước và quy tắc | Đạt ở các ca tính tay trong test. Hồ sơ thật: 8 cột 220x400 từ -0,700 đến +13,450 ra 9,962 m³; 8 đài dày 700 ra 11,878 m³, tính từ DWG là 11,879 |
+| Thiếu chiều dày, cao độ, tỷ lệ thì liệt kê, không tính là 0 | Đạt: ghi "chưa tính" kèm lý do ở màn hình, bảng và Excel; ô m³ để trống |
+
+**Quyết định trong lúc làm**
+- Mỗi trang một tỷ lệ. Trang có nhiều hình khác tỷ lệ, hoặc tỷ lệ ngang khác dọc, để đợt 4.
+- Đoạn kiểm lệch trên 1% thì hỏi và in cảnh báo vào bảng; trên 5% thì từ chối.
+- Quy tắc chiều cao cột (đến mặt sàn hay đáy dầm) chỉ được ghi lại trong bảng và Excel. App không tự trừ phần giao với dầm, sàn.
+- Không lấy chiều cao từ nhãn. Đổi 22x40 thành 220x400 mm thì hỏi trước.
+
+**Soát độc lập trước khi giao:** 12 mục, 5 mục làm sai m³ mà không báo. Đã sửa cả 12. Riêng cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" chưa có ca thử. Chi tiết ở BI-153.
+
+**Chưa kiểm:** so với bảng bóc tay của người trong nghề (chiều dày 700 và cao độ ở trên là số tôi chọn để thử); Acrobat/Foxit; CSV mở bằng Excel trên máy vùng Việt Nam; lưới corpus; file đã ký; bản đóng gói (sidecar đã đổi nên phải build lại).

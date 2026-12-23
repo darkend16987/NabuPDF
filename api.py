@@ -2960,9 +2960,10 @@ async def takeoff_scan_bin(request: Request, page: int = 1, what: str = "labels"
         `outline` nói phần chữ-thành-nét ra sao: none | read | lite | failed | capped. Giao diện PHẢI nói
         ra khi khác none/read — nếu không, "0 cột" trông như bản vẽ không có cột.
     what=shapes: hình khép kín kèm hai cạnh, diện tích, chu vi (point).
+    what=ends: đầu mút các đoạn thẳng, để bắt điểm khi đặt tỷ lệ trang.
     """
-    if what not in ("labels", "shapes"):
-        raise HTTPException(status_code=400, detail="what phải là labels | shapes")
+    if what not in ("labels", "shapes", "ends"):
+        raise HTTPException(status_code=400, detail="what phải là labels | shapes | ends")
     _require_fitz()
     pdf_bytes = await request.body()
     if not pdf_bytes:
@@ -2981,6 +2982,12 @@ async def takeoff_scan_bin(request: Request, page: int = 1, what: str = "labels"
             "width": round(pg.rect.width, 2), "height": round(pg.rect.height, 2),
             "image_page": _takeoff_image_page(pg),
         }
+        if what == "ends":
+            pg = _takeoff_paths.strip_annots(pg)
+            out["ends"], out["capped"] = _takeoff_shapes.scan_ends(
+                pg.get_cdrawings(), mat, pg.rect.width, pg.rect.height
+            )
+            return out
         if what == "shapes":
             pg = _takeoff_paths.strip_annots(pg)
             out["shapes"], out["capped"] = _takeoff_shapes.scan_shapes(
@@ -3057,6 +3064,7 @@ def _takeoff_image_page(pg) -> bool:
 
 class TakeoffExportRequest(BaseModel):
     fmt: str = "xlsx"  # "xlsx" | "csv"
+    decimal: str = "."  # dấu thập phân trong CSV, theo định dạng vùng của Windows
     tables: list[dict[str, Any]]  # [{name, header, rows, sum_col?, sum_label?, notes?}] — CSV lấy bảng đầu + bảng notes
 
 
@@ -3069,7 +3077,7 @@ async def takeoff_export(req: TakeoffExportRequest):
                                  and t.get("name") for t in req.tables):
         raise HTTPException(status_code=400, detail="Thiếu bảng để xuất.")
     if req.fmt == "csv":
-        return Response(_takeoff_export.to_csv(req.tables), media_type="text/csv")
+        return Response(_takeoff_export.to_csv(req.tables, "," if req.decimal == "," else "."), media_type="text/csv")
     return Response(
         _takeoff_export.to_xlsx(req.tables),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

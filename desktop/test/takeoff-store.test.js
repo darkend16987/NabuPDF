@@ -240,6 +240,72 @@ async function blank(n = 1, size = [600, 400]) {
     check("H4 thay bằng kết quả mới", await save([{ ...fresh[0], pts: [pt(20, 30)] }], "replace"), [0, 1, 2, 1]);
   }
 
+  // ---- I. tỷ lệ trang và ô bê tông (BI-153) ---------------------------------------------------------
+  const SC = (page, more) => ({ page, a: [100, 100, 300, 100], la: 5400, b: [100, 100, 100, 200], lb: 2700, snap: true, ...more }); // 27 mm/pt
+  const CAP = (page, more) => T(page, "ĐC-4", [{ ...pt(50, 60, "shape", 40, 60), a: 2400 }, { ...pt(150, 60, "shape", 40, 60), a: 2400.125 }], { size: "", calc: "shape", h: "700", z0: "-1.500", ...more });
+  for (const rot of [0, 90, 180, 270]) {
+    let doc = await blank();
+    doc.getPages()[0].setRotation(degrees(rot));
+    doc.getPages()[0].setCropBox(30, 20, 520, 340);
+    await S.writeTag(doc, null, CAP(1), ART, new Map());
+    check(`I1 chưa đặt tỷ lệ thì trang không có tỷ lệ, xoay ${rot}`, [S.read(doc).tags[0].k, S.read(doc).tags[0].kwhy], [undefined, "scale"]);
+    S.writeScale(doc, SC(1), "tỷ lệ", new Map());
+    doc = await reload(doc);
+    const r = S.read(doc);
+    check(`I2 tỷ lệ đọc lại đúng, xoay ${rot}`, [r.scales.length, Math.round(r.scales[0].k * 1e6) / 1e6, Math.abs(r.scales[0].dev) < 1e-6, r.scales[0].ok, r.scales[0].snap, r.unread], [1, 27, true, true, true, []]);
+    check(`I3 ô bê tông và diện tích từng điểm còn nguyên, xoay ${rot}`, [r.tags[0].calc, r.tags[0].h, r.tags[0].z0, r.tags[0].z1, r.tags[0].sec, r.tags[0].pts.map((p) => p.a)], ["shape", "700", "-1.500", "", "", [2400, 2400.125]]);
+    check(`I4 m³ = (2400 + 2400,125) × 27² × 700, xoay ${rot}`, C.concrete(r.tags).l, 2450); // 1749600 + 1749691 mm² = 3,499291 m² × 0,7 = 2,449504
+    // Vùng hiện x 30…550, y 20…360. Đoạn chuẩn (100,100)–(300,100), đoạn kiểm (100,100)–(100,200) trên màn hình; khung rộng thêm 5.
+    const box = { 0: [125, 155, 335, 265], 90: [125, 115, 235, 325], 180: [245, 115, 455, 225], 270: [345, 55, 455, 265] }[rot];
+    const mark = doc.getPages()[0].node.Annots().asArray().map((x) => doc.context.lookup(x)).find((x) => x.lookup(S.KEY).decodeText().includes("scale"));
+    check(`I4b hai đoạn được vẽ đúng chỗ đã bấm, xoay ${rot}`, mark.lookup(PDFName.of("Rect")).asArray().map((n) => Math.round(n.asNumber())), box);
+    doc.getPages()[0].setRotation(degrees(rot + 90));
+    check(`I5 xoay trang sau đó không làm đổi m³, từ ${rot}`, C.concrete(S.read(await reload(doc)).tags).l, 2450);
+  }
+  {
+    let doc = await blank(3);
+    for (const p of [1, 2, 3]) await S.writeTag(doc, null, CAP(p), ART, new Map());
+    const before = objects(doc);
+    S.writeScale(doc, SC(1), "a", new Map());
+    const one = objects(doc);
+    const trash = new Map();
+    S.writeScale(doc, SC(1, { la: 5000, lb: 2500 }), "b", trash);
+    S.sweep(doc, trash);
+    check("I6 đặt lại thì thay, không chồng, không để lại object thừa", [S.read(doc).scales.map((s) => [s.page, s.la]), objects(doc) - one, one > before], [[[1, 5000]], 0, true]);
+    check("I7 tỷ lệ trang này không lan sang trang khác", S.read(doc).tags.map((t) => t.kwhy || "có"), ["có", "scale", "scale"]);
+    const d = S.read(doc).scales[0];
+    const raw = doc.getPages()[0].node.Annots().asArray().map((x) => doc.context.lookup(x)).find((x) => x.lookup(S.KEY).decodeText().includes("scale"));
+    check("I8 không in ra giấy, bị khóa", [raw.lookup(PDFName.of("F")).asNumber() & 4, raw.lookup(PDFName.of("F")).asNumber() & 128], [0, 128]);
+    check("I9 danh sách chú thích gọi đúng tên", A.scanDoc(PDFLib, doc).filter((i) => A.labelOf(i) === "Tỷ lệ trang").length, 1);
+    const arr = doc.getPages()[0].node.Annots();
+    arr.push(doc.context.register(raw.clone(doc.context)));
+    check("I10 hai tỷ lệ trên một trang: không tự chọn", S.read(doc).tags[0].kwhy, "scales");
+    arr.remove(arr.size() - 1);
+    raw.set(PDFName.of("Rect"), doc.context.obj([0, 0, 50, 50]));
+    check("I11 hình tỷ lệ bị phần mềm khác co giãn: hết dùng được", [S.read(doc).scales[0].ok, S.read(doc).tags[0].kwhy, d.ok], [false, "skew", true]);
+    S.writeScale(doc, SC(3, { lb: 2500 }), "lệch 8%", new Map());
+    check("I11b đoạn kiểm lệch quá 5% ghi trong file: không dùng", [S.read(doc).scales.find((s) => s.page === 3).ok, S.read(doc).tags[2].kwhy], [false, "skew"]);
+    const out = await PDFDocument.create();
+    S.writeScale(doc, SC(2), "c", new Map());
+    for (const p of await out.copyPages(await reload(doc), [1])) out.addPage(p);
+    check("I12 tách trang: tỷ lệ đi theo, m³ còn đúng", C.concrete(S.read(await reload(out)).tags).l, 2450);
+  }
+  {
+    let doc = await blank();
+    check("I13 file chưa có gì", S.read(doc).set, { levels: [], rule: "", locked: false });
+    S.writeSettings(doc, { levels: [{ name: "Tầng 1", z: 0 }, { name: "Móng “đ”", z: -1500 }], rule: "slab" });
+    doc = await reload(doc);
+    check("I14 cao độ tầng đọc lại, từ thấp lên cao", S.read(doc).set, { levels: [{ name: "Móng “đ”", z: -1500 }, { name: "Tầng 1", z: 0 }], rule: "slab", locked: false });
+    const other = await PDFDocument.create();
+    S.copySettings(doc, other);
+    S.copySettings(await blank(), other);
+    check("I14b bôi đen dựng tài liệu mới: cao độ tầng đi theo", S.read(await reload(other)).set.levels.length, 2);
+    S.writeSettings(doc, { levels: [], rule: "" });
+    check("I15 xóa hết thì khóa cũng hết", [!!doc.catalog.get(S.KEY), S.read(doc).set.locked], [false, false]);
+    doc.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
+    check("I16 do bản mới hơn ghi: báo và khóa lại", S.read(doc).set, { levels: [], rule: "", locked: true });
+  }
+
   console.log(`takeoff-store: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

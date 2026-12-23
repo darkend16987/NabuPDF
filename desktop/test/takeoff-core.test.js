@@ -240,7 +240,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   const total = (plan, tags) => { const by = new Map(plan.changes.filter((c) => c.target).map((c) => [c.target.id, c.tag])); return C.tagTotal(tags.map((t) => by.get(t.id) || t)) + C.tagTotal(plan.changes.filter((c) => !c.target).map((c) => c.tag)); };
   const h1 = [tag("1", 1, "Hình 1", shapes, { floor: "Tầng 3", sched: 3 })];
   const mv = C.planSave([{ page: 1, name: "C1", size: "", pts: shapes }], h1, "add");
-  check("T28 đổi tên mẫu rồi lưu lại: 3 vẫn là 3, thuộc tính đi theo", [total(mv, h1), mv.moved, mv.added, mv.changes.map((c) => [c.tag.name, c.tag.pts.length, c.tag.floor, c.tag.sched])], [3, { n: 3, names: ["Hình 1"] }, 0, [["Hình 1", 0, "Tầng 3", 3], ["C1", 3, "Tầng 3", 3]]]);
+  check("T28 đổi tên mẫu rồi lưu lại: 3 vẫn là 3, thuộc tính đi theo", [total(mv, h1), { n: mv.moved.n, names: mv.moved.names }, mv.added, mv.changes.map((c) => [c.tag.name, c.tag.pts.length, c.tag.floor, c.tag.sched])], [3, { n: 3, names: ["Hình 1"] }, 0, [["Hình 1", 0, "Tầng 3", 3], ["C1", 3, "Tầng 3", 3]]]);
   const sz = C.planSave([{ page: 1, name: "C-1", size: "22x40", pts: labels }], [tag("1", 1, "C-1", labels)], "add");
   check("T29 lần sau ghép được kích thước: 2 nhãn vẫn là 2", [total(sz, [tag("1", 1, "C-1", labels)]), sz.moved.n], [2, 2]);
   const fix = C.planSave([{ page: 1, name: "C-7", size: "", pts: [labels[1]] }, { page: 1, name: "C-1", size: "", pts: [labels[0]] }], [tag("1", 1, "C-1", labels, { floor: "T1" })], "add");
@@ -278,7 +278,11 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   check("G7 vào chế độ chỉnh sửa thì bảng đóng lại", /\(!has \|\| editing\) && window\.Takeoff && window\.Takeoff\.active\) window\.Takeoff\.close\(\)/.test(app), true);
 
   check("G12 mọi lần ghi tag đi qua một chỗ, qua cổng bản quyền, bằng commitBytes (BI-3, BI-26)",
-    [(tagsJs.match(/commitBytes\(/g) || []).length, /function mutate\(work\) \{\s*if \(tg\.busy \|\| !ctx\.canRun\(\)\) return Promise\.resolve\(false\);/.test(tagsJs), /state\.bytes\s*=[^=]/.test(tagsJs)], [1, true, false]);
+    [(tagsJs.match(/commitBytes\(/g) || []).length, /function mutate\(work, base = tg\.bytes\) \{\s*if \(tg\.busy \|\| !ctx\.canRun\(\)\) return Promise\.resolve\(false\);/.test(tagsJs), /state\.bytes\s*=[^=]/.test(tagsJs)], [1, true, false]);
+  // Ghi bằng tag đọc từ bản trước Ctrl+Z là làm mất điểm mà vẫn báo thành công. Thao tác nào hỏi người dùng thì phải chốt bản gốc TRƯỚC khi hỏi.
+  check("G12b không ghi khi tài liệu đã khác bản đang hiện (BI-153)", /if \(!base \|\| base !== state\.bytes \|\| base !== tg\.bytes\) return Promise\.resolve\(refuse\(/.test(tagsJs), true);
+  const fns = tagsJs.split(/\n    (?=async function |function )/).filter((f) => /uiConfirm\(|okMove\(|okDouble\(/.test(f) && /mutate\(|applyChanges\(/.test(f));
+  check("G12c thao tác có hộp hỏi đều chốt bản gốc", fns.map((f) => [/function (\w+)/.exec(f)[1], /const base = tg\.bytes;/.test(f) && /, base\)/.test(f)]), ["save", "applyForm", "secFromLabels", "removeSelected", "commitDraft", "saveCal"].map((n) => [n, true]));
   check("G13 Lưu, Lưu thành và chèn trang phải ghi điểm đang đánh dấu trước, hỏng thì dừng", (app.match(/if \(window\.Takeoff && !\(await window\.Takeoff\.finish\(\)\)\) return;/g) || []).length, 3);
   check("G10 sang mục khác thì ô gõ mã phải đổi theo, kể cả đang có con trỏ", /tk\.shown !== it\.id\) inp\.value/.test(panel), true);
   check("G11 không dùng PageRange.parseSpec (nó bỏ qua mẩu sai và kéo số vượt về trang cuối)", /PageRange\.parseSpec\(/.test(panel), false);

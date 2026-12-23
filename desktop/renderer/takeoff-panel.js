@@ -55,6 +55,7 @@
       tk.bytes = now;
       for (const b of [was, now]) tk.alike.add(mark(b)); // Ctrl+Z / Ctrl+Y giữa hai bản này không làm kết quả đếm sai đi
     },
+    ends: (page) => ask(page, "ends", state.bytes), // { ends, capped }
     drawAll: () => drawAll(),
     sync: () => render(),
     goToPage: (p, bbox) => showSpot(p, bbox),
@@ -432,6 +433,24 @@
     tk.busy = false;
   }
 
+  /** Hỏi sidecar về một trang. Ném lỗi có lời giải thích; lỗi HTTP không bao giờ thành một câu trả lời rỗng. */
+  async function ask(page, what, bytes, signal) {
+    if (sidecar.state !== "ready" || !sidecar.base) throw new Error(tr("Engine chưa sẵn sàng."));
+    const res = await sidecarFetch("/takeoff-scan-bin?page=" + page + "&what=" + what, {
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      signal,
+      body: new Blob([bytes], { type: "application/pdf" }), // BI-24/BI-49: không qua chuỗi JS
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (_) {}
+    if (data && data.success) return data;
+    const msg = (data && (data.error || data.detail)) || "HTTP " + res.status;
+    throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+  }
+
   /**
    * Quét lần lượt từng trang còn thiếu. Dừng giữa chừng thì giữ các trang đã xong, và warnings() nói rõ
    * trang nào chưa có. Trả false nếu bị dừng, lỗi, hoặc tài liệu đã đổi trong lúc quét.
@@ -450,22 +469,8 @@
       for (let k = 0; k < todo.length; k++) {
         setStatus(tr("Đang quét trang {p} ({i}/{n})…", { p: todo[k], i: k + 1, n: todo.length }));
         tk.abort = new AbortController();
-        const res = await sidecarFetch("/takeoff-scan-bin?page=" + todo[k] + "&what=" + what, {
-          method: "POST",
-          headers: { "Content-Type": "application/pdf" },
-          signal: tk.abort.signal,
-          body: new Blob([bytes], { type: "application/pdf" }), // BI-24/BI-49: không qua chuỗi JS
-        });
-        let data = null;
-        try {
-          data = await res.json();
-        } catch (_) {}
+        const data = await ask(todo[k], what, bytes, tk.abort.signal);
         if (seq !== tk.runSeq || state.bytes !== bytes) return false;
-        if (!data || !data.success) {
-          let msg = (data && (data.error || data.detail)) || "HTTP " + res.status;
-          if (typeof msg !== "string") msg = JSON.stringify(msg);
-          throw new Error(msg);
-        }
         store.set(todo[k], data);
       }
       return true;
@@ -713,7 +718,7 @@
       if (tags.busy || !tags.count() || !canRun()) return;
       const notes = tags.warnings();
       if (notes.length && !(await uiConfirm(notes.join("\n\n"), { title: tr("Xuất bảng đếm"), okText: tr("Vẫn xuất"), cancelText: tr("Hủy") }))) return;
-      return writeFile(fmt, tags.exportTables());
+      return writeFile(fmt, await tags.exportTables());
     }
     if (tk.busy || !tk.rows.length || !canRun()) return;
     const notes = pendingNotes();
@@ -739,12 +744,25 @@
     return writeFile(fmt, tables);
   }
 
+  /**
+   * Excel đọc CSV theo định dạng vùng của WINDOWS, không theo ngôn ngữ của Nabu. Ở vùng dùng dấu phẩy, "9.962" bị đọc thành
+   * 9962. Không hỏi được Windows thì dùng dấu chấm như trước.
+   */
+  async function csvDecimal() {
+    try {
+      const { locale } = await window.desktop.appInfo();
+      return new Intl.NumberFormat(locale).format(1.5).includes(",") ? "," : ".";
+    } catch (_) {
+      return ".";
+    }
+  }
+
   async function writeFile(fmt, tables) {
     try {
       const res = await sidecarFetch("/takeoff-export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fmt, tables }),
+        body: JSON.stringify({ fmt, tables, decimal: await csvDecimal() }),
       });
       if (!res.ok) {
         let msg = "HTTP " + res.status;
@@ -792,6 +810,7 @@
       return;
     }
     if (tags.picking) tags.finish();
+    tags.stopPlacing();
     tk.open = false;
     $("tk-panel").hidden = true;
     clearLayers();
@@ -895,6 +914,12 @@
     (e) => {
       if (!tk.open || $("confirm-modal").hidden === false) return;
       if (tags.adding && draftKey(e)) return;
+      if (tags.measuring && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) {
+        tags.undoPoint();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (e.key !== "Escape") return;
       if (tags.adding) tags.finish();
       else if (tags.picking) tags.stopPlacing();
@@ -952,6 +977,10 @@
     /** Số điểm đã đánh dấu mà chưa ghi vào PDF. */
     get pending() {
       return tags.pending;
+    },
+    /** Ctrl+Z lúc này là lùi một điểm vừa bấm, không phải hoàn tác tài liệu. */
+    get stepping() {
+      return !!tags.pending || tags.measuring;
     },
     /** Gọi trước khi lưu file. false = còn điểm chưa ghi được, nơi gọi phải dừng. */
     finish: () => tags.finish(),

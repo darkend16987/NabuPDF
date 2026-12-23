@@ -139,10 +139,56 @@ check("S7 hình xoay 45°: đo cạnh thật, không phải khung bao", [(round(
 c = [s for s in r["shapes"] if s["n"] > 20][0]
 check("S8 hình tròn: diện tích lệch dưới 1%", abs(c["area"] - 314.16) / 314.16 < 0.01, True)
 
+check("S8b …và đúng tới 0,03% (4 đoạn Bézier), không phải diện tích đa giác nội tiếp", abs(c["area"] - 314.159) / 314.159 < 0.0003, True)
+
+
+def rounded(p):
+    s = p.new_shape()  # hình 60×40 bo góc bán kính 10: 2400 − (4 − π)·100 = 2314,16
+    s.draw_line((30, 20), (70, 20)); s.draw_curve((70, 20), (80, 20), (80, 30))
+    s.draw_line((80, 30), (80, 50)); s.draw_curve((80, 50), (80, 60), (70, 60))
+    s.draw_line((70, 60), (30, 60)); s.draw_curve((30, 60), (20, 60), (20, 50))
+    s.draw_line((20, 50), (20, 30)); s.draw_curve((20, 30), (20, 20), (30, 20))
+    s.finish(closePath=True); s.commit()
+
+
+for rot in (0, 90, 180, 270):
+    got = [x["area"] for x in scan(make(rounded, rotate=rot), what="shapes")["shapes"]]
+    check(f"S8c hình bo góc, xoay {rot}", (len(got), abs(got[0] - 2314.16) / 2314.16 < 0.0005), (1, True))
+
+
+
+def two_circles(p):
+    s = p.new_shape()  # hai hình tròn trong CÙNG một nét vẽ: phần cong của hình trước không được cộng sang hình sau
+    s.draw_circle((60, 60), 10); s.draw_circle((160, 60), 20)
+    s.finish(); s.commit()
+
+
+got = sorted(x["area"] for x in scan(make(two_circles), what="shapes")["shapes"])
+check("S8d hai hình tròn trong một nét vẽ", [round(v / 314.159, 2) for v in got], [1.0, 4.0])
+
 two = {"type": "s", "items": [("l", (0, 0), (10, 0)), ("l", (10, 0), (10, 10)), ("l", (10, 10), (0, 0)),
                               ("l", (50, 0), (60, 0)), ("l", (60, 0), (60, 10)), ("l", (60, 10), (50, 0))]}
 check("S9 một path chứa hai hình rời thì tách làm hai", [c for _, c in paths.subpaths(two)], [True, True])
 
+
+
+def dims(p):
+    p.draw_line((50, 60), (250, 60))  # đường kích thước: một đoạn hai điểm, subpaths() bỏ qua loại này
+    p.draw_line((50, 50), (51, 51))  # nét chữ
+    p.draw_rect(fitz.Rect(300, 100, 308, 115))
+    a = p.add_line_annot((10, 10), (90, 90))
+    a.update()
+
+
+def ends(rot=0):
+    r = scan(make(dims, rotate=rot), what="ends")
+    return sorted({(round(r["ends"][i]), round(r["ends"][i + 1])) for i in range(0, len(r["ends"]), 2)}), r["capped"]
+
+
+check("S11 điểm bắt: đầu đường kích thước + góc hình, không nét chữ, không chú thích", ends(),
+      ([(50, 60), (250, 60), (300, 100), (300, 115), (308, 100), (308, 115)], False))
+h = fitz.open(stream=make(dims), filetype="pdf")[0].rect.height
+check("S12 …đúng hệ tọa độ ở trang xoay 90", ends(90)[0], sorted((round(h - y), x) for x, y in ends()[0]))
 old = shapes.MAX_SHAPES
 shapes.MAX_SHAPES = 2
 r = scan(make(columns), what="shapes")
@@ -451,6 +497,8 @@ ws = load_workbook(io.BytesIO(do_export("xlsx", [table, detail])))
 s = ws["Tổng hợp"]
 check("E1 ô số lượng là SỐ", (s["D2"].value, s["D2"].data_type), (8, "n"))
 check("E2 dòng tổng là công thức SUM đúng khoảng", (s["A4"].value, s["D4"].value), ("Tổng", "=SUM(D2:D3)"))
+both = load_workbook(io.BytesIO(export.to_xlsx([{**table, "sum_cols": [2, 3]}])))["Tổng hợp"]
+check("E2b nhiều cột cùng có tổng", (both["C4"].value, both["D4"].value), ("=SUM(C2:C3)", "=SUM(D2:D3)"))
 check("E3 nhãn bắt đầu bằng '=' là CHỮ, không thành công thức", (s["A3"].value, s["A3"].data_type), ("=1+1", "s"))
 check("E4 tên bảng có ký tự cấm vẫn ghi được, số lẻ giữ nguyên", (len(ws.sheetnames), ws.worksheets[1]["B2"].value), (2, 12.5))
 raw = do_export("csv", [table, detail, notes])
@@ -458,6 +506,10 @@ check("E5 CSV có BOM để Excel đọc đúng tiếng Việt", raw[:3], b"\xef
 rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
 check("E6 CSV: bảng đầu + ghi chú, không dòng tổng, chặn công thức", rows,
       [["Mã", "Kích thước", "Trang", "Số lượng"], ["C-1", "22x40", "5", "8"], ["'=1+1", "", "7", "3"], [], ["Lưu ý", "Chưa quét trang 9"]])
+vn = export.to_csv([{**detail, "rows": [["C-1", 9.962, 8, None]]}], ",").decode("utf-8-sig").splitlines()[1]
+check("E6b Windows vùng Việt Nam: 9,962 trong ngoặc kép, không phải 9.962 (Excel đọc thành 9962)", vn, 'C-1,"9,962",8,')
+api_csv = asyncio.run(api.takeoff_export(api.TakeoffExportRequest(fmt="csv", decimal=",", tables=[{"name": "A", "header": ["x"], "rows": [[9.962]]}]))).body
+check("E6c dấu thập phân đi qua API", api_csv.decode("utf-8-sig").splitlines()[1], '"9,962"')
 check("E7 thiếu bảng / fmt lạ", (raises(lambda: do_export("xlsx", [])), raises(lambda: do_export("pdf", [table]))), (400, 400))
 check("E8 ký tự điều khiển trong nhãn không làm hỏng file Excel",
       load_workbook(io.BytesIO(export.to_xlsx([{"name": "A", "header": ["x"], "rows": [["C\x01-1"]]}])))["A"]["A2"].value, "C-1")

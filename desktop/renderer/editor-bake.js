@@ -1485,6 +1485,7 @@
       if (ed.watermark) await drawWatermark(out, page, vp1, mode);
     }
     freeManagedTrash(out, trash);
+    if (window.TakeoffStore) window.TakeoffStore.copySettings(src, out); // BI-153
     return await out.save();
   }
 
@@ -1515,9 +1516,9 @@
     const redacted = Object.keys(ed.annots).filter((k) => ed.annots[k].some((x) => x.kind === "redact")).map((k) => +k + 1);
     if (redacted.length && window.TakeoffStore) {
       const found = window.TakeoffStore.read(await PDFDocument.load(state.bytes));
-      const hit = [...found.tags, ...found.tables].filter((t) => redacted.includes(t.page)).length;
+      const hit = [...found.tags, ...found.tables, ...found.scales].filter((t) => redacted.includes(t.page)).length;
       if (hit && !(await window.uiConfirm(
-        window.t("Trang có vùng bôi đen sẽ thành ảnh: {n} tag và bảng đếm trên đó sẽ không sửa được và không còn được cộng nữa.", { n: hit }),
+        window.t("Trang có vùng bôi đen sẽ thành ảnh: {n} tag, bảng đếm và tỷ lệ trên đó sẽ không sửa được và không còn được cộng nữa.", { n: hit }),
         { okText: window.t("Vẫn áp dụng"), cancelText: window.t("Quay lại") }
       ))) throw new Error(window.t("Chưa áp dụng vùng bôi đen."));
     }

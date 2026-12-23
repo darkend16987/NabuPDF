@@ -4,21 +4,24 @@ from __future__ import annotations
 
 import math
 
-from .paths import bbox, subpaths, to_view
+from .paths import bbox, subpaths_bulge, to_view
 
 MIN_SIDE = 2.0        # pt — nhỏ hơn thì là nét chữ, mũi tên
 MAX_POINTS = 200      # đường nhiều điểm hơn là đường bao địa hình, hatch… không phải cấu kiện
 MAX_SHAPES = 20000    # trần để một bản vẽ quá dày không làm treo giao diện; chạm trần thì báo rõ
+MIN_END = 3.0         # pt — đoạn ngắn hơn là nét chữ, không ai đo từ đó
+MAX_ENDS = 60000      # trần điểm bắt; thiếu vài điểm thì người dùng vẫn bấm tay được
 SAME_CENTRE = 0.5     # pt — hai hình cùng tâm, cùng cỡ là một hình vẽ hai lần (viền + tô đặc)
 
 
-def area_perimeter(pts) -> tuple[float, float]:
+def area_perimeter(pts, bulge: float = 0.0) -> tuple[float, float]:
+    """``bulge``: phần diện tích có dấu của các đoạn cong, xem ``paths.subpaths_bulge()``."""
     a = p = 0.0
     for i, (x0, y0) in enumerate(pts):
         x1, y1 = pts[(i + 1) % len(pts)]
         a += x0 * y1 - x1 * y0
         p += math.hypot(x1 - x0, y1 - y0)
-    return abs(a) / 2, p
+    return abs(a / 2 + bulge), p
 
 
 def sides(pts) -> tuple[float, float]:
@@ -45,7 +48,7 @@ def scan_shapes(drawings, matrix, page_w: float, page_h: float) -> tuple[list[di
     found: list[dict] = []
     grid: dict[tuple[int, int], list[int]] = {}
     for d in drawings:
-        for pts, closed in subpaths(d):
+        for pts, closed, bulge in subpaths_bulge(d):
             if not closed or len(pts) > MAX_POINTS:
                 continue
             x0, y0, x1, y1 = bbox(pts)
@@ -56,7 +59,7 @@ def scan_shapes(drawings, matrix, page_w: float, page_h: float) -> tuple[list[di
             cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
             if not (0 <= cx <= page_w and 0 <= cy <= page_h):
                 continue
-            area, perim = area_perimeter(v)
+            area, perim = area_perimeter(v, bulge)  # ma trận xoay trang giữ nguyên chiều đi nên dấu không đổi
             w, h = sides(v)
             if w < MIN_SIDE or area < 0.05 * w * h:
                 continue
@@ -74,6 +77,32 @@ def scan_shapes(drawings, matrix, page_w: float, page_h: float) -> tuple[list[di
             found.append({"bbox": [round(v_, 2) for v_ in box], "w": round(w, 3), "h": round(h, 3),
                           "area": round(area, 3), "perim": round(perim, 3), "n": len(v), "cx": cx, "cy": cy})
     return _clean(found), False
+
+
+def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[float], bool]:
+    """Đầu mút các đoạn thẳng, để bắt điểm khi đặt tỷ lệ. Trả ``([x0, y0, x1, y1, …], chạm_trần)`` ở hệ đang hiển thị.
+
+    Không dùng ``subpaths()``: nó bỏ đường chỉ có hai điểm, mà đường kích thước chính là loại đó.
+    """
+    seen: dict[tuple[int, int], tuple[float, float]] = {}
+
+    def add(pts) -> None:
+        for x, y in to_view(pts, matrix):
+            if 0 <= x <= page_w and 0 <= y <= page_h:
+                seen.setdefault((round(x * 50), round(y * 50)), (round(x, 3), round(y, 3)))
+
+    for d in drawings:
+        for it in d.get("items", ()):
+            if it[0] == "l" and math.dist(it[1], it[2]) >= MIN_END:
+                add([tuple(it[1]), tuple(it[2])])
+            elif it[0] == "re" and max(it[1][2] - it[1][0], it[1][3] - it[1][1]) >= MIN_END:
+                x0, y0, x1, y1 = it[1]
+                add([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+            elif it[0] == "qu":
+                add([tuple(p) for p in it[1]])
+            if len(seen) >= MAX_ENDS:
+                return [v for p in seen.values() for v in p], True
+    return [v for p in seen.values() for v in p], False
 
 
 def _clean(found: list[dict]) -> list[dict]:

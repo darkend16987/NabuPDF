@@ -775,6 +775,11 @@
         </div>
         <div class="tk-list tg-list" id="tg-rows"></div>
         <p class="tk-total" id="tg-total" hidden></p>
+        <p class="tk-total tg-concrete" id="tg-concrete" hidden></p>
+        <details class="tk-review tg-box" id="tg-floors" hidden>
+          <summary id="tg-floors-title"></summary>
+          <div class="tk-list" id="tg-floors-list"></div>
+        </details>
         <div class="tk-cur" id="tg-cur" hidden>
           <button id="tg-prev" class="icon-only" title="Vị trí trước"><svg class="ic find-up"><use href="#ic-chevron"/></svg></button>
           <span id="tg-pos"></span>
@@ -798,6 +803,26 @@
           <label>Vật liệu <input type="text" id="tg-mat" list="tg-list-mat" maxlength="60" autocomplete="off" /></label>
           <label title="Số lượng ghi trong bảng thống kê của hồ sơ; khác với số đã đếm thì app báo lệch">Số theo bảng thống kê <input type="text" id="tg-sched" inputmode="numeric" maxlength="6" autocomplete="off" /></label>
           <label>Ghi chú <input type="text" id="tg-note" maxlength="200" autocomplete="off" /></label>
+          <details class="tg-wide tg-box" id="tg-vol-box">
+            <summary>Bê tông</summary>
+            <div class="tg-grid">
+              <label class="tg-wide">Cách tính <select id="tg-calc">
+                <option value="">Chưa chọn</option>
+                <option value="sec">Tiết diện × chiều cao</option>
+                <option value="shape">Diện tích hình trên bản vẽ × chiều cao</option>
+                <option value="unit">Nhập thể tích một cái</option>
+                <option value="none">Không tính bê tông</option>
+                <option value="*" hidden>(nhiều giá trị)</option>
+              </select></label>
+              <label id="tg-l-sec">Tiết diện (mm) <input type="text" id="tg-sec" maxlength="30" autocomplete="off" spellcheck="false" /></label>
+              <button id="tg-from-label" title="Đổi kích thước ghi trên nhãn, như 22x40, thành tiết diện mm; hỏi lại trước khi ghi">Lấy từ nhãn</button>
+              <label id="tg-l-unit">Thể tích một cái (m³) <input type="text" id="tg-unit" inputmode="decimal" maxlength="20" autocomplete="off" /></label>
+              <label id="tg-l-h" title="Chiều cao cột hoặc chiều dày đài. Bỏ trống nếu đã nhập hai cao độ">Chiều cao / dày (mm) <input type="text" id="tg-h" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-z0">Từ cao độ (m) <input type="text" id="tg-z0" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
+            </div>
+            <p class="fr-note" id="tg-vol"></p>
+          </details>
           <datalist id="tg-list-cat"></datalist><datalist id="tg-list-floor"></datalist><datalist id="tg-list-zone"></datalist><datalist id="tg-list-mat"></datalist>
           <div class="tk-regions tg-wide">
             <button id="tg-apply" class="primary" disabled>Áp dụng</button>
@@ -805,6 +830,29 @@
             <button id="tg-delete">Xoá tag</button>
           </div>
         </div>
+        <details class="tk-review tg-box" id="tg-scale">
+          <summary id="tg-scale-title"></summary>
+          <div class="tk-list" id="tg-scale-list"></div>
+          <button id="tg-cal-start" title="Cần khi tính bê tông theo diện tích hình trên bản vẽ. Tỷ lệ áp dụng cho cả trang">Đặt tỷ lệ cho trang đang xem</button>
+          <div class="tg-form" id="tg-cal" hidden>
+            <p class="tg-form-title" id="tg-cal-say"></p>
+            <label>Đoạn chuẩn dài (mm) <input type="text" id="tg-cal-a" inputmode="numeric" maxlength="10" autocomplete="off" /></label>
+            <label>Đoạn kiểm dài (mm) <input type="text" id="tg-cal-b" inputmode="numeric" maxlength="10" autocomplete="off" /></label>
+            <p class="fr-note tg-wide" id="tg-cal-out"></p>
+            <div class="tk-regions tg-wide">
+              <button id="tg-cal-save" class="primary">Ghi tỷ lệ</button>
+              <button id="tg-cal-redo">Chọn lại điểm</button>
+              <button id="tg-cal-stop">Hủy</button>
+            </div>
+          </div>
+          <label>Cao độ các tầng, mỗi dòng một tầng <textarea id="tg-levels" rows="3" placeholder="Tầng 1 = 0,000" autocomplete="off" spellcheck="false"></textarea></label>
+          <label>Chiều cao cột tính <select id="tg-rule">
+            <option value="">chưa nêu</option>
+            <option value="slab">đến mặt sàn</option>
+            <option value="beam">đến đáy dầm</option>
+          </select></label>
+          <button id="tg-levels-save">Ghi cao độ tầng</button>
+        </details>
         <div class="tk-regions tg-tablebar">
           <button id="tg-table" title="Đặt bảng tổng hợp lên bản vẽ; bảng tự cập nhật mỗi khi tag thay đổi">Chèn bảng lên bản vẽ</button>
           <select id="tg-scope" aria-label="Bảng gồm tag của">
@@ -1927,6 +1975,7 @@
     <script src="batch-variants.js"></script>
     <!-- Đếm cấu kiện (BI-151): takeoff-core.js là phần tính thuần (test bằng node), phải nạp TRƯỚC
          takeoff-panel.js; panel gắn nút ngay lúc nạp trên các biến trần của app.js nên phải SAU app.js. -->
+    <script src="takeoff-volume.js"></script>
     <script src="takeoff-core.js"></script>
     <script src="takeoff-store.js"></script>
     <script src="takeoff-tags.js"></script>

@@ -1024,6 +1024,7 @@ ipcMain.handle("app:info", () => ({
   packaged: app.isPackaged,
   portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
   edition: EDITION,
+  locale: app.getSystemLocale(), // định dạng vùng của Windows: Excel đọc số trong CSV theo nó
 }));
 
 // BI-147: preload hỏi ĐỒNG BỘ ngay lúc nạp để renderer biết edition trước khi script đầu tiên của trang chạy

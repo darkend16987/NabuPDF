@@ -23,7 +23,10 @@ def _is_num(v: Any) -> bool:
 
 
 def to_xlsx(tables: list[dict]) -> bytes:
-    """``tables = [{name, header, rows, sum_col}]``. ``sum_col`` (chỉ số cột) thêm dòng tổng bằng =SUM()."""
+    """``tables = [{name, header, rows, sum_col}]``. ``sum_col`` (chỉ số cột) thêm dòng tổng bằng =SUM().
+
+    ``sum_cols`` = nhiều cột cùng có tổng (số lượng và m³); có nó thì ``sum_col`` không cần.
+    """
     from openpyxl import Workbook
     from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
@@ -44,12 +47,13 @@ def to_xlsx(tables: list[dict]) -> bytes:
                     cell.data_type = "s"  # nhãn đọc từ bản vẽ bắt đầu bằng "=" phải ra CHỮ, không thành công thức
                 if r == 1:
                     cell.font = bold
-        sc = t.get("sum_col")
-        if sc is not None and t["rows"]:
+        cols = t.get("sum_cols") or ([t["sum_col"]] if t.get("sum_col") is not None else [])
+        if cols and t["rows"]:
             r = len(rows) + 1
-            col = get_column_letter(sc + 1)
             ws.cell(row=r, column=1, value=_text(t.get("sum_label", "Tổng"))).font = bold
-            ws.cell(row=r, column=sc + 1, value=f"=SUM({col}2:{col}{r - 1})").font = bold
+            for sc in cols:
+                col = get_column_letter(sc + 1)
+                ws.cell(row=r, column=sc + 1, value=f"=SUM({col}2:{col}{r - 1})").font = bold
         ws.freeze_panes = "A2"
         for c in range(1, len(t["header"]) + 1):
             longest = max((len(_text(row[c - 1])) for row in rows if c <= len(row) and row[c - 1] is not None), default=8)
@@ -59,10 +63,11 @@ def to_xlsx(tables: list[dict]) -> bytes:
     return buf.getvalue()
 
 
-def to_csv(tables: list[dict]) -> bytes:
+def to_csv(tables: list[dict], decimal: str = ".") -> bytes:
     """Bảng đầu, rồi (cách một dòng trống) các bảng có ``notes``. UTF-8 có BOM để Excel mở đúng tiếng Việt.
 
     Phần ghi chú nói trang nào chưa đếm, đang lọc mã gì: thiếu nó thì con số trong file bị hiểu sai.
+    ``decimal``: Excel đọc CSV theo định dạng vùng của Windows; ở vùng Việt Nam "9.962" bị đọc thành 9962.
     """
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
@@ -71,7 +76,7 @@ def to_csv(tables: list[dict]) -> bytes:
         if t.get("notes") and t["rows"]:
             rows += [[], *t["rows"]]
     for row in rows:
-        w.writerow([v if _is_num(v) else ("" if v is None else _csv_text(v)) for v in row])
+        w.writerow([str(v).replace(".", decimal) if _is_num(v) else ("" if v is None else _csv_text(v)) for v in row])
     return buf.getvalue().encode("utf-8-sig")
 
 

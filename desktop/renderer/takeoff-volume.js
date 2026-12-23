@@ -1,0 +1,280 @@
+"use strict";
+
+/**
+ * Nabu PDF — KHỐI LƯỢNG BÊ TÔNG của cấu kiện đã đếm (thuần, không DOM). BI-153.
+ *
+ * Chỗ DUY NHẤT trong app tạo ra một con số m³. Bảng trên màn hình, bảng vẽ lên PDF và file Excel đều lấy từ đây.
+ *
+ * SỐ NGUYÊN, KHÔNG SỐ THỰC. Mọi độ dài là số nguyên mm, diện tích là mm², thể tích là mm³ (BigInt). Diện tích đo từ
+ * hình trên bản vẽ được làm tròn tới mm² MỘT lần, ngay lúc đổi từ point; từ đó trở đi phép nhân là chính xác, nên
+ * người dùng bấm máy tính theo các số đang hiện sẽ ra đúng số của app.
+ *
+ * LÀM TRÒN. Mỗi DÒNG của bảng làm tròn đến 0,001 m³, 5 lên như Excel, rồi mới cộng: bảng in ra cộng tay vẫn khớp.
+ *
+ * THIẾU THÌ LIỆT KÊ, KHÔNG COI LÀ 0. quantity() trả lý do cho mọi tag không tính được. Không suy diện tích hay chiều cao
+ * từ nhãn: trên hồ sơ thật "1200x1800x370" có số thứ ba KHÔNG phải chiều cao, và tờ ghi TL 1/25 đo ra lệch 2,1%.
+ *
+ * Nạp trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
+ */
+(function () {
+  const PT_MM = 25.4 / 72;
+  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1"];
+  const CALCS = ["", "none", "sec", "shape", "unit"];
+  const WARN_DEV = 0.01; // đoạn kiểm lệch quá mức này thì cảnh báo và ghi vào bảng xuất
+  const MAX_DEV = 0.05; // quá mức này thì hai đoạn không cùng một tỷ lệ: không nhận
+
+  const tidy = (s) => String(s == null ? "" : s).normalize("NFC").replace(/[‐-―−]/g, "-").replace(/\s+/g, " ").trim();
+
+  /** "13,450" → 13450 (với dec = 3). Trả null nếu không phải một số có tối đa `dec` số lẻ. Không đi qua số thực. */
+  function scaled(text, dec) {
+    const m = new RegExp(`^(\\d{1,9})(?:[.,](\\d{1,${dec}}))?$`).exec(text);
+    return m ? Number(m[1] + (m[2] || "").padEnd(dec, "0")) : null;
+  }
+
+  /** 13450 → "13.450"; `min` là số chữ số lẻ tối thiểu, phần 0 thừa phía sau thì bỏ. */
+  function unscale(n, dec, min) {
+    const s = String(Math.abs(n)).padStart(dec + 1, "0");
+    const frac = s.slice(s.length - dec).replace(/0+$/, "").padEnd(min, "0");
+    return (n < 0 ? "-" : "") + s.slice(0, s.length - dec) + (frac ? "." + frac : "");
+  }
+
+  // ---- đọc ô người dùng gõ --------------------------------------------------------
+  // Mỗi hàm trả chuỗi chuẩn để ghi vào tag, "" nếu ô trống, undefined nếu gõ sai (giao diện phải nói ra, không đoán hộ).
+
+  /** Chiều dài mm: số nguyên. "1.200" không nhận: không biết là 1200 hay 1,2. */
+  function parseLen(text, max) {
+    const s = tidy(text).replace(/ ?mm$/i, "");
+    if (!s) return "";
+    return /^\d{1,8}$/.test(s) && Number(s) >= 1 && Number(s) <= (max || 100000) ? String(Number(s)) : undefined;
+  }
+
+  /** Cao độ mét, tối đa 3 số lẻ: "+3,600" → "3.600", "±0.000" → "0.000". Số nguyên từ 100 trở lên ("-700") gần như chắc là gõ nhầm mm. */
+  function parseLevel(text) {
+    const s = tidy(text).replace(/ ?m$/i, "");
+    if (!s) return "";
+    const m = /^([+\-±]?) ?(.+)$/.exec(s);
+    const v = scaled(m[2], 3);
+    if (v == null || v > 999000 || (v >= 100000 && !/[.,]/.test(m[2])) || (m[1] === "±" && v)) return undefined;
+    return unscale(m[1] === "-" ? -v : v, 3, 3).replace(/^-(0\.000)$/, "$1");
+  }
+
+  /** Tiết diện: "220x400" (mm), "D400" (mm), hoặc diện tích "1,65 m2". Cạnh dưới 50 mm là đã gõ nhầm cm. */
+  function parseSec(text) {
+    const s = tidy(text).toUpperCase().replace(/ ?MM$/, "");
+    if (!s) return "";
+    const ok = (v) => v >= 50 && v <= 20000;
+    let m = /^(\d{1,5}) ?[X×*] ?(\d{1,5})$/.exec(s);
+    if (m) return ok(+m[1]) && ok(+m[2]) ? +m[1] + "x" + +m[2] : undefined;
+    m = /^[DØΦ] ?=? ?(\d{1,5})$/.exec(s);
+    if (m) return ok(+m[1]) ? "D" + +m[1] : undefined;
+    m = /^(.+?) ?M[2²]$/.exec(s);
+    const a = m && scaled(m[1], 6);
+    return a && a >= 2500 && a <= 1e9 ? unscale(a, 6, 0) + "m2" : undefined;
+  }
+
+  /** Thể tích một cái (m³), tối đa 6 số lẻ. */
+  function parseUnit(text) {
+    const s = tidy(text).replace(/ ?m[3³]$/i, "");
+    if (!s) return "";
+    const v = scaled(s, 6);
+    return v && v <= 1e10 ? unscale(v, 6, 0) : undefined;
+  }
+
+  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, calc: (v) => (CALCS.includes(v) ? v : undefined) };
+
+  /**
+   * Tiết diện mm gợi ý từ kích thước ghi trên nhãn: "22x40" là cm, "300x500" là mm. Một số nhỏ một số lớn ("22x400"),
+   * hay ba số ("1200x1800x370") thì không đoán: trả "".
+   */
+  function secFromLabel(size) {
+    const m = /^(\d{1,5}) ?[xX×*] ?(\d{1,5})$/.exec(tidy(size)) || /^[DØΦ] ?(\d{1,5})$/i.exec(tidy(size));
+    if (!m) return "";
+    const v = m.slice(1).map(Number);
+    const cm = v.every((x) => x < 100);
+    if (!cm && v.some((x) => x < 100)) return "";
+    const mm = v.map((x) => (cm ? x * 10 : x));
+    return parseSec(mm.length === 2 ? mm.join("x") : "D" + mm[0]) || "";
+  }
+
+  // ---- tính -----------------------------------------------------------------------------
+
+  const levelMm = (s) => (s === "" || s == null ? null : (s[0] === "-" ? -1 : 1) * scaled(s.replace(/^-/, ""), 3));
+
+  /** Diện tích một tiết diện đã chuẩn, mm². */
+  function secArea(sec) {
+    let m = /^(\d+)x(\d+)$/.exec(sec);
+    if (m) return +m[1] * +m[2];
+    m = /^D(\d+)$/.exec(sec);
+    if (m) return Math.round((Math.PI * +m[1] * +m[1]) / 4);
+    return scaled(sec.replace(/m2$/, ""), 6);
+  }
+
+  /** Diện tích thật (mm²) của một hình có diện tích `pt2` trên giấy; `k` là số mm thật ứng với một point. */
+  const shapeArea = (pt2, k) => Math.round(pt2 * k * k);
+
+  /** Chiều cao và cao độ: { h, z0, z1 } theo mm, hoặc { why }. Có đủ hai cao độ thì chiều cao suy từ chúng. */
+  function height(tag) {
+    const h = tag.h ? Number(tag.h) : null;
+    let z0 = levelMm(tag.z0);
+    let z1 = levelMm(tag.z1);
+    if (z0 != null && z1 != null) {
+      if (z1 <= z0) return { why: "zorder" };
+      if (h != null && h !== z1 - z0) return { why: "clash" };
+      return z1 - z0 > 100000 ? { why: "tall" } : { h: z1 - z0, z0, z1 };
+    }
+    if (h == null) return { why: z0 != null || z1 != null ? "z" : "h" };
+    if (z0 != null) z1 = z0 + h;
+    else if (z1 != null) z0 = z1 - h;
+    return { h, z0, z1 };
+  }
+
+  /**
+   * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n }:
+   *   state  "ok" | "no" (đáng lẽ phải có số mà chưa tính được, xem `why`) | "off" (người dùng nói không tính)
+   *   area   tổng diện tích của cả tag, mm² (null khi nhập thẳng thể tích)
+   * tag.k là tỷ lệ của trang (mm/point) do takeoff-store.js đọc ra; tag.kwhy là lý do không có tỷ lệ.
+   */
+  function quantity(tag) {
+    const n = tag.pts.length;
+    const no = (why) => ({ state: "no", why, n });
+    const calc = tag.calc || "";
+    if (calc === "none") return { state: "off", n };
+    if (!n || !calc) return no(calc ? "empty" : "calc");
+    if (FIELDS.some((f) => tag[f] && PARSE[f](tag[f]) !== tag[f])) return no("bad");
+    if (calc === "unit") return tag.unit ? { state: "ok", n, area: null, h: null, z0: null, z1: null, mm3: BigInt(scaled(tag.unit, 6)) * 1000n * BigInt(n) } : no("unit");
+    let area;
+    let part = (h) => area * BigInt(h); // mm³ của phần cao h mm
+    if (calc === "sec") {
+      if (!tag.sec) return no("sec");
+      area = BigInt(secArea(tag.sec)) * BigInt(n);
+      // Tiết diện tròn: giữ π tới bước cuối. Làm tròn diện tích về mm² trước thì lệch 0,001 m³ so với bấm máy tính.
+      const d = /^D(\d+)$/.exec(tag.sec);
+      if (d) part = (h) => BigInt(Math.round((Math.PI * d[1] * d[1] * h * n) / 4));
+    } else {
+      if (tag.moved) return no("moved");
+      if (tag.pts.some((p) => !(p.a > 0))) return no("area");
+      if (!(tag.k > 0)) return no(tag.kwhy || "scale");
+      area = tag.pts.reduce((s, p) => s + BigInt(shapeArea(p.a, tag.k)), 0n);
+    }
+    const H = height(tag);
+    return H.why ? no(H.why) : { state: "ok", n, area, ...H, part, mm3: part(H.h) };
+  }
+
+  const asked = (tags) => tags.some((t) => t.calc && t.calc !== "none");
+
+  /** mm³ → phần nghìn m³, 5 lên. Đây là lần làm tròn duy nhất của khối lượng. */
+  const litres = (mm3) => Number((mm3 + 500000n) / 1000000n);
+
+  /**
+   * Chia theo tầng. levels = [{ name, z }] (z là mm, tăng dần): tầng i đi từ z của nó tới z của tầng kế. Cột chạy qua nhiều
+   * tầng được cắt ở từng cao độ. Tag không có cao độ, hoặc file chưa khai cao độ tầng, thì vào tầng ghi ở ô Tầng.
+   * Trả { rows: [{ floor, below, name, size, sec, n, l }], diff }: `n` là số cấu kiện CÒN MẶT ở tầng đó, `l` là phần nghìn
+   * m³, `diff` là phần chênh với `total` do làm tròn (phải in ra, không giấu).
+   */
+  function byFloor(tags, levels, total, keyOf) {
+    const rows = new Map();
+    const same = (s) => tidy(s).toUpperCase(); // "tang 1" gõ ở ô Tầng và "Tang 1" ở cao độ là một tầng
+    const put = (rank, floor, below, t, n, mm3) => {
+      const k = [rank, same(floor), below, keyOf(t), t.size || "", t.calc === "sec" ? t.sec : ""].join("\u0001");
+      if (!rows.has(k)) rows.set(k, { rank, floor, below, name: t.name, size: t.size || "", sec: t.calc === "sec" ? t.sec : "", n: 0, mm3: 0n });
+      const r = rows.get(k);
+      r.n += n;
+      r.mm3 += mm3;
+    };
+    for (const t of tags) {
+      const q = quantity(t);
+      if (q.state !== "ok") continue;
+      if (q.z0 == null || !levels.length) {
+        const at = levels.findIndex((l) => same(l.name) === same(t.floor || ""));
+        put(at >= 0 ? at : t.floor ? levels.length : levels.length + 1, at >= 0 ? levels[at].name : t.floor || "", false, t, q.n, q.mm3);
+        continue;
+      }
+      const cuts = [{ from: -Infinity, to: levels[0].z, rank: -1, name: levels[0].name, below: true }];
+      levels.forEach((l, i) => cuts.push({ from: l.z, to: i + 1 < levels.length ? levels[i + 1].z : Infinity, rank: i, name: l.name, below: false }));
+      for (const c of cuts) {
+        const h = Math.min(q.z1, c.to) - Math.max(q.z0, c.from);
+        if (h > 0) put(c.rank, c.name, c.below, t, q.n, q.part(h));
+      }
+    }
+    const out = [...rows.values()]
+      .sort((a, b) => a.rank - b.rank || a.floor.localeCompare(b.floor, "vi", { numeric: true }) || a.name.localeCompare(b.name, "vi", { numeric: true }))
+      .map(({ mm3, rank, ...r }) => ({ ...r, l: litres(mm3) }));
+    return { rows: out, diff: total - out.reduce((s, r) => s + r.l, 0) };
+  }
+
+  /**
+   * "Tầng 1 = 0.000" mỗi dòng một tầng. Trả { levels } đã xếp từ thấp lên cao, hoặc { bad: dòng sai }. Trùng tên hay trùng
+   * cao độ là sai: không biết phần bê tông đó thuộc tầng nào.
+   */
+  function parseLevels(text) {
+    const levels = [];
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const line = tidy(raw);
+      if (!line) continue;
+      const m = /^(.+?) ?[=:;] ?([^=:;]+)$/.exec(line);
+      const z = m && parseLevel(m[2]);
+      const name = m && m[1].slice(0, 60);
+      if (!z || levels.some((l) => l.name.toUpperCase() === name.toUpperCase() || l.z === levelMm(z))) return { bad: line };
+      levels.push({ name, z: levelMm(z) });
+    }
+    return { levels: levels.sort((a, b) => a.z - b.z) };
+  }
+
+  const levelText = (z) => unscale(z, 3, 3);
+
+  // ---- tỷ lệ trang ---------------------------------------------------------------------------
+
+  const dist = (s) => Math.hypot(s[2] - s[0], s[3] - s[1]);
+
+  /**
+   * Tỷ lệ từ đoạn chuẩn `a` dài `la` mm, kiểm bằng đoạn `b` dài `lb` mm (đoạn = [x0, y0, x1, y1] theo point).
+   * Trả { k, dev, ratio } hoặc { why }: k là mm thật trên một point, dev là độ lệch của đoạn kiểm (0.01 = 1%), ratio là
+   * mẫu số tỷ lệ để người dùng đối chiếu. Đoạn quá ngắn thì sai số bấm chuột lớn hơn chính nó.
+   */
+  function scaleOf(a, la, b, lb) {
+    if (![...a, ...b, la, lb].every((v) => typeof v === "number" && isFinite(v)) || !(la > 0) || !(lb > 0)) return { why: "bad" };
+    if (dist(a) < 10 || dist(b) < 10) return { why: "short" };
+    const near = (p, q, r, s) => Math.hypot(p - r, q - s) < 1;
+    if ((near(a[0], a[1], b[0], b[1]) && near(a[2], a[3], b[2], b[3])) || (near(a[0], a[1], b[2], b[3]) && near(a[2], a[3], b[0], b[1]))) return { why: "same" };
+    const k = la / dist(a);
+    return { k, dev: (dist(b) * k) / lb - 1, ratio: k / PT_MM };
+  }
+
+  /**
+   * Điểm bắt gần (x, y) nhất trong bán kính r, hoặc null. ends = [x0, y0, x1, y1, …].
+   * `gap`: còn một đầu nét KHÁC chỉ xa hơn chừng đó thì trả "many", không chọn hộ. Đo trên hồ sơ thật: góc đài có hai đầu nét
+   * cách nhau 3 pixel ở mức phóng 100%, lệch tay 1 pixel là bắt nhầm và đoạn 2400 mm sai 3,6%.
+   */
+  function snap(ends, x, y, r, gap) {
+    let best = null;
+    let d = r;
+    for (let i = 0; i + 1 < ends.length; i += 2) {
+      const e = Math.hypot(ends[i] - x, ends[i + 1] - y);
+      if (e <= d) {
+        d = e;
+        best = [ends[i], ends[i + 1]];
+      }
+    }
+    if (best && gap) {
+      for (let i = 0; i + 1 < ends.length; i += 2) {
+        const other = Math.hypot(ends[i] - best[0], ends[i + 1] - best[1]) > 0.5;
+        if (other && Math.hypot(ends[i] - x, ends[i + 1] - y) < d + gap) return "many";
+      }
+    }
+    return best;
+  }
+
+  // ---- chữ -------------------------------------------------------------------------------------
+
+  /** Phần nghìn m³ → "9,962". Luôn đủ 3 số lẻ. `sep` là dấu thập phân của ngôn ngữ đang dùng. */
+  const m3Text = (l, sep) => unscale(l, 3, 3).replace(".", sep || ".");
+  const m2Text = (mm2, sep) => unscale(Number(mm2), 6, 3).replace(".", sep || ".");
+  const mText = (mm, sep) => unscale(mm, 3, 0).replace(".", sep || ".");
+
+  const api = {
+    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea,
+    quantity, asked, litres, byFloor, parseLevels, levelText, scaleOf, snap, m3Text, m2Text, mText,
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (typeof window !== "undefined") window.TakeoffVolume = api;
+})();

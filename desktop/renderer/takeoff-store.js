@@ -14,12 +14,18 @@
  * TỌA ĐỘ. Trong file: hệ trục gốc của trang (chưa xoay), nên xoay trang không làm lệch điểm. Ra ngoài: point, gốc
  * trên-trái, trang đang hiển thị — cùng hệ với takeoff-core.js.
  *
+ * TỶ LỆ TRANG (BI-153) cũng là một chú thích, không phải khóa trên trang: khóa trên trang bị mất khi tách file, còn chú
+ * thích thì đi theo trang ở mọi lối. Không in ra giấy. Mất nó thì trang thành "chưa có tỷ lệ", không bao giờ ra số sai.
+ * Cao độ tầng và quy tắc chiều cao nằm ở khóa cấp tài liệu: mất khi ghép file thì chỉ mất phần chia theo tầng.
+ *
  * Nạp sau pdf-lib; chỉ công bố window.TakeoffStore (BI-14).
  */
 (function () {
   const PDFLib = (typeof window !== "undefined" && window.PDFLib) || (typeof require === "function" ? require("pdf-lib") : null);
   const { PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFRawStream, PDFStream, PDFHexString } = PDFLib;
   const Core = (typeof window !== "undefined" && window.TakeoffCore) || (typeof require === "function" ? require("./takeoff-core.js") : null);
+
+  const Vol = (typeof window !== "undefined" && window.TakeoffVolume) || (typeof require === "function" ? require("./takeoff-volume.js") : null);
 
   const N = (s) => PDFName.of(s);
   const KEY = N("NabuTakeoff");
@@ -30,6 +36,7 @@
   const SRC_BACK = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [v, k]));
 
   const r2 = (v) => Math.round(v * 100) / 100;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
   const f = (v) => String(Math.round(v * 1000) / 1000);
 
   // ---- tọa độ -------------------------------------------------------------------
@@ -111,6 +118,7 @@
   function read(doc) {
     const tags = [];
     const tables = [];
+    const scales = [];
     const unread = [];
     for (const e of each(doc)) {
       const d = payload(doc, e.dict);
@@ -119,23 +127,54 @@
       const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
       if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && d.pts.every((p) => finite(p, 4))) {
         const map = pageMap(e.node);
-        const pts = d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual" }));
+        const pts = d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
         tags.push({
           id: e.id, page: e.page, name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
+          ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], 30)])),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
           outside: pts.filter((p) => { const [x, y] = Core.centre(p.bbox); return x < 0 || y < 0 || x > map.width || y > map.height; }).length,
         });
       } else if (d && d.v === VERSION && d.t === "table" && finite(d.at, 2)) {
         tables.push({ id: e.id, page: e.page, at: d.at.slice(0, 2), rot: [0, 90, 180, 270].includes(d.rot) ? d.rot : 0, scope: d.scope === "page" ? "page" : "all", sig: str(d.sig, 1e7), moved });
+      } else if (d && d.v === VERSION && d.t === "scale" && finite(d.a, 4) && finite(d.b, 4)) {
+        // Tính lại từ hình học mỗi lần đọc, không tin một con số ghi sẵn. Hình bị dời hay co giãn thì đoạn chuẩn hết đúng.
+        const s = Vol.scaleOf(d.a, d.la, d.b, d.lb);
+        scales.push({ id: e.id, page: e.page, a: d.a, la: d.la, b: d.b, lb: d.lb, snap: d.snap === true, ok: !moved && s.k > 0 && Math.abs(s.dev) <= Vol.MAX_DEV, k: s.k, dev: s.dev, ratio: s.ratio });
       } else {
         unread.push(e.page);
       }
     }
-    return { tags, tables, unread };
+    for (const t of tags) {
+      const mine = scales.filter((s) => s.page === t.page);
+      if (mine.length === 1 && mine[0].ok) t.k = mine[0].k;
+      else t.kwhy = !mine.length ? "scale" : mine.length > 1 ? "scales" : "skew";
+    }
+    return { tags, tables, scales, set: readSettings(doc), unread };
+  }
+
+  /** { levels: [{ name, z mm }], rule }. `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
+  function readSettings(doc) {
+    const out = { levels: [], rule: "", locked: false };
+    if (!doc.catalog.get(KEY)) return out;
+    const d = payload(doc, doc.catalog);
+    const good = d && d.v === VERSION && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z));
+    if (!good) return { ...out, locked: true };
+    return { levels: d.levels.map((l) => ({ name: str(l.name), z: l.z })).sort((a, b) => a.z - b.z), rule: ["slab", "beam"].includes(d.rule) ? d.rule : "", locked: false };
   }
 
   // ---- ghi ----------------------------------------------------------------------
+
+  function writeSettings(doc, set) {
+    if (!set.levels.length && !set.rule) doc.catalog.delete(KEY);
+    else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule })));
+  }
+
+  /** Chép cao độ tầng và quy tắc chiều cao sang tài liệu dựng mới (bôi đen): copyPages() không mang theo catalog. */
+  function copySettings(from, to) {
+    const v = from.catalog.lookup(KEY);
+    if (v) to.catalog.set(KEY, v.clone ? v.clone(to.context) : v);
+  }
 
   /** Các object chỉ phục vụ hình vẽ của một chú thích: form /AP và ảnh trong nó. */
   function artRefs(doc, dict, out) {
@@ -180,6 +219,7 @@
     );
     const data = { ...body.data, v: VERSION, rect: [x0, y0, x1, y1] };
     const dict = ctx.obj({ Type: "Annot", Subtype: "Stamp", Rect: [x0, y0, x1, y1], F: FLAGS, AP: { N: ctx.register(form) } });
+    if (body.noPrint) dict.set(N("F"), ctx.obj(FLAGS & ~4));
     dict.set(N("T"), PDFHexString.fromText("Nabu PDF"));
     dict.set(N("Contents"), PDFHexString.fromText(body.contents));
     if (body.color) dict.set(N("C"), ctx.obj(body.color));
@@ -261,7 +301,8 @@
       data: {
         t: "count", name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
-        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m"]),
+        ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
+        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.a > 0 ? [r3(p.a)] : [])]),
       },
     }, trash);
   }
@@ -280,6 +321,34 @@
     }, trash);
   }
 
+  /**
+   * Ghi tỷ lệ của một trang, thay mọi tỷ lệ cũ của trang đó. s = { page, a, la, b, lb, snap }: hai đoạn [x0, y0, x1, y1]
+   * trên trang đang hiển thị và chiều dài thật (mm). Hai đoạn được vẽ mảnh lên trang để người sau thấy tỷ lệ lấy từ đâu.
+   */
+  function writeScale(doc, s, contents, trash) {
+    for (const old of read(doc).scales.filter((x) => x.page === s.page)) remove(doc, old.id, trash);
+    const map = pageMap(doc.getPages()[s.page - 1]);
+    const user = (g) => [...map.toUser(g[0], g[1]), ...map.toUser(g[2], g[3])].map(r3);
+    const a = user(s.a);
+    const b = user(s.b);
+    const line = (g) => {
+      const n = Math.hypot(g[2] - g[0], g[3] - g[1]) || 1;
+      const [ox, oy] = [(-(g[3] - g[1]) / n) * 3, ((g[2] - g[0]) / n) * 3];
+      const tick = (x, y) => `${f(x - ox)} ${f(y - oy)} m ${f(x + ox)} ${f(y + oy)} l S`;
+      return `${f(g[0])} ${f(g[1])} m ${f(g[2])} ${f(g[3])} l S ${tick(g[0], g[1])} ${tick(g[2], g[3])}`;
+    };
+    const xs = [a[0], a[2], b[0], b[2]];
+    const ys = [a[1], a[3], b[1], b[3]];
+    return put(doc, s.page, null, {
+      rect: [Math.min(...xs) - 5, Math.min(...ys) - 5, Math.max(...xs) + 5, Math.max(...ys) + 5].map(r2),
+      ops: `0.8 w 0.76 0.15 0.83 RG ${line(a)} 0.03 0.57 0.7 RG ${line(b)}`,
+      resources: {},
+      noPrint: true,
+      contents,
+      data: { t: "scale", a, la: s.la, b, lb: s.lb, snap: !!s.snap },
+    }, trash);
+  }
+
   function remove(doc, id, trash) {
     const e = find(doc, id);
     if (!e) return false;
@@ -289,7 +358,7 @@
     return true;
   }
 
-  const api = { KEY, pageMap, read, writeTag, writeTable, remove, sweep };
+  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, writeSettings, copySettings, remove, sweep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffStore = api;
 })();

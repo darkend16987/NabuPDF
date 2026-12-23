@@ -6177,7 +6177,7 @@ window.desktop.onMenuCommand((cmd) => {
     saveAs: saveAsDoc,
     print: printDoc,
     // Same routing as Ctrl+Z/Y: annotation-level undo while the editor is open.
-    undo: () => (window.Takeoff && window.Takeoff.pending ? window.Takeoff.undoPoint() : window.Editor && window.Editor.active ? window.Editor.undo() : undo()),
+    undo: () => (window.Takeoff && window.Takeoff.stepping ? window.Takeoff.undoPoint() : window.Editor && window.Editor.active ? window.Editor.undo() : undo()),
     redo: () => (window.Takeoff && window.Takeoff.pending ? undefined : window.Editor && window.Editor.active ? window.Editor.redo() : redo()),
     rotateL: () => rotateSelected(-90),
     rotateR: () => rotateSelected(90),

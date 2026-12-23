@@ -56,7 +56,7 @@
     Stamp: "Con dấu / ảnh", Caret: "Dấu chèn", FileAttachment: "Tệp đính kèm", Sound: "Âm thanh",
     Redact: "Vùng chờ bôi đen",
   };
-  const EXTRA_LABEL = { callout: "Hộp văn bản có mũi tên", arrow: "Mũi tên", cloud: "Khoanh mây", count: "Tag đếm", table: "Bảng đếm" };
+  const EXTRA_LABEL = { callout: "Hộp văn bản có mũi tên", arrow: "Mũi tên", cloud: "Khoanh mây", count: "Tag đếm", table: "Bảng đếm", scale: "Tỷ lệ trang" };
 
   function labelOf(item) {
     if (item.takeoff) return EXTRA_LABEL[item.takeoff]; // tag và bảng của Đếm cấu kiện (BI-152)
@@ -198,7 +198,7 @@
             arrow: leNames.some((n) => /Arrow$/.test(n || "")),
             cloudy: be instanceof PDFDict && nameOf(be.lookup(N("S"))) === "C",
           };
-          if (d.get(N("NabuTakeoff"))) item.takeoff = /"t":"table"/.test(textOf(d.lookup(N("NabuTakeoff")))) ? "table" : "count";
+          if (d.get(N("NabuTakeoff"))) item.takeoff = (/"t":"(table|scale)"/.exec(textOf(d.lookup(N("NabuTakeoff")))) || [0, "count"])[1];
           const irt = d.get(N("IRT"));
           if (irt instanceof PDFRef && nameOf(d.lookup(N("RT"))) !== "Group") {
             replies.push([irt.toString(), item]);

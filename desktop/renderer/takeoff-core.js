@@ -3,7 +3,7 @@
 /**
  * Nabu PDF — phần TÍNH của "Đếm cấu kiện" (thuần, không DOM). BI-151.
  *
- * Đây là chỗ DUY NHẤT trong app tạo ra một con số đếm. Sidecar chỉ trả quan sát (nhãn này ở đây, hình kia
+ * Đây là chỗ DUY NHẤT trong app tạo ra một con số đếm (m³ thì ở takeoff-volume.js, BI-153). Sidecar chỉ trả quan sát (nhãn này ở đây, hình kia
  * ở kia); bảng trên màn hình, ô sáng trên trang và file Excel đều lấy từ hàm trong file này — nên không
  * thể có chuyện màn hình ghi 8 mà file ghi 9.
  *
@@ -12,6 +12,7 @@
  * Tọa độ: point, gốc trên-trái, trang đang hiển thị (đã xoay). Trang đánh số từ 1.
  */
 (function () {
+  const Vol = (typeof window !== "undefined" && window.TakeoffVolume) || (typeof require === "function" ? require("./takeoff-volume.js") : null);
   const PT_TO_MM = 25.4 / 72;
   // OCR dưới mức này thì dù đọc ra một mã hợp lệ vẫn phải để người dùng nhìn lại.
   const LOW_CONF = 0.7;
@@ -258,7 +259,7 @@
         if (!best) continue;
         const id = shapeId(page, s);
         items.push({
-          id, page, bbox: s.bbox, src: "shape", off: !!(ed.get(id) || {}).off, typed: false,
+          id, page, bbox: s.bbox, area: s.area, src: "shape", off: !!(ed.get(id) || {}).off, typed: false,
           key: best.id, prefix: best.id, show: best.name, size: paperMm(best.shape).join(" × ") + " mm",
         });
       }
@@ -361,11 +362,12 @@
   // ---- tag đã lưu (đợt 2, BI-152) -----------------------------------------------
   //
   // Một TAG là một nhóm điểm cùng mã, cùng kích thước, trên MỘT trang:
-  //   { id, page, name, size, cat, floor, zone, mat, note, sched, color, pts: [{ bbox, src }] }
+  //   { id, page, name, size, cat, floor, zone, mat, note, sched, calc, sec, unit, h, z0, z1, color, pts: [{ bbox, src, a? }] }
+  // calc…z1 là các ô bê tông (takeoff-volume.js), a là diện tích hình trên giấy (pt²).
   // Thuộc tính nằm ở từng tag chứ không ở một danh mục chung: cùng mã C-1 nhưng trang 16 là tầng 1, trang 17 là
   // tầng 2; và danh mục cấp tài liệu bị mất khi ghép hoặc tách file. Số lượng LUÔN là pts.length, không lưu riêng.
 
-  const FIELDS = ["name", "size", "cat", "floor", "zone", "mat", "note", "sched"];
+  const FIELDS = ["name", "size", "cat", "floor", "zone", "mat", "note", "sched", ...Vol.FIELDS];
   const COLORS = ["#e11d48", "#2563eb", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#be185d", "#4d7c0f", "#b45309", "#4338ca"];
 
   /** "C-1" = "C1" = "c 1"; tên tự đặt ("Cột tròn") thì so nguyên văn, không phân biệt hoa thường. */
@@ -381,8 +383,21 @@
 
   const srcClass = (src) => (src === "shape" ? "shape" : src === "manual" ? "manual" : "label");
 
-  /** Hai điểm là MỘT vị trí. Khác cách đếm (nhãn / hình) thì không bao giờ trùng ở đây — việc đó của nearPairs. */
-  function samePoint(a, b) {
+  /** Hai hình có khung gần bằng nhau. Cột 220x400 đứng giữa đài, hay viền bê tông lót quanh đài, thì không. */
+  function sameSize(a, b) {
+    return [0, 1].every((i) => {
+      const x = a.bbox[i + 2] - a.bbox[i];
+      const y = b.bbox[i + 2] - b.bbox[i];
+      return Math.abs(x - y) <= Math.max(0.5, 0.03 * Math.max(x, y));
+    });
+  }
+  const bothShape = (a, b) => a.src === "shape" && b.src === "shape";
+
+  /** Hai điểm là MỘT cấu kiện: cùng chỗ, và nếu đều đếm theo hình thì cùng cỡ (cột nằm đúng tâm đài là hai cấu kiện). */
+  const samePoint = (a, b) => sameSpot(a, b) && !(bothShape(a, b) && !sameSize(a, b));
+
+  /** Hai điểm nằm cùng chỗ. Khác cách đếm (nhãn / hình) thì không bao giờ trùng ở đây — việc đó của nearPairs. */
+  function sameSpot(a, b) {
     const [ax, ay] = centre(a.bbox);
     const [bx, by] = centre(b.bbox);
     const ca = srcClass(a.src);
@@ -451,7 +466,7 @@
     const out = [];
     for (const r of rows) {
       for (const p of r.pages) {
-        const pts = r.ids.map((id) => byId.get(id)).filter((it) => it.page === p.page).map((it) => ({ bbox: it.bbox, src: it.src }));
+        const pts = r.ids.map((id) => byId.get(id)).filter((it) => it.page === p.page).map((it) => ({ bbox: it.bbox, src: it.src, ...(it.area > 0 ? { a: it.area } : null) })); // a: diện tích trên giấy (pt²)
         // Cỡ của hình là cỡ TRÊN GIẤY: không được ghi thành kích thước cấu kiện.
         out.push({ page: p.page, name: r.show, size: isShape ? "" : r.size, pts });
       }
@@ -459,15 +474,20 @@
     return out;
   }
 
-  const addPoint = (pts, p) => (pts.some((q) => samePoint(p, q)) ? false : (pts.push(p), true));
-
-  /** Hai dòng kết quả cùng tên, cùng kích thước trên một trang (hai hình mẫu cùng đặt là "C1") là MỘT tag. */
-  function mergeFresh(fresh) {
+  /**
+   * Hai dòng kết quả cùng tên, cùng kích thước trên một trang (hai hình mẫu cùng đặt là "C1") là MỘT tag. Hai hình lồng nhau
+   * cùng tên thì không biết lấy diện tích nào: tên vào `nested`, người gọi phải từ chối.
+   */
+  function mergeFresh(fresh, nested) {
     const out = [];
     for (const f of fresh) {
       let g = out.find((t) => sameTag(t, f));
       if (!g) out.push((g = { ...f, pts: [] }));
-      for (const p of f.pts) addPoint(g.pts, p);
+      for (const p of f.pts) {
+        const twin = g.pts.find((q) => sameSpot(p, q));
+        if (!twin) g.pts.push(p);
+        else if (nested && !samePoint(p, twin)) nested.add(f.name);
+      }
     }
     return out;
   }
@@ -477,13 +497,15 @@
    * đếm này không thấy; điểm đặt tay luôn được giữ). Trả { changes: [{ target|null, tag }], added, same, stale, moved }:
    * `tag` là nội dung đầy đủ phải ghi (hết điểm thì xóa tag), `stale` là số điểm cũ không gặp lại (đã bỏ nếu mode là
    * replace). Một vị trí chỉ thuộc về một mã: điểm đang nằm ở tag khác (đổi tên mẫu, sửa mã đọc nhầm, vừa ghép được
-   * kích thước) thì được CHUYỂN sang, và `moved` = { n, names } để giao diện hỏi trước.
+   * kích thước) thì được CHUYỂN sang, và `moved` = { n, names, lost } để giao diện hỏi trước; `lost` là các giá trị của tag cũ
+   * không đi theo được. `resized` là số điểm có sẵn mà lần đếm này thấy một hình khác cỡ ở đúng chỗ đó: lấy hình mới.
    */
   function planSave(fresh, tags, mode) {
-    const list = mergeFresh(fresh);
+    const nested = new Set();
+    const list = mergeFresh(fresh, nested);
     const names = new Set();
     let moved = 0;
-    const heir = new Map(); // tag mới → tag cũ đã nhường HẾT điểm cho nó: chỉ là đổi tên, thuộc tính đi theo
+    const givers = new Map(); // tag mới → các tag cũ nhường điểm cho nó. Nhường HẾT thì chỉ là đổi tên, thuộc tính đi theo
     const work = tags.map((t) => {
       const rivals = list.filter((f) => f.page === t.page && !sameTag(f, t));
       const pts = t.pts.filter((q) => {
@@ -491,7 +513,7 @@
         if (!f) return true;
         moved++;
         names.add(t.name);
-        if (!heir.has(f)) heir.set(f, t);
+        givers.set(f, (givers.get(f) || new Set()).add(t));
         return false;
       });
       return { target: t, tag: { ...t, pts } };
@@ -500,33 +522,53 @@
     let added = 0;
     let same = 0;
     let stale = 0;
+    let resized = 0;
+    const lost = new Set();
     for (const f of list) {
       const twins = work.filter((w) => sameTag(w.target, f));
+      const old = [...(givers.get(f) || [])];
+      const drops = (final) => {
+        for (const g of old) for (const k of FIELDS.slice(2)) if (text(g[k]) && text(g[k]) !== text(final[k])) lost.add(k === "calc" ? "calc:" + g.calc : text(g[k]));
+      };
       for (const w of twins) {
         w.tag.pts = w.tag.pts.filter((q) => {
-          const seen = srcClass(q.src) === "manual" || f.pts.some((p) => samePoint(p, q));
+          const seen = srcClass(q.src) === "manual" || f.pts.some((p) => sameSpot(p, q));
           if (!seen) stale++;
           return seen || mode !== "replace";
+        }).map((q) => {
+          // Điểm lưu từ trước chưa có diện tích (đặt tay, bản cũ) mà lần đếm này có: bổ sung, nếu không thì không bao giờ ra m³.
+          const p = f.pts.find((x) => x.a && sameSpot(x, q));
+          if (!p) return q;
+          if (!q.a) return { ...q, a: p.a };
+          if (Math.abs(p.a - q.a) <= 0.03 * Math.max(p.a, q.a)) return q;
+          resized++;
+          return q.src === "shape" ? p : { ...q, a: p.a };
         });
       }
-      const extra = f.pts.filter((p) => !twins.some((w) => w.tag.pts.some((q) => samePoint(p, q))));
+      const extra = f.pts.filter((p) => !twins.some((w) => w.tag.pts.some((q) => sameSpot(p, q))));
       same += f.pts.length - extra.length;
       added += extra.length;
-      if (twins.length) twins[0].tag.pts = twins[0].tag.pts.concat(extra);
-      else if (extra.length) {
-        const old = heir.get(f);
-        const gone = old && work.find((w) => w.target === old).tag.pts.length === 0;
-        const from = gone ? Object.fromEntries(["cat", "floor", "zone", "mat", "note", "sched"].map((k) => [k, f[k] == null || f[k] === "" ? old[k] : f[k]])) : null;
-        made.push({ target: null, tag: { ...f, ...from, pts: extra } });
+      if (twins.length) {
+        twins[0].tag.pts = twins[0].tag.pts.concat(extra);
+        drops(twins[0].tag);
+      } else if (extra.length) {
+        const gone = old.length && old.every((o) => work.find((w) => w.target === o).tag.pts.length === 0);
+        // Các tag cũ ghi khác nhau thì để TRỐNG: lấy của một tag là gán chiều cao của nó cho cấu kiện của tag kia.
+        const agree = (k) => (old.every((o) => text(o[k]) === text(old[0][k])) ? old[0][k] : k === "sched" ? null : "");
+        const from = gone ? Object.fromEntries(FIELDS.slice(2).map((k) => [k, f[k] == null || f[k] === "" ? agree(k) : f[k]])) : null;
+        const tag = { ...f, ...from, pts: extra };
+        drops(tag);
+        made.push({ target: null, tag });
       }
     }
     const touched = work.filter((w) => w.tag.pts.length !== w.target.pts.length || w.tag.pts.some((p, i) => p !== w.target.pts[i]));
-    return { changes: [...touched, ...made], added: added - moved < 0 ? 0 : added - moved, same, stale, moved: { n: moved, names: [...names].sort(byCode) } };
+    return { changes: [...touched, ...made], added: added - moved < 0 ? 0 : added - moved, same, stale, resized, nested: [...nested].sort(byCode), moved: { n: moved, names: [...names].sort(byCode), lost: [...lost] } };
   }
 
   /**
    * Các điểm sắp ghi nằm ngay cạnh một điểm đã đếm bằng CÁCH KHÁC: cùng một cây cột, sắp bị cộng hai lần. Điểm đặt tay
-   * nằm trên cột nên ở đây được coi như hình. Trả { n, names }. `tags` là các tag sẽ còn lại sau khi ghi.
+   * nằm trên cột nên ở đây được coi như hình. Hai hình lồng nhau khác tên cũng hỏi: cột trên đài thì đúng là hai, còn viền
+   * bê tông lót quanh đài thì là một. Trả { n, names }. `tags` là các tag sẽ còn lại sau khi ghi.
    */
   function doubled(fresh, tags) {
     const flat = (list, label) => list.flatMap((t) => t.pts.filter((p) => (srcClass(p.src) === "label") === label).map((p) => ({ page: t.page, bbox: p.bbox, name: t.name })));
@@ -539,6 +581,14 @@
       const { ofLabel } = nearPairs(l, s);
       n += ofLabel.size;
       for (const [i, j] of ofLabel) names.add((mine ? s[j] : l[i]).name);
+    }
+    for (const f of fresh) {
+      for (const t of tags) {
+        if (t.page !== f.page || sameTag(t, f)) continue;
+        const k = f.pts.filter((p) => t.pts.some((q) => bothShape(p, q) && sameSpot(p, q) && !sameSize(p, q))).length;
+        n += k;
+        if (k) names.add(t.name);
+      }
     }
     return { n, names: [...names].sort(byCode) };
   }
@@ -579,13 +629,13 @@
         continue;
       }
       twin.pts = twin.pts.slice();
-      for (const p of t.pts) if (!twin.pts.some((q) => samePoint(p, q))) twin.pts.push(p);
+      for (const p of t.pts) if (!twin.pts.some((q) => sameSpot(p, q))) twin.pts.push(p);
       // Ô mà tag giữ lại để trống thì lấy của tag bị nhập, không đánh rơi thông tin nào người dùng đã gõ.
       for (const f of FIELDS) {
         if (t[f] == null || t[f] === "" || t[f] === twin[f]) continue;
         if (twin[f] == null || twin[f] === "") twin[f] = t[f];
         else if (f === "note") twin.note += "; " + t.note;
-        else if (f !== "name" && f !== "size") lost.add(String(t[f]));
+        else if (f !== "name" && f !== "size") lost.add(f === "calc" ? "calc:" + t.calc : String(t[f]));
       }
       changed.add(twin);
       changed.delete(t);
@@ -601,29 +651,88 @@
   /**
    * Bảng tổng hợp từ tag — dùng chung cho bảng vẽ lên PDF và file Excel. Tổng `count` = tổng số điểm.
    * Hai tag chỉ nhập một dòng khi mọi thuộc tính đều giống nhau. `sched` chỉ có khi MỌI tag của dòng đều đã nhập số.
+   * Bê tông: `state`/`why` như Vol.quantity, `l` là phần nghìn m³ ĐÃ làm tròn của dòng (null nếu chưa tính được). Dòng nào
+   * cũng hoặc tính được trọn, hoặc không: tag thiếu số liệu đứng dòng riêng chứ không làm dòng khác thiếu ngầm.
    */
   function summary(tags) {
     const rows = new Map();
+    const ask = Vol.asked(tags);
     for (const t of tags) {
-      const k = [tagKey(t.name), normSize(t.size), ...["cat", "floor", "zone", "mat", "note"].map((f) => text(t[f]))].join("\u0001");
+      const q = ask ? Vol.quantity(t) : { state: "off" };
+      const how = ask ? [q.state, q.why, ...Vol.FIELDS.map((f) => text(t[f]))] : [];
+      const k = [tagKey(t.name), normSize(t.size), ...["cat", "floor", "zone", "mat", "note"].map((f) => text(t[f])), ...how].join("\u0001");
       if (!rows.has(k)) {
-        rows.set(k, { key: tagKey(t.name), name: t.name, size: normSize(t.size), cat: text(t.cat), floor: text(t.floor), zone: text(t.zone), mat: text(t.mat), note: text(t.note), count: 0, sched: 0, pages: new Set() });
+        rows.set(k, {
+          key: tagKey(t.name), name: t.name, size: normSize(t.size), cat: text(t.cat), floor: text(t.floor), zone: text(t.zone), mat: text(t.mat), note: text(t.note),
+          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", h: q.h, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
+        });
       }
       const r = rows.get(k);
       r.count += t.pts.length;
       r.sched = r.sched == null || t.sched == null ? null : r.sched + t.sched;
       r.pages.add(t.page);
+      if (q.state === "ok") {
+        r.mm3 += q.mm3;
+        if (q.area != null) r.area += q.area;
+      }
       if (dash(t.name) > dash(r.name)) r.name = t.name;
     }
     return [...rows.values()]
-      .map((r) => ({ ...r, pages: [...r.pages].sort((a, b) => a - b) }))
+      .map(({ mm3, ...r }) => ({ ...r, l: r.state === "ok" ? Vol.litres(mm3) : null, pages: [...r.pages].sort((a, b) => a - b) }))
       .sort((a, b) => byCode(a.cat, b.cat) || byCode(a.floor, b.floor) || byCode(a.key, b.key) || byCode(a.size, b.size) || byCode(a.zone, b.zone));
   }
 
-  /** Nội dung bảng vẽ lên bản vẽ. Cột nào cả bảng đều trống thì không hiện. `sig` để biết bảng đã cũ hay chưa. */
-  function drawingTable(tags, page, scope, t) {
+  /** Tổng bê tông = tổng các dòng đã làm tròn. done + left + off = tổng số cấu kiện. null nếu chưa tag nào được yêu cầu tính. */
+  function concrete(tags) {
+    if (!Vol.asked(tags)) return null;
+    const out = { l: 0, done: 0, left: 0, off: 0 };
+    for (const r of summary(tags)) {
+      out.l += r.l || 0;
+      out[r.state === "ok" ? "done" : r.state === "no" ? "left" : "off"] += r.count;
+    }
+    return out;
+  }
+
+  /** Vì sao một tag chưa có m³. */
+  function whyText(why, t) {
+    switch (why) {
+      case "calc": return t("chưa chọn cách tính");
+      case "sec": return t("chưa nhập tiết diện");
+      case "unit": return t("chưa nhập thể tích một cái");
+      case "h": return t("chưa nhập chiều cao hoặc cao độ");
+      case "z": return t("mới có một cao độ");
+      case "zorder": return t("cao độ cuối không cao hơn cao độ đầu");
+      case "tall": return t("chiều cao lớn hơn 100 m");
+      case "clash": return t("chiều cao không khớp với hai cao độ");
+      case "scale": return t("trang chưa có tỷ lệ");
+      case "scales": return t("trang có nhiều tỷ lệ");
+      case "skew": return t("tỷ lệ của trang không còn dùng được");
+      case "area": return t("có điểm không gắn với hình khép kín");
+      case "moved": return t("hình của tag đã bị dời");
+      case "empty": return t("không có điểm nào");
+      default: return t("số liệu trong tag không hợp lệ");
+    }
+  }
+
+  /** Cách ra con số của một dòng: người đọc bấm máy tính theo đúng các số này phải ra đúng m³. `n` = kèm số lượng. */
+  function explain(r, t, sep, n) {
+    if (r.state !== "ok") return "";
+    const times = n ? r.count + " × " : "";
+    if (r.calc === "unit") return times + r.unit.replace(".", sep) + " m³";
+    const h = Vol.mText(r.h, sep) + " m";
+    if (r.calc === "shape") return t("tổng {s} m²", { s: Vol.m2Text(r.area, sep) }) + " × " + h;
+    return times + (/m2$/.test(r.sec) ? r.sec.replace("m2", " m²").replace(".", sep) : r.sec + " mm") + " × " + h;
+  }
+
+  /**
+   * Nội dung bảng vẽ lên bản vẽ. Cột nào cả bảng đều trống thì không hiện. `sig` để biết bảng đã cũ hay chưa.
+   * o = { sep, note: { rule, dev: [[trang, độ lệch]] } }: quy tắc chiều cao và các trang có tỷ lệ kiểm chưa khớp.
+   */
+  function drawingTable(tags, page, scope, t, o) {
+    const { sep = ".", note = null } = o || {};
     const mine = scope === "page" ? tags.filter((x) => x.page === page) : tags;
     const rows = summary(mine);
+    const sum = concrete(mine);
     const cols = [
       ["name", t("Mã")],
       ["cat", t("Hạng mục")],
@@ -634,42 +743,91 @@
       ["note", t("Ghi chú")],
     ].filter(([f]) => f === "name" || rows.some((r) => r[f]));
     const pages = [...new Set(mine.map((x) => x.page))].sort((a, b) => a - b);
+    const vol = (r) => (r.state === "ok" ? [explain(r, t, sep), Vol.m3Text(r.l, sep)] : ["", r.state === "off" ? "–" : t("chưa tính")]);
+    const notes = [];
+    if (sum) {
+      if (sum.left) notes.push(t("Chưa tính bê tông cho {n} cấu kiện.", { n: sum.left }));
+      notes.push(t("Bê tông làm tròn từng dòng đến 0,001 m³ rồi cộng."));
+      notes.push(...noteText(mine, note, t, sep));
+    }
     return {
-      header: [t("STT"), ...cols.map((c) => c[1]), t("Số lượng")],
-      rows: rows.map((r, i) => [String(i + 1), ...cols.map(([f]) => r[f]), String(r.count)]),
+      header: [t("STT"), ...cols.map((c) => c[1]), t("Số lượng"), ...(sum ? [t("Cách tính"), t("Bê tông (m³)")] : [])],
+      rows: rows.map((r, i) => [String(i + 1), ...cols.map(([f]) => r[f]), String(r.count), ...(sum ? vol(r) : [])]),
+      foot: ["", t("Tổng"), ...cols.slice(1).map(() => ""), String(tagTotal(mine)), ...(sum ? ["", sum.done ? Vol.m3Text(sum.l, sep) : t("chưa tính")] : [])],
+      right: [0, cols.length + 1, ...(sum ? [cols.length + 3] : [])],
       total: tagTotal(mine),
+      notes,
       pages,
-      sig: tableSig(tags, page, scope),
+      sig: tableSig(tags, page, scope, note),
     };
   }
 
-  /** Dấu vết của mọi thứ bảng vẽ ra (kể cả số trang ở chân bảng), không phụ thuộc ngôn ngữ. */
-  function tableSig(tags, page, scope) {
-    const mine = scope === "page" ? tags.filter((x) => x.page === page) : tags;
-    return JSON.stringify(summary(mine).map((r) => [r.name, r.size, r.cat, r.floor, r.zone, r.mat, r.note, r.pages, r.count]));
+  /** Quy tắc chiều cao và các trang có đoạn kiểm lệch, chỉ kể những trang mà số m³ dựa vào. */
+  function noteText(tags, note, t, sep) {
+    const out = [];
+    if (!note) return out;
+    if (note.rule === "slab") out.push(t("Chiều cao cột tính đến mặt sàn."));
+    if (note.rule === "beam") out.push(t("Chiều cao cột tính đến đáy dầm."));
+    const used = new Set(tags.filter((x) => x.calc === "shape").map((x) => x.page));
+    for (const [p, dev] of note.dev || []) {
+      if (used.has(p) && Math.abs(dev) > Vol.WARN_DEV) out.push(t("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p, d: pctText(dev, sep) }));
+    }
+    return out;
   }
 
-  /** Xuất tag ra Excel/CSV, cùng định dạng với exportTables. */
+  const pctText = (dev, sep) => (Math.round(Math.abs(dev) * 10000) / 100).toFixed(2).replace(".", sep || ".");
+
+  /** Dấu vết của mọi thứ bảng vẽ ra (kể cả số trang ở chân bảng), không phụ thuộc ngôn ngữ. */
+  function tableSig(tags, page, scope, note) {
+    const mine = scope === "page" ? tags.filter((x) => x.page === page) : tags;
+    const ask = Vol.asked(mine);
+    const vol = (r) => (ask ? [r.state === "ok" ? r.l : r.state, explain(r, (s, p) => s + JSON.stringify(p || ""), ".")] : []);
+    const rows = summary(mine).map((r) => [r.name, r.size, r.cat, r.floor, r.zone, r.mat, r.note, r.pages, r.count, ...vol(r)]);
+    return JSON.stringify(ask ? [...rows, noteText(mine, note, (s, p) => s + JSON.stringify(p || ""), ".")] : rows);
+  }
+
+  /** Xuất tag ra Excel/CSV, cùng định dạng với exportTables. o = { t, info, levels, sep }. */
   function tagExportTables(tags, opts) {
     const o = opts || {};
     const t = o.t || ((s) => s);
     const SRC = { text: t("Chữ trong PDF"), shx: t("Chữ SHX của AutoCAD"), outline: t("OCR"), shape: t("Hình"), manual: t("Đặt tay") };
     const mm = (v) => Math.round(v * PT_TO_MM * 10) / 10;
-    const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched]);
+    const all = concrete(tags);
+    const m = (v) => (v == null ? null : v / 1000);
+    const m2 = (v) => (v == null ? null : Number(v) / 1e6);
+    const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), m(r.l), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? t("không tính bê tông") : ""];
+    const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched, ...(all ? vol(r) : [])]);
     const detail = [];
     for (const g of tags) {
       for (const p of g.pts) {
         const [x, y] = centre(p.bbox);
-        detail.push([g.name, normSize(g.size), text(g.floor), g.page, SRC[p.src] || p.src, mm(x), mm(y)]);
+        detail.push([g.name, normSize(g.size), text(g.floor), g.page, SRC[p.src] || p.src, mm(x), mm(y), ...(all ? [p.a > 0 && g.k > 0 && !g.moved ? m2(Vol.shapeArea(p.a, g.k)) : null] : [])]);
       }
     }
     const size = t("Kích thước");
-    return [
-      { name: t("Tổng hợp"), header: [t("Mã"), t("Hạng mục"), size, t("Tầng"), t("Khu vực"), t("Vật liệu"), t("Ghi chú"), t("Trang"), t("Số lượng"), t("Theo bảng thống kê"), t("Lệch")], rows: sum, sum_col: 8, sum_label: t("Tổng") },
-      { name: t("Chi tiết"), header: [t("Mã"), size, t("Tầng"), t("Trang"), t("Nguồn"), t("X trên giấy (mm)"), t("Y trên giấy (mm)")], rows: detail },
-      { name: t("Ghi chú"), header: [t("Mục"), t("Nội dung")], rows: o.info || [], notes: true },
+    const out = [
+      {
+        name: t("Tổng hợp"),
+        header: [
+          t("Mã"), t("Hạng mục"), size, t("Tầng"), t("Khu vực"), t("Vật liệu"), t("Ghi chú"), t("Trang"), t("Số lượng"), t("Theo bảng thống kê"), t("Lệch"),
+          ...(all ? [t("Cách tính"), t("Tổng diện tích (m²)"), t("Từ cao độ (m)"), t("Đến cao độ (m)"), t("Chiều cao (m)"), t("Bê tông (m³)"), t("Chưa tính vì")] : []),
+        ],
+        rows: sum, sum_col: 8, ...(all ? { sum_cols: [8, 16] } : null), sum_label: t("Tổng"),
+      },
+      { name: t("Chi tiết"), header: [t("Mã"), size, t("Tầng"), t("Trang"), t("Nguồn"), t("X trên giấy (mm)"), t("Y trên giấy (mm)"), ...(all ? [t("Diện tích hình (m²)")] : [])], rows: detail },
     ];
+    if (all && all.done) {
+      const f = Vol.byFloor(tags, o.levels || [], all.l, (x) => tagKey(x.name));
+      const rows = f.rows.map((r) => [floorText(r, t), r.name, r.size || r.sec, r.n, m(r.l)]);
+      if (f.diff) rows.push([t("Chênh do làm tròn"), "", "", null, m(f.diff)]);
+      if (all.left) rows.push([t("Chưa tính được, không có trong bảng này"), "", "", all.left, null]);
+      out.push({ name: t("Bê tông theo tầng"), header: [t("Tầng"), t("Mã"), size, t("Số cấu kiện có ở tầng"), t("Bê tông (m³)")], rows, sum_cols: [4], sum_label: t("Tổng") });
+    }
+    out.push({ name: t("Ghi chú"), header: [t("Mục"), t("Nội dung")], rows: o.info || [], notes: true });
+    return out;
   }
+
+  const floorText = (r, t) => (r.below ? t("Dưới {name}", { name: r.floor }) : r.floor || t("Chưa gán tầng"));
 
   /** Màu cho một mã: mã đã có màu thì giữ, chưa có thì lấy màu ít dùng nhất. */
   function pickColor(name, tags) {
@@ -684,7 +842,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, drawingTable, tableSig, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, whyText, explain, drawingTable, tableSig, noteText, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

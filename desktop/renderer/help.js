@@ -794,6 +794,40 @@
             ),
           ],
         },
+        {
+          p: T(
+            "**Tính bê tông (m³)** cho cột, móng, đài đã lưu thành tag: tick tag, mở mục **Bê tông**, chọn cách tính rồi bấm Áp dụng.",
+            "**Concrete (m³)** for columns, footings and pile caps saved as tags: tick the tags, open **Concrete**, choose a method, then click Apply."
+          ),
+        },
+        {
+          ul: [
+            T(
+              "**Tiết diện × chiều cao** — cho cột, cọc. Tiết diện tính bằng mm (`220x400`, `D400`). Chiều cao gõ bằng mm, hoặc gõ cao độ đầu và cuối bằng mét.",
+              "**Section × height** — for columns and piles. The section is in mm (`220x400`, `D400`). Give the height in mm, or the bottom and top levels in metres."
+            ),
+            T(
+              "**Diện tích hình trên bản vẽ × chiều cao** — cho đài, móng, kể cả hình vát góc. Tag phải được đếm **theo hình** và trang phải có tỷ lệ.",
+              "**Area of the shape × height** — for caps and footings, chamfered ones included. The tag must come from counting **by shape**, and the page needs a scale."
+            ),
+            T(
+              "**Đặt tỷ lệ cho trang** — bấm hai đầu một đoạn đã biết chiều dài, rồi hai đầu một **đoạn kiểm** khác. Dùng kích thước ghi trên bản vẽ, đừng dựa vào chữ \"TL 1/25\". Đoạn kiểm lệch quá 1% thì app hỏi, quá 5% thì từ chối.",
+              "**Set the page scale** — click both ends of a line whose length you know, then both ends of a different **check line**. Use dimensions written on the drawing, not the \"1/25\" note. The app asks if the check is off by over 1% and refuses over 5%."
+            ),
+            T(
+              "Một trang chỉ có **một tỷ lệ**. Trang có nhiều hình vẽ khác tỷ lệ thì chỉ tính theo hình được ở phần đúng với tỷ lệ đã đặt.",
+              "A page has **one scale**. If it holds details at different scales, only shapes drawn at the scale you set can be computed by area."
+            ),
+            T(
+              "Cấu kiện thiếu số liệu được ghi là **chưa tính** kèm lý do, không bị coi là 0. Hãy xem dòng này trước khi dùng con số tổng.",
+              "Members with missing data are listed as **not computed** with the reason, never counted as 0. Check that line before using the total."
+            ),
+            T(
+              "Khai **cao độ các tầng** thì app chia bê tông cột theo tầng. App **không trừ** phần giao với dầm, sàn.",
+              "Enter the **floor levels** and the app splits column concrete by floor. Overlaps with beams and slabs are **not deducted**."
+            ),
+          ],
+        },
       ],
     },
 
