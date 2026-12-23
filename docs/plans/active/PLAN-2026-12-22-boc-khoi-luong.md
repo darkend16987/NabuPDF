@@ -161,7 +161,7 @@ Tỷ lệ lập từ cạnh 1200; kiểm bằng bề rộng 5480 thì lệch 0,0
 | — nếu hiểu nhầm số thứ ba trong bảng là chiều cao | 21,226 | Dư 78,8% |
 | 8 cột, từ −0,700 đến +13,450 | **9,962** | 220×400, tính suốt qua dầm |
 | 6 cột từ Tum lên Mái | khoảng 1,26–1,29 | Chiều cao 2,39 hoặc 2,44 m, hồ sơ chưa thống nhất |
-| — nếu trừ bốn lần dầm cao 450 | giảm 1,267 | Khoảng 11% tổng bê tông cột |
+| — nếu trừ bốn lần dầm cao 450 | giảm 1,267 | Khoảng 13% tổng bê tông cột |
 
 **e) Những bẫy chỉ lộ ra trên hồ sơ thật**
 
@@ -331,9 +331,9 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 | ~~Q2~~ | Cột/móng hay sàn/tường trước? | **Đã chốt 2026-12-22:** cột/móng trước, rồi sàn/tường | — |
 | Q3 | Lưu trong PDF hay file riêng? | Trong PDF — đợt 2 đã làm theo đề xuất này | Định dạng lưu của đợt 2, khó đổi sau khi phát hành |
 | Q4 | Có vào bản Lite không? | Có, trừ phần đọc nhãn dạng nét và đợt 6 | Bản Lite đếm theo hình, gõ tên bằng tay |
-| Q5 | Miễn phí hay trả phí? | Chưa có căn cứ để đề xuất | Khoá nút và hàm |
-| Q6 | Làm tròn: từng dòng rồi cộng, hay cộng rồi làm tròn? Mấy số lẻ? | Từng dòng, 3 số lẻ | Tổng trong mọi bảng |
-| Q7 | Bê tông cột tính suốt qua dầm, hay chỉ tới đáy dầm? | Theo quy tắc công ty bạn đang dùng | Lệch khoảng 11% trên hồ sơ mẫu |
+| ~~Q5~~ | Miễn phí hay trả phí? | **Đã chốt 2026-12-23: miễn phí** | Gỡ khoá ở nút và hàm; các mục khác của Công cụ ▾ khoá riêng từng mục |
+| ~~Q6~~ | Làm tròn: từng dòng rồi cộng, hay cộng rồi làm tròn? Mấy số lẻ? | **Đã chốt 2026-12-23: từng dòng, 3 số lẻ** (mã đang làm đúng vậy) | Tổng trong mọi bảng |
+| ~~Q7~~ | Bê tông cột tính suốt qua dầm, hay chỉ tới đáy dầm? | **Đã chốt 2026-12-23: đến đáy dầm**, theo khoản 5.4 Phụ lục VI Thông tư 13/2021 (bản hợp nhất 37/VBHN-BXD 2026): cùng mác và không đúc riêng thì phần giao cột–dầm đo vào dầm, phần nằm trong tấm sàn đo vào sàn. App trừ dầm theo từng tầng, xem §14 | Lệch khoảng 13% trên hồ sơ mẫu (1,267 / 9,962 m³) |
 
 **Xin thêm:** số bóc tay cột và đài của hồ sơ mẫu (kèm tên người bóc và quy tắc họ dùng); một hồ sơ từ đơn vị khác hoặc xuất từ Revit.
 
@@ -392,7 +392,7 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 **Quyết định trong lúc làm**
 - Mỗi trang một tỷ lệ. Trang có nhiều hình khác tỷ lệ, hoặc tỷ lệ ngang khác dọc, để đợt 4.
 - Đoạn kiểm lệch trên 1% thì hỏi và in cảnh báo vào bảng; trên 5% thì từ chối.
-- Quy tắc chiều cao cột (đến mặt sàn hay đáy dầm) chỉ được ghi lại trong bảng và Excel. App không tự trừ phần giao với dầm, sàn.
+- ~~App không tự trừ phần giao với dầm.~~ Bổ sung 2026-12-23: khai `Tầng 2 = 3,600; dầm 450`, cột nhập bằng hai cao độ thì app trừ dầm ở từng tầng. Hồ sơ thật, giả định dầm cao 450 ở bốn tầng: 9,962 m³ còn 8,694 m³, khớp tính tay.
 - Không lấy chiều cao từ nhãn. Đổi 22x40 thành 220x400 mm thì hỏi trước.
 
 **Soát độc lập trước khi giao:** 12 mục, 5 mục làm sai m³ mà không báo. Đã sửa cả 12. Riêng cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" chưa có ca thử. Chi tiết ở BI-153.

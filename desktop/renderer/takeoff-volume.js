@@ -129,9 +129,25 @@
   }
 
   /**
-   * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n }:
+   * Các đoạn cao độ mà cột nằm trong dầm: { zones: [[từ, đến]] } theo mm, hoặc { why }. Khoản 5.4 Phụ lục VI Thông tư 13/2021:
+   * phần giao cột–dầm đo vào dầm. Dầm của một tầng nằm ngay DƯỚI cao độ tầng đó. Tầng cột đi qua mà chưa khai chiều cao dầm,
+   * hay đỉnh cột không trùng tầng nào, thì không biết phải trừ bao nhiêu: báo ra, không coi là 0 (không có dầm thì gõ "dầm 0").
+   */
+  function beamZones(z0, z1, levels) {
+    const hit = levels.filter((l) => l.z > z0 && l.z <= z1);
+    if (!hit.some((l) => l.z === z1)) return { why: "top" };
+    const bare = hit.filter((l) => l.d == null);
+    if (bare.length) return { why: "beam:" + bare.map((l) => l.name).join(", ") };
+    return { zones: hit.map((l) => [Math.max(z0, l.z - l.d), l.z]) };
+  }
+
+  /**
+   * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n, cut, zones }:
    *   state  "ok" | "no" (đáng lẽ phải có số mà chưa tính được, xem `why`) | "off" (người dùng nói không tính)
    *   area   tổng diện tích của cả tag, mm² (null khi nhập thẳng thể tích)
+   *   h      chiều cao đem nhân, ĐÃ trừ dầm; cut là tổng phần đã trừ (0 nếu không trừ), zones là các đoạn đã trừ
+   * tag.levels do takeoff-store.js gắn khi quy tắc của file là "đến đáy dầm". Chỉ trừ cho cấu kiện nhập bằng HAI cao độ; ai gõ
+   * thẳng chiều cao (chiều dày đài, chiều dài cọc, cột có dầm riêng) thì tính đúng số đã gõ.
    * tag.k là tỷ lệ của trang (mm/point) do takeoff-store.js đọc ra; tag.kwhy là lý do không có tỷ lệ.
    */
   function quantity(tag) {
@@ -157,7 +173,12 @@
       area = tag.pts.reduce((s, p) => s + BigInt(shapeArea(p.a, tag.k)), 0n);
     }
     const H = height(tag);
-    return H.why ? no(H.why) : { state: "ok", n, area, ...H, part, mm3: part(H.h) };
+    if (H.why) return no(H.why);
+    const B = tag.levels && tag.z0 && tag.z1 ? beamZones(H.z0, H.z1, tag.levels) : { zones: [] };
+    if (B.why) return no(B.why);
+    const cut = B.zones.reduce((s, [a, b]) => s + b - a, 0);
+    const h = H.h - cut;
+    return h > 0 ? { state: "ok", n, area, ...H, h, cut, zones: B.zones, part, mm3: part(h) } : no("inbeam");
   }
 
   const asked = (tags) => tags.some((t) => t.calc && t.calc !== "none");
@@ -192,7 +213,8 @@
       const cuts = [{ from: -Infinity, to: levels[0].z, rank: -1, name: levels[0].name, below: true }];
       levels.forEach((l, i) => cuts.push({ from: l.z, to: i + 1 < levels.length ? levels[i + 1].z : Infinity, rank: i, name: l.name, below: false }));
       for (const c of cuts) {
-        const h = Math.min(q.z1, c.to) - Math.max(q.z0, c.from);
+        const within = (a, b) => Math.max(0, Math.min(b, c.to) - Math.max(a, c.from));
+        const h = within(q.z0, q.z1) - q.zones.reduce((s, [a, b]) => s + within(a, b), 0);
         if (h > 0) put(c.rank, c.name, c.below, t, q.n, q.part(h));
       }
     }
@@ -203,22 +225,35 @@
   }
 
   /**
-   * "Tầng 1 = 0.000" mỗi dòng một tầng. Trả { levels } đã xếp từ thấp lên cao, hoặc { bad: dòng sai }. Trùng tên hay trùng
-   * cao độ là sai: không biết phần bê tông đó thuộc tầng nào.
+   * "Tầng 2 = 3.600; dầm 450" mỗi dòng một tầng, phần dầm có thể chưa có. Trả { levels: [{ name, z, d? }] } đã xếp từ thấp lên
+   * cao, hoặc { bad: dòng sai, why }. Trùng tên hay trùng cao độ là sai: không biết phần bê tông đó thuộc tầng nào.
    */
   function parseLevels(text) {
     const levels = [];
     for (const raw of String(text || "").split(/\r?\n/)) {
       const line = tidy(raw);
       if (!line) continue;
-      const m = /^(.+?) ?[=:;] ?([^=:;]+)$/.exec(line);
+      const beam = /[\d.m] ?[;,]? ?(?:dầm|dam|beam) ?(\d{1,5})(?: ?mm)?$/i.exec(line);
+      const d = beam ? Number(beam[1]) : undefined;
+      if (beam && !okBeam(d)) return { bad: line, why: "beam" };
+      const m = /^(.+?) ?[=:;] ?([^=:;]+)$/.exec(beam ? line.slice(0, beam.index + 1) : line);
       const z = m && parseLevel(m[2]);
       const name = m && m[1].slice(0, 60);
       if (!z || levels.some((l) => l.name.toUpperCase() === name.toUpperCase() || l.z === levelMm(z))) return { bad: line };
-      levels.push({ name, z: levelMm(z) });
+      levels.push({ name, z: levelMm(z), ...(beam ? { d } : null) });
     }
-    return { levels: levels.sort((a, b) => a.z - b.z) };
+    levels.sort((a, b) => a.z - b.z);
+    const deep = levels.find((l, i) => !fits(levels, i));
+    return deep ? { bad: levelLine(deep, "dầm", "."), why: "beam" } : { levels };
   }
+
+  /** Chiều cao dầm mm: 0 (không có dầm) hoặc từ 100. Nhỏ hơn 100 gần như chắc là gõ cm. */
+  const okBeam = (d) => d === 0 || (Number.isInteger(d) && d >= 100 && d <= 5000);
+  /** Dầm phải thấp hơn chiều cao tầng bên dưới, nhờ vậy các đoạn phải trừ không bao giờ chồng nhau. */
+  const fits = (levels, i) => levels[i].d == null || (okBeam(levels[i].d) && (i === 0 || levels[i].d < levels[i].z - levels[i - 1].z));
+
+  /** Một tầng → dòng người dùng gõ; `beam` là chữ "dầm" theo ngôn ngữ đang dùng. */
+  const levelLine = (l, beam, sep) => `${l.name} = ${levelText(l.z).replace(".", sep)}${l.d == null ? "" : `; ${beam} ${l.d}`}`;
 
   const levelText = (z) => unscale(z, 3, 3);
 
@@ -273,7 +308,7 @@
 
   const api = {
     FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea,
-    quantity, asked, litres, byFloor, parseLevels, levelText, scaleOf, snap, m3Text, m2Text, mText,
+    quantity, asked, litres, byFloor, parseLevels, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

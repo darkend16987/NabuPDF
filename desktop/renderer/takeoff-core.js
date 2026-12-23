@@ -664,7 +664,7 @@
       if (!rows.has(k)) {
         rows.set(k, {
           key: tagKey(t.name), name: t.name, size: normSize(t.size), cat: text(t.cat), floor: text(t.floor), zone: text(t.zone), mat: text(t.mat), note: text(t.note),
-          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", h: q.h, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
+          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", h: q.h, cut: q.cut, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
         });
       }
       const r = rows.get(k);
@@ -695,7 +695,10 @@
 
   /** Vì sao một tag chưa có m³. */
   function whyText(why, t) {
+    if (/^beam:/.test(why)) return t("chưa khai chiều cao dầm ở {list}", { list: why.slice(5) });
     switch (why) {
+      case "top": return t("đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ dầm nào");
+      case "inbeam": return t("cả đoạn cột nằm trong dầm");
       case "calc": return t("chưa chọn cách tính");
       case "sec": return t("chưa nhập tiết diện");
       case "unit": return t("chưa nhập thể tích một cái");
@@ -719,7 +722,7 @@
     if (r.state !== "ok") return "";
     const times = n ? r.count + " × " : "";
     if (r.calc === "unit") return times + r.unit.replace(".", sep) + " m³";
-    const h = Vol.mText(r.h, sep) + " m";
+    const h = (r.cut ? `(${Vol.mText(r.h + r.cut, sep)} − ${Vol.mText(r.cut, sep)})` : Vol.mText(r.h, sep)) + " m";
     if (r.calc === "shape") return t("tổng {s} m²", { s: Vol.m2Text(r.area, sep) }) + " × " + h;
     return times + (/m2$/.test(r.sec) ? r.sec.replace("m2", " m²").replace(".", sep) : r.sec + " mm") + " × " + h;
   }
@@ -766,8 +769,13 @@
   function noteText(tags, note, t, sep) {
     const out = [];
     if (!note) return out;
-    if (note.rule === "slab") out.push(t("Chiều cao cột tính đến mặt sàn."));
-    if (note.rule === "beam") out.push(t("Chiều cao cột tính đến đáy dầm."));
+    if (note.rule === "slab") out.push(t("Bê tông cột tính đến mặt sàn, gồm cả phần nằm trong dầm."));
+    else {
+      const done = tags.map((x) => [x, Vol.quantity(x)]).filter(([, q]) => q.state === "ok" && q.h != null);
+      const two = done.filter(([x]) => x.z0 && x.z1);
+      if (two.length) out.push(t("Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng."));
+      if (two.length < done.length) out.push(t("{n} cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ dầm.", { n: tagTotal(done.filter((x) => !two.includes(x)).map(([x]) => x)) }));
+    }
     const used = new Set(tags.filter((x) => x.calc === "shape").map((x) => x.page));
     for (const [p, dev] of note.dev || []) {
       if (used.has(p) && Math.abs(dev) > Vol.WARN_DEV) out.push(t("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p, d: pctText(dev, sep) }));

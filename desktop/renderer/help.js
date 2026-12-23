@@ -823,8 +823,8 @@
               "Members with missing data are listed as **not computed** with the reason, never counted as 0. Check that line before using the total."
             ),
             T(
-              "Khai **cao độ các tầng** thì app chia bê tông cột theo tầng. App **không trừ** phần giao với dầm, sàn.",
-              "Enter the **floor levels** and the app splits column concrete by floor. Overlaps with beams and slabs are **not deducted**."
+              "Bê tông cột tính **đến đáy dầm**: khai mỗi tầng một dòng như `Tầng 2 = 3,600; dầm 450`, nhập cột bằng hai cao độ, app trừ dầm ở từng tầng và chia bê tông theo tầng. Chiều cao dầm tính từ mặt sàn; tầng không có dầm thì gõ `dầm 0`. Cột có dầm khác các cột còn lại thì nhập thẳng chiều cao, app tính đúng số đó.",
+              "Column concrete is taken **to the beam soffit**: enter one line per floor such as `Floor 2 = 3.600; beam 450` and give columns two levels. The app deducts the beam at each floor and splits concrete by floor. Beam depth is measured from the slab top; type `beam 0` where there is no beam. For a column with different beams, enter its height directly and it is used as typed."
             ),
           ],
         },

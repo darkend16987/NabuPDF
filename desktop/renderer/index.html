@@ -817,7 +817,7 @@
               <label id="tg-l-sec">Tiết diện (mm) <input type="text" id="tg-sec" maxlength="30" autocomplete="off" spellcheck="false" /></label>
               <button id="tg-from-label" title="Đổi kích thước ghi trên nhãn, như 22x40, thành tiết diện mm; hỏi lại trước khi ghi">Lấy từ nhãn</button>
               <label id="tg-l-unit">Thể tích một cái (m³) <input type="text" id="tg-unit" inputmode="decimal" maxlength="20" autocomplete="off" /></label>
-              <label id="tg-l-h" title="Chiều cao cột hoặc chiều dày đài. Bỏ trống nếu đã nhập hai cao độ">Chiều cao / dày (mm) <input type="text" id="tg-h" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-h" title="Chiều cao cột hoặc chiều dày đài. Bỏ trống nếu đã nhập hai cao độ. Nhập thẳng chiều cao thì không trừ dầm">Chiều cao / dày (mm) <input type="text" id="tg-h" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z0">Từ cao độ (m) <input type="text" id="tg-z0" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
             </div>
@@ -845,11 +845,10 @@
               <button id="tg-cal-stop">Hủy</button>
             </div>
           </div>
-          <label>Cao độ các tầng, mỗi dòng một tầng <textarea id="tg-levels" rows="3" placeholder="Tầng 1 = 0,000" autocomplete="off" spellcheck="false"></textarea></label>
-          <label>Chiều cao cột tính <select id="tg-rule">
-            <option value="">chưa nêu</option>
-            <option value="slab">đến mặt sàn</option>
+          <label>Cao độ các tầng (m) và chiều cao dầm (mm), mỗi dòng một tầng <textarea id="tg-levels" rows="4" placeholder="Tầng 2 = 3,600; dầm 450" autocomplete="off" spellcheck="false"></textarea></label>
+          <label>Bê tông cột tính <select id="tg-rule">
             <option value="beam">đến đáy dầm</option>
+            <option value="slab">đến mặt sàn</option>
           </select></label>
           <button id="tg-levels-save">Ghi cao độ tầng</button>
         </details>

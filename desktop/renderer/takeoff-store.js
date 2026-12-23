@@ -150,27 +150,30 @@
       if (mine.length === 1 && mine[0].ok) t.k = mine[0].k;
       else t.kwhy = !mine.length ? "scale" : mine.length > 1 ? "scales" : "skew";
     }
-    return { tags, tables, scales, set: readSettings(doc), unread };
+    const set = readSettings(doc);
+    if (set.rule === "beam") for (const t of tags) t.levels = set.levels; // quantity() dựa vào đây để trừ dầm
+    return { tags, tables, scales, set, unread };
   }
 
-  /** { levels: [{ name, z mm }], rule }. `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
+  /** { levels: [{ name, z mm, d mm? }], rule: "beam" | "slab" }; chưa ghi gì là "beam" (chủ dự án chốt 2026-12-23). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
   function readSettings(doc) {
-    const out = { levels: [], rule: "", locked: false };
+    const out = { levels: [], rule: "beam", locked: false };
     if (!doc.catalog.get(KEY)) return out;
     const d = payload(doc, doc.catalog);
     const good = d && d.v === VERSION && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z));
-    if (!good) return { ...out, locked: true };
-    return { levels: d.levels.map((l) => ({ name: str(l.name), z: l.z })).sort((a, b) => a.z - b.z), rule: ["slab", "beam"].includes(d.rule) ? d.rule : "", locked: false };
+    const levels = good && d.levels.map((l) => ({ name: str(l.name), z: l.z, ...(l.d == null ? null : { d: l.d }) })).sort((a, b) => a.z - b.z);
+    if (!good || !levels.every((_, i) => Vol.fits(levels, i))) return { ...out, locked: true };
+    return { levels, rule: d.rule === "slab" ? "slab" : "beam", locked: false };
   }
 
   // ---- ghi ----------------------------------------------------------------------
 
   function writeSettings(doc, set) {
-    if (!set.levels.length && !set.rule) doc.catalog.delete(KEY);
+    if (!set.levels.length && set.rule === "beam") doc.catalog.delete(KEY);
     else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule })));
   }
 
-  /** Chép cao độ tầng và quy tắc chiều cao sang tài liệu dựng mới (bôi đen): copyPages() không mang theo catalog. */
+  /** Chép cao độ tầng và quy tắc chiều cao sang tài liệu dựng mới (bôi đen, tách trang): copyPages() không mang theo catalog. */
   function copySettings(from, to) {
     const v = from.catalog.lookup(KEY);
     if (v) to.catalog.set(KEY, v.clone ? v.clone(to.context) : v);

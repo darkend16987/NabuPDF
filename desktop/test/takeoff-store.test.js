@@ -292,7 +292,7 @@ async function blank(n = 1, size = [600, 400]) {
   }
   {
     let doc = await blank();
-    check("I13 file chưa có gì", S.read(doc).set, { levels: [], rule: "", locked: false });
+    check("I13 file chưa có gì thì tính đến đáy dầm", S.read(doc).set, { levels: [], rule: "beam", locked: false });
     S.writeSettings(doc, { levels: [{ name: "Tầng 1", z: 0 }, { name: "Móng “đ”", z: -1500 }], rule: "slab" });
     doc = await reload(doc);
     check("I14 cao độ tầng đọc lại, từ thấp lên cao", S.read(doc).set, { levels: [{ name: "Móng “đ”", z: -1500 }, { name: "Tầng 1", z: 0 }], rule: "slab", locked: false });
@@ -300,10 +300,24 @@ async function blank(n = 1, size = [600, 400]) {
     S.copySettings(doc, other);
     S.copySettings(await blank(), other);
     check("I14b bôi đen dựng tài liệu mới: cao độ tầng đi theo", S.read(await reload(other)).set.levels.length, 2);
-    S.writeSettings(doc, { levels: [], rule: "" });
+    const withBeam = [{ name: "Tầng 1", z: 0, d: 0 }, { name: "Tầng 2", z: 3600, d: 450 }, { name: "Mái", z: 7200 }];
+    S.writeSettings(doc, { levels: withBeam, rule: "beam" });
+    doc = await reload(doc);
+    check("I14c chiều cao dầm đọc lại đủ: 0 khác với chưa khai", S.read(doc).set, { levels: withBeam, rule: "beam", locked: false });
+    {
+      const d2 = await blank();
+      await S.writeTag(d2, null, T(1, "C-1", [pt(100, 50)], { calc: "sec", sec: "220x400", z0: "0.000", z1: "3.600" }), null, new Map());
+      const l = (rule) => { S.writeSettings(d2, { levels: withBeam, rule }); return C.concrete(S.read(d2).tags).l; };
+      check("I14e quy tắc của file quyết định có trừ dầm: 0,088 × 3,6 = 0,3168; × (3,6 − 0,45) = 0,2772", [l("slab"), l("beam")], [317, 277]);
+    }
+    for (const d of [45, 3600, 450.5, "450", -1]) {
+      doc.catalog.set(S.KEY, PDFHexString.fromText(JSON.stringify({ v: 1, t: "set", rule: "beam", levels: [{ name: "Tầng 1", z: 0 }, { name: "Tầng 2", z: 3600, d }] })));
+      check(`I14d chiều cao dầm hỏng trong file (${JSON.stringify(d)}): báo và khóa, không tính bừa`, S.read(doc).set, { levels: [], rule: "beam", locked: true });
+    }
+    S.writeSettings(doc, { levels: [], rule: "beam" });
     check("I15 xóa hết thì khóa cũng hết", [!!doc.catalog.get(S.KEY), S.read(doc).set.locked], [false, false]);
     doc.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
-    check("I16 do bản mới hơn ghi: báo và khóa lại", S.read(doc).set, { levels: [], rule: "", locked: true });
+    check("I16 do bản mới hơn ghi: báo và khóa lại", S.read(doc).set, { levels: [], rule: "beam", locked: true });
   }
 
   console.log(`takeoff-store: ${pass} passed, ${fail} failed`);

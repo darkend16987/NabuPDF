@@ -12,6 +12,7 @@
 //   U4  ra đúng m³, ở trang thường và trang /Rotate 90
 //   U5  tiết diện lấy từ nhãn có hỏi lại; cao độ; gõ sai đơn vị thì từ chối
 //   U6  cao độ tầng ⇒ chia theo tầng
+//   U9  bê tông cột đến đáy dầm: thiếu chiều cao dầm thì không ra số, đủ thì trừ ở từng tầng
 //   U7  bảng trên bản vẽ có m³ và tự cập nhật; Excel cộng đúng
 //   U8  lưu, mở lại; xoay trang; bôi đen trang có tỷ lệ thì hỏi; tiếng Anh sạch
 //
@@ -201,6 +202,13 @@ async function fixture() {
     await field("tg-z0", "-0,700");
     await field("tg-z1", "+7,200");
     await apply();
+    expect(/đỉnh cột không trùng tầng nào/.test(await text("tg-warn")) && (await read()).l === 8316, `U5 chưa khai tầng và dầm thì chưa ra số: ${await text("tg-warn")}`);
+    expect((await page.eval(`document.getElementById("tg-rule").value`)) === "beam", "U5 mặc định tính đến đáy dầm");
+    await field("tg-rule", "slab");
+    await page.click("#tg-levels-save");
+    await quiet();
+    await row("C-1", 1);
+    await sleep(200);
     expect((await text("tg-vol")) === "4 × 220x400 mm × 7,9 m = 2,781 m³", `U5 cách ra con số: ${await text("tg-vol")}`);
     expect((await read()).l === 8316 + 2781, `U5 tổng: ${(await read()).l}`);
 
@@ -241,6 +249,32 @@ async function fixture() {
     // 0,352 m² × 0,7 = 0,2464; × 3,6 = 1,2672 (hai tầng)
     expect(J(floors) === J(["Dưới Tầng 1 0,246 m³", "Tầng 1 1,267 m³", "Tầng 2 1,267 m³", "Chưa gán tầng 8,316 m³", "Chênh do làm tròn 0,001 m³"]), `U6 theo tầng: ${J(floors)}`);
 
+    // ---- U9: đến đáy dầm. 0,352 × (7,9 − 0,45 − 0,6) = 2,4112; tầng: 0,7 → 0,2464; 3,6 − 0,45 → 1,1088; 3,6 − 0,6 → 1,056
+    await field("tg-rule", "beam");
+    await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6; dầm 45\nMái = 7,2; dầm 600");
+    await page.click("#tg-levels-save");
+    expect(/Chiều cao dầm chưa đúng: Tầng 2/.test(await toast()), `U9 dầm gõ theo cm thì từ chối: ${await toast()}`);
+    await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6\nMái = 7,2; dầm 600");
+    await page.click("#tg-levels-save");
+    await quiet();
+    expect((await read()).l === 8316 && /chưa khai chiều cao dầm ở Tầng 2: C-1/.test(await text("tg-warn")), `U9 thiếu chiều cao dầm thì nói đích danh tầng: ${await text("tg-warn")}`);
+    await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6; dầm 450\nMái = 7,2; dầm 600");
+    await page.click("#tg-levels-save");
+    await quiet();
+    const cut = await page.eval(`[...document.querySelectorAll("#tg-floors-list .tk-row")].map(r => [...r.children].map(c => c.textContent).join(" "))`);
+    expect((await read()).l === 8316 + 2411 && J(cut) === J(["Dưới Tầng 1 0,246 m³", "Tầng 1 1,109 m³", "Tầng 2 1,056 m³", "Chưa gán tầng 8,316 m³"]), `U9 đã trừ dầm: ${(await read()).l} ${J(cut)}`);
+    expect((await page.eval(`document.getElementById("tg-levels").value`)) === "Tầng 1 = 0,000; dầm 0\nTầng 2 = 3,600; dầm 450\nMái = 7,200; dầm 600", "U9 ô cao độ hiện lại đủ chiều cao dầm");
+    await row("C-1", 1);
+    await sleep(300);
+    expect((await text("tg-vol")) === "4 × 220x400 mm × (7,9 − 1,05) m = 2,411 m³", `U9 thấy phép trừ: ${await text("tg-vol")}`);
+    if (shot) await page.screenshot(path.join(shot, "vol-beam.png"));
+    const cutOut = path.join(out, "tach.pdf");
+    app.dialogs.answer({ showSaveDialog: [{ canceled: false, filePath: cutOut }] });
+    await page.eval(`(async () => { state.selected = new Set([0]); await extractSelected(); return true; })()`, { timeout: 30000 });
+    const part = Store.read(await PDFDocument.load(fs.readFileSync(cutOut)));
+    expect(Core.concrete(part.tags).l === 4158 + 2411, `U9 tách trang ra file mới: m³ của cột còn đúng: ${J(Core.concrete(part.tags))}`);
+    await page.clearToast();
+
     // ---- U7
     await page.click("#tg-table");
     await clickAt(0, 20, 480);
@@ -251,8 +285,8 @@ async function fixture() {
     await field("tg-z1", "+3,600");
     await apply();
     r = await read();
-    // 4 × 0,088 × 4,3 = 1,5136
-    expect(r.l === 8316 + 1514 && r.stale === 0 && r.tables === 1, `U7 đổi cao độ ⇒ m³ đổi, bảng đổi theo cùng bước: ${J(r)}`);
+    // 4 × 0,088 × (4,3 − 0,45) = 1,3552
+    expect(r.l === 8316 + 1355 && r.stale === 0 && r.tables === 1, `U7 đổi cao độ ⇒ m³ đổi, bảng đổi theo cùng bước: ${J(r)}`);
     await page.eval(`(scrollToPage(0), true)`);
     await sleep(900);
     if (shot) await page.screenshot(path.join(shot, "vol-table.png"));
@@ -287,12 +321,12 @@ async function fixture() {
     await page.clearToast();
     await page.eval(`(async () => { await saveDoc(); return true; })()`, { timeout: 30000 });
     const d = Store.read(await PDFDocument.load(fs.readFileSync(file)));
-    expect(Core.concrete(d.tags).l === r.l && d.set.levels.length === 2, `U8 đọc lại từ đĩa: ${Core.concrete(d.tags).l}`);
+    expect(Core.concrete(d.tags).l === r.l && J(d.set.levels.map((x) => x.d)) === "[0,450,600]", `U8 đọc lại từ đĩa: ${Core.concrete(d.tags).l}`);
     await app.openPdf(fs.readFileSync(file), "mo-lai.pdf");
     await page.eval(`(document.getElementById("tk-panel").hidden && document.getElementById("btn-takeoff").click(), true)`);
     await page.click("#tk-mode-tags").catch(() => 0);
     await quiet();
-    expect(/9,830 m³$/.test(await text("tg-concrete")), `U8 mở lại: ${await text("tg-concrete")}`);
+    expect(/9,671 m³$/.test(await text("tg-concrete")), `U8 mở lại: ${await text("tg-concrete")}`);
     await page.click("#tg-all");
     await page.eval(`(I18N.setLang("en"), document.querySelectorAll("#tk-saved details").forEach(d => d.open = true), true)`);
     await sleep(300);

@@ -2683,6 +2683,7 @@ async function extractSelected() {
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, order);
     pages.forEach((p) => out.addPage(p));
+    if (window.TakeoffStore) window.TakeoffStore.copySettings(src, out); // BI-153: thiếu cao độ tầng thì cột ở file mới thành "chưa tính"
     const bytes = await out.save();
     // Naming every page is unbounded — ~80 pages already exceeds the 255-character
     // limit Windows puts on a filename, and this string becomes the Save dialog's
