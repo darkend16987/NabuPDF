@@ -401,7 +401,6 @@
 
   /** `engine` = false: việc này không cần sidecar (đọc và ghi tag). */
   function canRun(engine) {
-    if (gateProFeature()) return false; // BI-26: menu và phím tắt không đi qua nút
     if (!state.bytes) return refuse("Mở PDF trước.");
     if (engine !== false && (sidecar.state !== "ready" || !sidecar.base)) return refuse("Engine chưa sẵn sàng.");
     if (editing()) return refuse("Bấm Xong ở chế độ chỉnh sửa trước đã.");

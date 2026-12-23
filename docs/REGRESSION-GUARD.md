@@ -213,6 +213,10 @@ Mỗi mục: **bất biến → ở đâu → vì sao → dấu hiệu vỡ.**
 - `app.js:2924-2936`, dùng bởi `installLicenseGuard()` + `updateToolbar()`.
 - Danh sách **id nút** cứng; nút mới khai báo ở `editor.js`/`text-edit.js`/`index.html`
   mà quên thêm vào đây thì **thoát cổng bản quyền trong im lặng**.
+- **`btn-tools` (Công cụ ▾) không nằm trong danh sách**: trong menu có mục miễn phí là Đếm cấu kiện (`btn-takeoff`, chốt
+  2026-12-23), nên menu mở cho mọi người và **từng mục trả phí tự có id**. Thêm mục mới vào menu này ⇒ thêm id, không thì
+  test G3b (`menu-guard.test.js`) đỏ. `ENFORCE` hiện là `false` nên hở cổng không ai thấy cho tới ngày bật; ca K12 của
+  `npm run e2e -- takeoff` giả lập ngày đó.
 
 ### BI-10 · Phần tử có nội dung động phải nằm trong `SKIP_IDS` của i18n
 - `i18n.js:463-469`.
@@ -2865,7 +2869,7 @@ _Ghi 2026-09-30 (v0.2.73)._
 - **Đợt 3 (menu = gương của toolbar):** Trang / Công cụ / Xuất trùng `Trang ▾` / `Công cụ ▾` / `Xuất ▾` từng mục, cùng
   thứ tự. Mục nào **là** một nút toolbar thì đi qua `clickToolbarFor(id)`: bấm chính nút đó ⇒ thừa hưởng handler,
   trạng thái bật/tắt (`updateToolbar`) và cổng bản quyền. ⚠️ Capture guard chỉ biết id **được bấm**; mục trong
-  `Công cụ ▾`/`Xuất ▾` được gate qua **nút dropdown**, và `openOffice`, `Compare.open`, `Capture.toggle` **không tự
+  `Xuất ▾` (trước 2026-12-23 cả `Công cụ ▾`, xem BI-9) được gate qua **nút dropdown**, và `openOffice`, `Compare.open`, `Capture.toggle` **không tự
   gate** ⇒ `clickToolbarFor` coi mục là trả phí khi nó **hoặc** nút dropdown của nó nằm trong `GATED_BTNS` — rộng
   đúng bằng đường toolbar, không hơn (Trang ▾ không gate ⇒ Ghép nhiều trang/tờ vẫn miễn phí). **Đừng** thay proxy
   bằng gọi thẳng handler (lưới G5 ghim bảng lệnh → nút). Tập `TOOL` của `menuBlockReason`: chặn khi đang chỉnh sửa

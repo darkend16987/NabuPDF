@@ -5043,7 +5043,12 @@ const GATED_BTNS = [
   "btn-searchable",
   "btn-translate",
   "btn-compress",
-  "btn-tools",
+  // "Công cụ ▾" itself is NOT here: it holds a free item (takeoff), so the menu must
+  // open for everyone and each PAID item in it carries its own id. New item there ⇒ add it here,
+  // or say why it is free in menu-guard.test.js (G3b) (BI-9).
+  "btn-diff",
+  "btn-copy-img",
+  "mi-encrypt",
   // Both were reachable only through the gated "Công cụ ▾" before they were
   // promoted to the toolbar — without these two entries the promotion would have
   // silently opened a hole in the license gate.
@@ -5075,9 +5080,7 @@ const GATED_BTNS = [
   // paid feature needs its own id here regardless (BI-9); batch-variants.js canRun()
   // gates the function too (BI-26).
   "btn-batch-variants",
-  // Đếm cấu kiện nằm trong "Công cụ ▾" (đã khoá); có mục riêng ở đây và canRun() trong takeoff-panel.js
-  // gọi gateProFeature() vì menu không đi qua nút (BI-9, BI-26).
-  "btn-takeoff",
+  // Đếm cấu kiện (bóc khối lượng) cố ý không có ở đây: miễn phí, chủ dự án chốt 2026-12-23.
 ];
 
 function licBlocked() {
@@ -6134,9 +6137,9 @@ function menuDisabledReason(ctx) {
 // whole rule set instead of a second copy of it — the handler (often inside a module:
 // editor.js, sign.js, capture.js, find-replace.js), its enable state (updateToolbar)
 // and its licence gate. The licence half needs care: the capture guard
-// (installLicenseGuard) only knows the CLICKED id, and items of "Công cụ ▾" / "Xuất ▾"
+// (installLicenseGuard) only knows the CLICKED id, and items of "Xuất ▾"
 // are gated through their dropdown's button, not their own — several of their handlers
-// (openOffice, Compare.open, Capture.toggle) have no gate of their own. So an item whose
+// (openOffice…) have no gate of their own. So an item whose
 // dropdown trigger is gated is gated here too: the menu walks the same gate the toolbar
 // path walks, no wider and no narrower (BI-9 / BI-26 / BI-105).
 function clickToolbarFor(id) {

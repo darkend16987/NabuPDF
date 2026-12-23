@@ -270,10 +270,16 @@ for (const id of proxied) {
 }
 // The toolbar path to a dd-item is gated when the item OR its trigger is gated; the
 // licence-sensitive ones must therefore be inside a gated dropdown or gated themselves.
-for (const id of ["btn-to-office", "btn-diff", "btn-takeoff", "btn-copy-img", "btn-searchable", "btn-translate", "btn-compress"]) {
+for (const id of ["btn-to-office", "btn-diff", "btn-copy-img", "btn-searchable", "btn-translate", "btn-compress"]) {
   ok(`G3 #${id}: toolbar path is gated (own id or dropdown) — the menu inherits it`,
     gatedList.includes(id) || gatedList.includes(ddOf[id]), { own: gatedList.includes(id), dd: ddOf[id] });
 }
+// "Công cụ ▾" mở cho mọi người vì có mục miễn phí, nên mục trả phí nào bên trong cũng phải tự có id trong GATED_BTNS.
+const FREE_TOOLS = ["btn-takeoff"];
+const inTools = Object.keys(ddOf).filter((id) => ddOf[id] === "btn-tools" && /^(btn|mi)-/.test(id));
+ok("G3a đọc được các mục của Công cụ ▾", inTools.length >= 7, inTools);
+check("G3b trong Công cụ ▾ chỉ mục miễn phí là không khoá", inTools.filter((id) => !gatedList.includes(id)), FREE_TOOLS);
+check("G3c nút Công cụ ▾ không bị khoá", gatedList.includes("btn-tools"), false);
 for (const id of ["btn-sign", "btn-edit", "btn-text-edit", "btn-ocr", "btn-find-replace"]) {
   ok(`G4 #${id} is in GATED_BTNS (no dropdown to inherit from)`, gatedList.includes(id));
 }

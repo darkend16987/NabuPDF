@@ -13,6 +13,7 @@
 //   K10 danh sách cần xem lại: Enter hai lần không được gán mã của nhãn trước cho nhãn sau
 //   K11 gõ số trang sai ⇒ từ chối, giữ nguyên kết quả cũ; mẫu thứ hai ở trang khác không làm mất số của mẫu đầu
 //   K9  tiếng Anh: không còn chữ Việt trong bảng
+//   K12 bản quyền bật mà chưa kích hoạt: Đếm cấu kiện vẫn dùng được (miễn phí), mọi mục khác của Công cụ ▾ vẫn khoá
 //
 // Chạy:  cd desktop ; node e2e/takeoff.e2e.js     (hoặc: npm run e2e -- takeoff)
 
@@ -273,6 +274,24 @@ async function openPanel(app, bytes, name = "ban-ve.pdf") {
     p = await panel(page);
     expect(!/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i.test(p.text), `K9 bảng tiếng Anh sạch chữ Việt: ${J(p.text.slice(0, 400))}`);
     await page.eval(`(I18N.setLang("vi"), true)`);
+
+    // ---- K12: ENFORCE đang tắt trong mã, nên giả lập trạng thái "bật, chưa kích hoạt"; mở Cài đặt thì app nạp lại
+    // trạng thái thật qua renderLicense, phải chặn nó
+    await page.eval(`(window.Takeoff.close(), renderLicense = () => {}, licState = { state: "unlicensed", enforce: true }, updateToolbar(), true)`);
+    const blocked = `(() => { const s = document.getElementById("set-modal"); const hit = !s.hidden; s.hidden = true; return hit; })()`;
+    for (const id of ["btn-searchable", "btn-translate", "btn-compress", "btn-diff", "btn-copy-img", "mi-encrypt"]) {
+      await page.click("#btn-tools");
+      expect(await page.eval(`!document.getElementById("tools-menu").hidden`), "K12 Công cụ ▾ mở được");
+      await page.click("#" + id);
+      await sleep(150);
+      expect(await page.eval(blocked), `K12 ${id} vẫn khoá`);
+      await page.eval(`(closeAllMenus(), true)`);
+    }
+    await page.click("#btn-tools");
+    await page.click("#btn-takeoff");
+    await page.waitFor(`!document.getElementById("tk-panel").hidden`, { what: "bảng mở khi chưa kích hoạt" });
+    await count(page, "1");
+    expect((await rows(page)).length === 2 && !(await page.eval(blocked)), `K12 Đếm cấu kiện chạy khi chưa kích hoạt: ${J(await rows(page))}`);
     expect(app.dialogs.unexpected().length === 0, "không hộp thoại bất ngờ");
   } finally {
     await app.close();

@@ -269,7 +269,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   const panel = R("takeoff-panel.js");
   const tagsJs = R("takeoff-tags.js");
   const app = R("app.js");
-  check("G1 canRun() chặn bản quyền TRƯỚC mọi thứ (BI-26)", /function canRun\(engine\) \{\s*if \(gateProFeature\(\)\) return false;/.test(panel), true);
+  check("G1 bóc khối lượng miễn phí: không file nào của nó gọi cổng bản quyền", ["takeoff-panel.js", "takeoff-tags.js", "takeoff-core.js", "takeoff-store.js", "takeoff-volume.js"].filter((f) => /gateProFeature|licBlocked/.test(R(f))), []);
   check("G2 panel không tự cộng: không đếm .length của items ra màn hình", /tk\.items\.length\s*[,}]/.test(panel), false);
   check("G3 panel không sửa tài liệu", /state\.bytes\s*=[^=]|commitBytes|pushUndo/.test(panel), false);
   check("G4 PDF đi bằng Blob, không qua base64 (BI-24/BI-49)", /new Blob\(\[bytes\]/.test(panel) && !/b64|pdfJsonBody/.test(panel), true);
@@ -277,7 +277,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   check("G6 lớp ô sáng đi theo zoom (BI-36)", app.includes('".tk-layer"') && panel.includes("layer.dataset.pscale"), true);
   check("G7 vào chế độ chỉnh sửa thì bảng đóng lại", /\(!has \|\| editing\) && window\.Takeoff && window\.Takeoff\.active\) window\.Takeoff\.close\(\)/.test(app), true);
 
-  check("G12 mọi lần ghi tag đi qua một chỗ, qua cổng bản quyền, bằng commitBytes (BI-3, BI-26)",
+  check("G12 mọi lần ghi tag đi qua một chỗ, qua canRun(), bằng commitBytes (BI-3)",
     [(tagsJs.match(/commitBytes\(/g) || []).length, /function mutate\(work, base = tg\.bytes\) \{\s*if \(tg\.busy \|\| !ctx\.canRun\(\)\) return Promise\.resolve\(false\);/.test(tagsJs), /state\.bytes\s*=[^=]/.test(tagsJs)], [1, true, false]);
   // Ghi bằng tag đọc từ bản trước Ctrl+Z là làm mất điểm mà vẫn báo thành công. Thao tác nào hỏi người dùng thì phải chốt bản gốc TRƯỚC khi hỏi.
   check("G12b không ghi khi tài liệu đã khác bản đang hiện (BI-153)", /if \(!base \|\| base !== state\.bytes \|\| base !== tg\.bytes\) return Promise\.resolve\(refuse\(/.test(tagsJs), true);
