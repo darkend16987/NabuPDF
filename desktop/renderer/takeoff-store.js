@@ -26,6 +26,7 @@
   const Core = (typeof window !== "undefined" && window.TakeoffCore) || (typeof require === "function" ? require("./takeoff-core.js") : null);
 
   const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
+  const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
   const Vol = (typeof window !== "undefined" && window.TakeoffVolume) || (typeof require === "function" ? require("./takeoff-volume.js") : null);
 
   const N = (s) => PDFName.of(s);
@@ -33,7 +34,7 @@
   const VERSION = 1;
   const FLAGS = 4 | 128 | 512; // Print + Locked + LockedContents
   const PAD = 2; // khung vẽ rộng hơn nhãn/hình bao nhiêu point
-  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m", region: "r" };
+  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m", region: "r", line: "l" };
   const SRC_BACK = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [v, k]));
 
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -87,6 +88,10 @@
   const pairs = (a) => a.reduce((o, v, i) => (i % 2 ? o[o.length - 1].push(v) : o.push([v]), o), []);
   const okRegion = (g) => !!g && flat(g.o) && Array.isArray(g.h) && g.h.every(flat) && [g.o, ...g.h].every((r) => Area.simple(pairs(r), 0.01));
 
+  const okSeg = (s) => finite(s, 4) && s.length === 4 && s.every((v) => Math.abs(v) < 1e6) && Line.len(s) > 0.1;
+  /** Mỗi loại tag chỉ chứa đúng loại điểm của nó. Loại lạ (do bản Nabu mới hơn ghi) thì không đoán: thành "không đọc được". */
+  const OK_POINT = { "": (p) => p[4] !== "r" && p[4] !== "l", slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]) };
+
   const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
 
   /** Duyệt mọi chú thích của tính năng này. Cùng một object nằm ở hai trang thì đánh dấu để lúc ghi tách ra. */
@@ -131,12 +136,12 @@
       const rect = nums(doc, doc.context.lookup(e.dict.get(N("Rect"))));
       // Phần mềm khác dời hay co giãn chú thích: hình đã đi chỗ khác mà điểm thì chưa.
       const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
-      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && d.pts.every((p) => finite(p, 4) && (d.kind === "slab" ? p[4] === "r" && okRegion(p[5]) : p[4] !== "r"))) {
+      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p))) {
         const map = pageMap(e.node);
         const ring = (a) => pairs(a).map((q) => map.toView(q[0], q[1]));
-        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
+        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
         tags.push({
-          id: e.id, page: e.page, kind: d.kind === "slab" ? "slab" : "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
+          id: e.id, page: e.page, kind: d.kind || "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
           ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], 30)])),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
@@ -160,6 +165,7 @@
     Area.nest(tags);
     const set = readSettings(doc);
     if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
+    Line.check(tags); // sau khi đã có tỷ lệ và quy tắc
     return { tags, tables, scales, set, unread };
   }
 
@@ -294,6 +300,21 @@
         continue;
       }
       const v = [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD];
+      if (p.seg) {
+        // Một nét dọc đoạn và hai vạch chặn ở hai đầu: người sau thấy ngay nhịp được đo từ đâu tới đâu.
+        const [x0, y0, x1, y1] = p.seg;
+        const n = Line.len(p.seg);
+        const [ox, oy] = [(-(y1 - y0) / n) * 3, ((x1 - x0) / n) * 3];
+        const go = (ax, ay, bx, by) => map.toUser(ax, ay).map(f).join(" ") + " m " + map.toUser(bx, by).map(f).join(" ") + " l S";
+        ops.push("2 w " + go(x0, y0, x1, y1), "1.1 w " + go(x0 - ox, y0 - oy, x0 + ox, y0 + oy), go(x1 - ox, y1 - oy, x1 + ox, y1 + oy));
+        drawn.push([v[0] - 2, v[1] - 2, v[2] + 2, v[3] + 2]);
+        if (art) {
+          const [x, y] = [(b[0] + b[2]) / 2 + 3, (b[1] + b[3]) / 2 + 3];
+          named.push(imageOp(map, x, y, art.w, art.h));
+          drawn.push([x, y, x + art.w, y + art.h]);
+        }
+        continue;
+      }
       const u = map.boxToUser(v);
       drawn.push(v);
       ops.push(`${f(u[0])} ${f(u[1])} ${f(u[2] - u[0])} ${f(u[3] - u[1])} re B`);
@@ -324,7 +345,7 @@
         t: "count", ...(tag.kind ? { kind: tag.kind } : null), name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
         ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
-        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.a > 0 ? [r3(p.a)] : [])]),
+        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.seg ? [user([p.seg.slice(0, 2), p.seg.slice(2)])] : p.a > 0 ? [r3(p.a)] : [])]),
       },
     }, trash);
   }

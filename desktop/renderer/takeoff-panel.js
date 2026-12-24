@@ -651,7 +651,7 @@
       const s = state.scale;
       tk.swallow = true;
       if (d.tag) {
-        if (Math.hypot(c.x - d.from.x, c.y - d.from.y) < DRAG_THRESHOLD) tags.onPageClick(d.i + 1, d.from.x / s, d.from.y / s);
+        if (Math.hypot(c.x - d.from.x, c.y - d.from.y) < DRAG_THRESHOLD) tags.onPageClick(d.i + 1, d.from.x / s, d.from.y / s, e.shiftKey);
         return;
       }
       const what = tk.pick;

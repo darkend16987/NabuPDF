@@ -162,6 +162,8 @@ const INDEX_RULES = [
   ["app.js", "compare.js", "shares app.js globals"],
   ["app.js", "takeoff-panel.js", "wires its buttons at load time on app.js globals (BI-151)"],
   ["takeoff-area.js", "takeoff-volume.js", "takes window.TakeoffArea at load time (BI-154)"],
+  ["takeoff-area.js", "takeoff-line.js", "takes window.TakeoffArea at load time (BI-155)"],
+  ["takeoff-line.js", "takeoff-volume.js", "takes window.TakeoffLine at load time (BI-155)"],
   ["takeoff-volume.js", "takeoff-core.js", "takes window.TakeoffVolume at load time (BI-153)"],
   ["takeoff-core.js", "takeoff-panel.js", "takes window.TakeoffCore at load time (BI-151)"],
   ["takeoff-core.js", "takeoff-tags.js", "takes window.TakeoffCore at load time (BI-152)"],

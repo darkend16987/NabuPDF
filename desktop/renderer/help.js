@@ -830,6 +830,28 @@
         },
         {
           p: T(
+            "**Đo dầm** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo dầm**, gõ mã, rộng x cao, tầng, chiều dày sàn trên dầm rồi bấm **Vẽ dầm**.",
+            "**Measure beams** (Saved tab): set the page scale, open **Measure beams**, type the mark, width x depth, floor and slab thickness, then click **Draw beam**."
+          ),
+        },
+        {
+          ul: [
+            T(
+              "Mỗi nhịp bấm hai đầu trên **cùng một mép dầm**, từ mặt cột tới mặt cột. Lỡ bấm sang mép bên kia thì app kéo thẳng theo phương ngang hoặc dọc; dầm xiên thì phải bấm đúng một mép và giữ `Shift`. Bấm hết các nhịp rồi bấm **Xong**.",
+              "Click both ends of each span on the **same beam edge**, from column face to column face. If you hit the opposite edge, the span is straightened to horizontal or vertical; for a skewed beam keep to one edge and hold `Shift`. Click **Done** after the last span."
+            ),
+            T(
+              "App ra tổng chiều dài, ván khuôn thành và đáy, bê tông = dài × rộng × (cao − chiều dày sàn). Dầm không nằm dưới sàn thì gõ chiều dày sàn là `0`.",
+              "You get total length, side and soffit formwork, and concrete = length × width × (depth − slab thickness). Type `0` as the slab thickness for a beam with no slab on it."
+            ),
+            T(
+              "Hai dầm cắt nhau: dầm cao hơn chạy suốt, dầm kia vẽ thành hai nhịp dừng ở hai mặt dầm đó. App không nhận nhịp nằm đè lên dầm đã vẽ cùng tầng, và nhắc khi hai dầm lấn vào nhau hoặc dầm chạy qua cột đếm theo hình.",
+              "Where two beams cross, the deeper one runs through and the other is drawn as two spans stopping at its faces. A span lying on a beam already drawn on the same floor is refused, and you are warned when beams run into each other or a beam runs through a column counted by shape."
+            ),
+          ],
+        },
+        {
+          p: T(
             "**Đo sàn** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo sàn**, gõ mã, chiều dày, tầng rồi bấm **Vẽ bao sàn**.",
             "**Measure slabs** (Saved tab): set the page scale, open **Measure slabs**, type the mark, thickness and floor, then click **Draw slab outline**."
           ),

@@ -14,13 +14,14 @@
  * THIẾU THÌ LIỆT KÊ, KHÔNG COI LÀ 0. quantity() trả lý do cho mọi tag không tính được. Không suy diện tích hay chiều cao
  * từ nhãn: trên hồ sơ thật "1200x1800x370" có số thứ ba KHÔNG phải chiều cao, và tờ ghi TL 1/25 đo ra lệch 2,1%.
  *
- * Nạp sau takeoff-area.js, trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
+ * Nạp sau takeoff-area.js và takeoff-line.js, trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
  */
 (function () {
   const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
+  const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
   const PT_MM = 25.4 / 72;
-  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1"];
-  const CALCS = ["", "none", "sec", "shape", "unit"];
+  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn
+  const CALCS = ["", "none", "sec", "shape", "unit", "len"];
   const WARN_DEV = 0.01; // đoạn kiểm lệch quá mức này thì cảnh báo và ghi vào bảng xuất
   const MAX_DEV = 0.05; // quá mức này thì hai đoạn không cùng một tỷ lệ: không nhận
 
@@ -47,6 +48,13 @@
     const s = tidy(text).replace(/ ?mm$/i, "");
     if (!s) return "";
     return /^\d{1,8}$/.test(s) && Number(s) >= 1 && Number(s) <= (max || 100000) ? String(Number(s)) : undefined;
+  }
+
+  /** Chiều dày sàn mm; 0 là dầm không nằm dưới sàn. Dưới 50 gần như chắc là gõ cm. */
+  function parseSlab(text) {
+    const s = tidy(text).replace(/ ?mm$/i, "");
+    if (!s) return "";
+    return /^\d{1,5}$/.test(s) && okDepth("s", Number(s)) ? String(Number(s)) : undefined;
   }
 
   /** Cao độ mét, tối đa 3 số lẻ: "+3,600" → "3.600", "±0.000" → "0.000". Số nguyên từ 100 trở lên ("-700") gần như chắc là gõ nhầm mm. */
@@ -81,7 +89,7 @@
     return v && v <= 1e10 ? unscale(v, 6, 0) : undefined;
   }
 
-  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, calc: (v) => (CALCS.includes(v) ? v : undefined) };
+  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, calc: (v) => (CALCS.includes(v) ? v : undefined) };
 
   /**
    * Tiết diện mm gợi ý từ kích thước ghi trên nhãn: "22x40" là cm, "300x500" là mm. Một số nhỏ một số lớn ("22x400"),
@@ -149,6 +157,26 @@
   }
 
   /**
+   * Dầm (BI-155): tổng chiều dài các đoạn thông thủy × rộng × (cao − chiều dày sàn), vì sàn đã tính đủ diện tích. Trả thêm
+   * { len, sides, soffit }: tổng dài mm, ván khuôn hai thành và ván khuôn đáy (mm²).
+   */
+  function beam(tag, no) {
+    if (tag.calc !== "len") return no("calc");
+    if (!tag.sec) return no("sec");
+    const w = Line.size(tag.sec);
+    if (!w) return no("bsec");
+    if (!tag.s) return no("s");
+    const cut = Number(tag.s);
+    const h = w.h - cut;
+    if (h <= 0) return no("thin");
+    if (tag.moved) return no("moved");
+    if (!(tag.k > 0)) return no(tag.kwhy || "scale");
+    if (tag.cross) return no(tag.cross);
+    const len = tag.pts.reduce((s, p) => s + Line.mm(p.seg, tag.k), 0);
+    return { state: "ok", n: tag.pts.length, area: null, len, h, cut, z0: null, z1: null, sides: 2 * len * h, soffit: len * w.b, mm3: BigInt(len) * BigInt(w.b) * BigInt(h) };
+  }
+
+  /**
    * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n, cut, zones }:
    *   state  "ok" | "no" (đáng lẽ phải có số mà chưa tính được, xem `why`) | "off" (người dùng nói không tính)
    *   area   tổng diện tích của cả tag, mm² (null khi nhập thẳng thể tích)
@@ -164,6 +192,8 @@
     if (calc === "none") return { state: "off", n };
     if (!n || !calc || (tag.kind === "slab" && calc !== "shape")) return no(n ? "calc" : "empty");
     if (FIELDS.some((f) => tag[f] && PARSE[f](tag[f]) !== tag[f])) return no("bad");
+    if (tag.kind === "beam") return beam(tag, no);
+    if (calc === "len") return no("calc");
     if (calc === "unit") return tag.unit ? { state: "ok", n, area: null, h: null, z0: null, z1: null, mm3: BigInt(scaled(tag.unit, 6)) * 1000n * BigInt(n) } : no("unit");
     let area;
     let part = (h) => area * BigInt(h); // mm³ của phần cao h mm
@@ -202,10 +232,11 @@
    */
   function byFloor(tags, levels, total, keyOf) {
     const rows = new Map();
+    const secOf = (t) => (t.calc === "sec" || t.calc === "len" ? t.sec : "");
     const same = (s) => tidy(s).toUpperCase(); // "tang 1" gõ ở ô Tầng và "Tang 1" ở cao độ là một tầng
     const put = (rank, floor, below, t, n, mm3) => {
-      const k = [rank, same(floor), below, keyOf(t), t.size || "", t.calc === "sec" ? t.sec : ""].join("\u0001");
-      if (!rows.has(k)) rows.set(k, { rank, floor, below, name: t.name, size: t.size || "", sec: t.calc === "sec" ? t.sec : "", n: 0, mm3: 0n });
+      const k = [rank, same(floor), below, keyOf(t), t.kind || "", t.size || "", secOf(t)].join("\u0001");
+      if (!rows.has(k)) rows.set(k, { rank, floor, below, name: t.name, size: t.size || "", sec: secOf(t), n: 0, mm3: 0n });
       const r = rows.get(k);
       r.n += n;
       r.mm3 += mm3;
@@ -319,7 +350,7 @@
   const mText = (mm, sep) => unscale(mm, 3, 0).replace(".", sep || ".");
 
   const api = {
-    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea, pointArea,
+    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea, pointArea,
     quantity, asked, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

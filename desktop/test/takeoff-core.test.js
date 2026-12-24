@@ -291,7 +291,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   // Mỗi câu tr("…") phải có bản tiếng Anh; quên thì người dùng EN thấy tiếng Việt mà không test nào báo.
   const dict = R("i18n.js");
   const said = new Set([...(panel + tagsJs + slabJs + R("takeoff-core.js")).matchAll(/\b(?:tr|t|refuse)\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1])
-    .concat([...slabJs.matchAll(/^      \w+: "(.+)",$/gm), ...slabJs.matchAll(/ : tr\("([^"]+)"/g)].map((m) => m[1])));
+    .concat([...(slabJs + tagsJs).matchAll(/^      \w+: "(.+)",$/gm), ...slabJs.matchAll(/ : tr\("([^"]+)"/g), ...slabJs.matchAll(/ \? "([A-ZĐ][^"]{8,})"/g), ...slabJs.matchAll(/ : "([A-ZĐ][^"]{8,})"/g)].map((m) => m[1])));
   check("G12d vẽ sàn cũng chỉ ghi qua mutate(), và hình chưa khép thì không cho Lưu file (BI-154)", [/commitBytes|pushUndo|state\.bytes\s*=[^=]/.test(slabJs), /if \(a\.ring\.length\) return refuse\(/.test(slabJs), /if \(tg\.area\) return slab\.commit\(\);/.test(tagsJs)], [false, true, true]);
   check("G8 mọi câu của bảng đều có trong từ điển", [...said].filter((s) => !dict.includes(JSON.stringify(s).replace(/\\\\/g, "\\") + ":") && s !== "OCR"), []);
   const html = R("index.html");

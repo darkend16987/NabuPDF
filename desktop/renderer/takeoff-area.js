@@ -201,7 +201,7 @@
     return best;
   }
 
-  const api = { area, perimeter, bbox, simple, overlap, relation, place, nest, region, parts, onEdge };
+  const api = { area, perimeter, bbox, simple, overlap, relation, place, nest, region, parts, onEdge, floorOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffArea = api;
 })();
