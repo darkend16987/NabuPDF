@@ -778,6 +778,7 @@
           <p class="fr-note tg-wide" id="tg-area-out"></p>
           <div class="tk-regions tg-wide">
             <button id="tg-area-done" class="primary">Xong</button>
+            <button id="tg-area-end" hidden title="Cũng có thể bấm lại điểm cuối, hoặc nhấn Enter">Hết đoạn</button>
             <button id="tg-area-close">Khép hình</button>
             <button id="tg-area-undo">Lùi một bước</button>
             <button id="tg-area-cancel">Hủy</button>
@@ -797,6 +798,7 @@
           <button id="tg-drop">Bỏ điểm này</button>
           <button id="tg-drop-area" hidden>Bỏ vùng này</button>
           <button id="tg-drop-seg" hidden>Bỏ nhịp này</button>
+          <button id="tg-drop-wall" hidden>Bỏ đoạn vách này</button>
           <button id="tg-unhole" hidden>Bỏ lỗ cuối</button>
         </div>
         <div class="tk-regions" id="tg-newbar">
@@ -829,6 +831,28 @@
           </div>
           <p class="fr-note">Mỗi nhịp bấm hai đầu trên cùng một mép dầm, từ mặt cột tới mặt cột. Dầm gác lên dầm khác thì dừng ở mặt dầm đó; hai dầm cắt nhau thì dầm cao hơn chạy suốt.</p>
         </details>
+        <!-- Vẽ vách (takeoff-slab.js, BI-156) và danh mục cửa (takeoff-tags.js). -->
+        <details class="tk-review tg-box" id="tg-wall">
+          <summary>Đo vách</summary>
+          <div class="tg-grid">
+            <label>Mã vách <input type="text" id="tg-w-name" maxlength="60" placeholder="V1" autocomplete="off" spellcheck="false" /></label>
+            <label>Bề dày (mm) <input type="text" id="tg-w-th" inputmode="numeric" maxlength="12" placeholder="200" autocomplete="off" /></label>
+            <label>Tầng <input type="text" id="tg-w-floor" list="tg-list-floor" maxlength="60" placeholder="Tầng 2" autocomplete="off" /></label>
+            <label title="Mỗi diện vách ở một trục là một dòng riêng, có cửa riêng">Trục, vị trí <input type="text" id="tg-w-zone" list="tg-list-zone" maxlength="60" placeholder="Trục A, 1-3" autocomplete="off" /></label>
+            <label>Từ cao độ (m) <input type="text" id="tg-w-z0" maxlength="12" placeholder="0,000" autocomplete="off" /></label>
+            <label>Đến cao độ (m) <input type="text" id="tg-w-z1" maxlength="12" placeholder="+3,600" autocomplete="off" /></label>
+            <label title="Dùng khi không có cao độ. App tính đúng số đã gõ, không trừ sàn">Hoặc chiều cao (mm) <input type="text" id="tg-w-h" inputmode="numeric" maxlength="12" placeholder="3480" autocomplete="off" /></label>
+            <button id="tg-w-go" title="Bấm từng điểm dọc theo một mép vách, bấm lại điểm cuối, rồi bấm vào mép bên kia">Vẽ vách</button>
+          </div>
+          <p class="fr-note">Bấm dọc theo một mép vách, đi liền qua ô cửa. Bấm lại điểm cuối để hết đoạn, hoặc điểm đầu nếu vách khép kín, rồi bấm vào mép bên kia để app biết thân vách nằm bên nào. Cửa nhập ở ô Cửa sau khi vẽ xong.</p>
+        </details>
+        <details class="tk-review tg-box" id="tg-doors">
+          <summary id="tg-doors-title"></summary>
+          <label>Mỗi dòng một loại cửa, rộng x cao (mm) <textarea id="tg-door-list" rows="4" placeholder="D1 = 900x2200" autocomplete="off" spellcheck="false"></textarea></label>
+          <button id="tg-doors-save">Ghi danh mục cửa</button>
+          <div class="tk-list" id="tg-door-use"></div>
+          <p class="fr-note">Sửa kích thước ở đây thì mọi vách có cửa đó được tính lại.</p>
+        </details>
         <div class="tg-form" id="tg-form" hidden>
           <p class="tg-form-title" id="tg-form-title"></p>
           <label>Mã <input type="text" id="tg-name" maxlength="60" autocomplete="off" spellcheck="false" /></label>
@@ -856,8 +880,10 @@
               <label id="tg-l-unit">Thể tích một cái (m³) <input type="text" id="tg-unit" inputmode="decimal" maxlength="20" autocomplete="off" /></label>
               <label id="tg-l-h" title="Chiều cao cột hoặc chiều dày đài. Bỏ trống nếu đã nhập hai cao độ. Nhập thẳng chiều cao thì không trừ sàn, dầm">Chiều cao / dày (mm) <input type="text" id="tg-h" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-s" title="Phần dầm nằm trong chiều dày sàn đã tính ở sàn. Dầm không nằm dưới sàn thì gõ 0">Sàn trên dầm dày (mm) <input type="text" id="tg-sl" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-th">Bề dày vách (mm) <input type="text" id="tg-th" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z0">Từ cao độ (m) <input type="text" id="tg-z0" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-dr" class="tg-wide" title="Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng">Cửa trên vách này <input type="text" id="tg-dr" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
             </div>
             <p class="fr-note" id="tg-vol"></p>
           </details>
@@ -867,6 +893,7 @@
             <button id="tg-points" title="Bấm lên bản vẽ để thêm điểm bị sót hoặc bỏ điểm thừa">Thêm / bỏ điểm</button>
             <button id="tg-more" title="Bấm từng góc của sàn trên bản vẽ; vẽ thêm một hình bên trong để trừ lỗ">Vẽ thêm vùng hoặc lỗ</button>
             <button id="tg-more-seg" title="Bấm hai đầu từng nhịp trên bản vẽ, dọc theo một mép dầm">Vẽ thêm nhịp</button>
+            <button id="tg-more-wall" title="Bấm từng điểm dọc theo một mép vách, bấm lại điểm cuối, rồi bấm vào mép bên kia">Vẽ thêm đoạn vách</button>
             <button id="tg-delete">Xoá tag</button>
           </div>
         </div>
@@ -2017,6 +2044,7 @@
          takeoff-panel.js; panel gắn nút ngay lúc nạp trên các biến trần của app.js nên phải SAU app.js. -->
     <script src="takeoff-area.js"></script>
     <script src="takeoff-line.js"></script>
+    <script src="takeoff-wall.js"></script>
     <script src="takeoff-volume.js"></script>
     <script src="takeoff-core.js"></script>
     <script src="takeoff-store.js"></script>

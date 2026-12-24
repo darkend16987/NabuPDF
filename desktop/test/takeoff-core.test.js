@@ -270,7 +270,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   const tagsJs = R("takeoff-tags.js");
   const slabJs = R("takeoff-slab.js");
   const app = R("app.js");
-  check("G1 bóc khối lượng miễn phí: không file nào của nó gọi cổng bản quyền", ["takeoff-panel.js", "takeoff-tags.js", "takeoff-core.js", "takeoff-store.js", "takeoff-volume.js", "takeoff-area.js", "takeoff-slab.js"].filter((f) => /gateProFeature|licBlocked/.test(R(f))), []);
+  check("G1 bóc khối lượng miễn phí: không file nào của nó gọi cổng bản quyền", ["takeoff-panel.js", "takeoff-tags.js", "takeoff-core.js", "takeoff-store.js", "takeoff-volume.js", "takeoff-area.js", "takeoff-line.js", "takeoff-wall.js", "takeoff-slab.js"].filter((f) => /gateProFeature|licBlocked/.test(R(f))), []);
   check("G2 panel không tự cộng: không đếm .length của items ra màn hình", /tk\.items\.length\s*[,}]/.test(panel), false);
   check("G3 panel không sửa tài liệu", /state\.bytes\s*=[^=]|commitBytes|pushUndo/.test(panel), false);
   check("G4 PDF đi bằng Blob, không qua base64 (BI-24/BI-49)", /new Blob\(\[bytes\]/.test(panel) && !/b64|pdfJsonBody/.test(panel), true);
@@ -283,7 +283,7 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   // Ghi bằng tag đọc từ bản trước Ctrl+Z là làm mất điểm mà vẫn báo thành công. Thao tác nào hỏi người dùng thì phải chốt bản gốc TRƯỚC khi hỏi.
   check("G12b không ghi khi tài liệu đã khác bản đang hiện (BI-153)", /if \(!base \|\| base !== state\.bytes \|\| base !== tg\.bytes\) return Promise\.resolve\(refuse\(/.test(tagsJs), true);
   const fns = tagsJs.split(/\n    (?=async function |function )/).filter((f) => /uiConfirm\(|okMove\(|okDouble\(/.test(f) && /mutate\(|applyChanges\(/.test(f));
-  check("G12c thao tác có hộp hỏi đều chốt bản gốc", fns.map((f) => [/function (\w+)/.exec(f)[1], /const base = tg\.bytes;/.test(f) && /, base\)/.test(f)]), ["save", "applyForm", "secFromLabels", "removeSelected", "commitDraft", "saveCal"].map((n) => [n, true]));
+  check("G12c thao tác có hộp hỏi đều chốt bản gốc", fns.map((f) => [/function (\w+)/.exec(f)[1], /const base = tg\.bytes;/.test(f) && /, base\)/.test(f)]), ["save", "applyForm", "secFromLabels", "removeSelected", "commitDraft", "saveCal", "saveDoors"].map((n) => [n, true]));
   check("G13 Lưu, Lưu thành và chèn trang phải ghi điểm đang đánh dấu trước, hỏng thì dừng", (app.match(/if \(window\.Takeoff && !\(await window\.Takeoff\.finish\(\)\)\) return;/g) || []).length, 3);
   check("G10 sang mục khác thì ô gõ mã phải đổi theo, kể cả đang có con trỏ", /tk\.shown !== it\.id\) inp\.value/.test(panel), true);
   check("G11 không dùng PageRange.parseSpec (nó bỏ qua mẩu sai và kéo số vượt về trang cuối)", /PageRange\.parseSpec\(/.test(panel), false);

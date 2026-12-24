@@ -14,13 +14,14 @@
  * THIẾU THÌ LIỆT KÊ, KHÔNG COI LÀ 0. quantity() trả lý do cho mọi tag không tính được. Không suy diện tích hay chiều cao
  * từ nhãn: trên hồ sơ thật "1200x1800x370" có số thứ ba KHÔNG phải chiều cao, và tờ ghi TL 1/25 đo ra lệch 2,1%.
  *
- * Nạp sau takeoff-area.js và takeoff-line.js, trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
+ * Nạp sau takeoff-area.js, takeoff-line.js và takeoff-wall.js, trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
  */
 (function () {
   const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
   const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
+  const Wall = (typeof window !== "undefined" && window.TakeoffWall) || (typeof require === "function" ? require("./takeoff-wall.js") : null);
   const PT_MM = 25.4 / 72;
-  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn
+  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s", "th", "doors"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn; th, doors: bề dày và cửa của vách
   const CALCS = ["", "none", "sec", "shape", "unit", "len"];
   const WARN_DEV = 0.01; // đoạn kiểm lệch quá mức này thì cảnh báo và ghi vào bảng xuất
   const MAX_DEV = 0.05; // quá mức này thì hai đoạn không cùng một tỷ lệ: không nhận
@@ -57,6 +58,18 @@
     return /^\d{1,5}$/.test(s) && okDepth("s", Number(s)) ? String(Number(s)) : undefined;
   }
 
+  /** Bề dày vách mm. */
+  function parseThick(text) {
+    const s = parseLen(text);
+    return s && !okDepth("s", Number(s)) ? undefined : s;
+  }
+
+  /** Danh sách cửa của một diện vách, dạng chuẩn "D1 900x2200 x2; S1 1200x1400 x1". */
+  function parseDoors(text) {
+    const got = Wall.parseDoors(text);
+    return got.bad ? undefined : Wall.doorText(got.list);
+  }
+
   /** Cao độ mét, tối đa 3 số lẻ: "+3,600" → "3.600", "±0.000" → "0.000". Số nguyên từ 100 trở lên ("-700") gần như chắc là gõ nhầm mm. */
   function parseLevel(text) {
     const s = tidy(text).replace(/ ?m$/i, "");
@@ -89,7 +102,7 @@
     return v && v <= 1e10 ? unscale(v, 6, 0) : undefined;
   }
 
-  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, calc: (v) => (CALCS.includes(v) ? v : undefined) };
+  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, th: parseThick, doors: parseDoors, calc: (v) => (CALCS.includes(v) ? v : undefined) };
 
   /**
    * Tiết diện mm gợi ý từ kích thước ghi trên nhãn: "22x40" là cm, "300x500" là mm. Một số nhỏ một số lớn ("22x400"),
@@ -177,6 +190,39 @@
   }
 
   /**
+   * Vách (BI-156): (tổng dài theo tim × cao − cửa) × dày. Vách tính LIỀN qua ô cửa rồi trừ từng cửa, nên phần trên cửa thuộc về vách. Cao
+   * luôn trừ sàn chứ không trừ dầm, kể cả khi cột tính đến đáy dầm: dầm dừng ở mặt vách, phần nằm trong vách là của vách. Trả thêm mm²:
+   *   gross, holes   một mặt vách chưa trừ cửa, và tổng diện tích cửa
+   *   form, reveal   ván khuôn hai mặt (đã trừ cửa), và ván khuôn hai má cộng đáy lanh tô của các cửa; chưa kể hai đầu vách
+   */
+  function wall(tag, no) {
+    if (tag.calc !== "len") return no("calc");
+    if (!tag.th) return no("th");
+    const H = height(tag);
+    if (H.why) return no(H.why);
+    const B = tag.levels && tag.z0 && tag.z1 ? cutZones(H.z0, H.z1, tag.levels, "under") : { zones: [] };
+    if (B.why) return no(B.why);
+    const cut = B.zones.reduce((s, [a, b]) => s + b - a, 0);
+    const h = H.h - cut;
+    if (h <= 0) return no("inbeam");
+    if (tag.moved) return no("moved");
+    if (!(tag.k > 0)) return no(tag.kwhy || "scale");
+    if (tag.cross) return no(tag.cross);
+    const th = Number(tag.th);
+    const len = tag.pts.reduce((s, p) => s + Wall.mm(p, th / tag.k, tag.k), 0);
+    const doors = Wall.doorsOf(tag);
+    const holes = doors.reduce((s, d) => s + d.w * d.h * d.n, 0);
+    const gross = len * h;
+    // Ba điều chắc chắn sai: cửa cao hơn vách; rộng hơn đoạn vách dài nhất; các cửa cao quá nửa vách (không thể xếp chồng) cộng lại dài hơn vách.
+    const longest = Math.max(...tag.pts.map((p) => Wall.mm(p, th / tag.k, tag.k)));
+    const row = doors.reduce((s, d) => s + (d.h * 2 > h ? d.w * d.n : 0), 0);
+    if (doors.some((d) => d.h > h || d.w > longest) || row > len || holes >= gross) return no("dbig");
+    const reveal = doors.reduce((s, d) => s + d.n * th * (2 * d.h + d.w), 0);
+    const part = (v) => BigInt(len) * BigInt(v) * BigInt(th);
+    return { state: "ok", n: tag.pts.length, area: null, len, ...H, h, cut, zones: B.zones, gross, holes, form: 2 * (gross - holes), reveal, part, mm3: BigInt(gross - holes) * BigInt(th) };
+  }
+
+  /**
    * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n, cut, zones }:
    *   state  "ok" | "no" (đáng lẽ phải có số mà chưa tính được, xem `why`) | "off" (người dùng nói không tính)
    *   area   tổng diện tích của cả tag, mm² (null khi nhập thẳng thể tích)
@@ -193,6 +239,7 @@
     if (!n || !calc || (tag.kind === "slab" && calc !== "shape")) return no(n ? "calc" : "empty");
     if (FIELDS.some((f) => tag[f] && PARSE[f](tag[f]) !== tag[f])) return no("bad");
     if (tag.kind === "beam") return beam(tag, no);
+    if (tag.kind === "wall") return wall(tag, no);
     if (calc === "len") return no("calc");
     if (calc === "unit") return tag.unit ? { state: "ok", n, area: null, h: null, z0: null, z1: null, mm3: BigInt(scaled(tag.unit, 6)) * 1000n * BigInt(n) } : no("unit");
     let area;
@@ -228,11 +275,11 @@
    * Chia theo tầng. levels = [{ name, z }] (z là mm, tăng dần): tầng i đi từ z của nó tới z của tầng kế. Cột chạy qua nhiều
    * tầng được cắt ở từng cao độ. Tag không có cao độ, hoặc file chưa khai cao độ tầng, thì vào tầng ghi ở ô Tầng.
    * Trả { rows: [{ floor, below, name, size, sec, n, l }], diff }: `n` là số cấu kiện CÒN MẶT ở tầng đó, `l` là phần nghìn
-   * m³, `diff` là phần chênh với `total` do làm tròn (phải in ra, không giấu).
+   * m³. Vách có cửa mà chạy qua nhiều tầng thì không biết cửa nào ở tầng nào: để nguyên một dòng "tầng đầu – tầng cuối". `diff` là phần chênh với `total` do làm tròn (phải in ra, không giấu).
    */
   function byFloor(tags, levels, total, keyOf) {
     const rows = new Map();
-    const secOf = (t) => (t.calc === "sec" || t.calc === "len" ? t.sec : "");
+    const secOf = (t) => (t.kind === "wall" ? t.th : t.calc === "sec" || t.calc === "len" ? t.sec : "");
     const same = (s) => tidy(s).toUpperCase(); // "tang 1" gõ ở ô Tầng và "Tang 1" ở cao độ là một tầng
     const put = (rank, floor, below, t, n, mm3) => {
       const k = [rank, same(floor), below, keyOf(t), t.kind || "", t.size || "", secOf(t)].join("\u0001");
@@ -251,11 +298,15 @@
       }
       const cuts = [{ from: -Infinity, to: levels[0].z, rank: -1, name: levels[0].name, below: true }];
       levels.forEach((l, i) => cuts.push({ from: l.z, to: i + 1 < levels.length ? levels[i + 1].z : Infinity, rank: i, name: l.name, below: false }));
+      const hit = [];
       for (const c of cuts) {
         const within = (a, b) => Math.max(0, Math.min(b, c.to) - Math.max(a, c.from));
         const h = within(q.z0, q.z1) - q.zones.reduce((s, [a, b]) => s + within(a, b), 0);
-        if (h > 0) put(c.rank, c.name, c.below, t, q.n, q.part(h));
+        if (h > 0) hit.push({ c, h });
       }
+      const [first, last] = [hit[0].c, hit[hit.length - 1].c];
+      if (!q.holes) for (const { c, h } of hit) put(c.rank, c.name, c.below, t, q.n, q.part(h));
+      else put(first.rank, first === last ? first.name : `${first.name} – ${last.name}`, first.below, t, q.n, q.mm3);
     }
     const out = [...rows.values()]
       .sort((a, b) => a.rank - b.rank || a.floor.localeCompare(b.floor, "vi", { numeric: true }) || a.name.localeCompare(b.name, "vi", { numeric: true }))
@@ -350,7 +401,7 @@
   const mText = (mm, sep) => unscale(mm, 3, 0).replace(".", sep || ".");
 
   const api = {
-    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea, pointArea,
+    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
     quantity, asked, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

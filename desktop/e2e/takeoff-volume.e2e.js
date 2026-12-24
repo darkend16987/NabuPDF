@@ -202,7 +202,7 @@ async function fixture() {
     await field("tg-z0", "-0,700");
     await field("tg-z1", "+7,200");
     await apply();
-    expect(/đỉnh cột không trùng tầng nào/.test(await text("tg-warn")) && (await read()).l === 8316, `U5 chưa khai tầng và dầm thì chưa ra số: ${await text("tg-warn")}`);
+    expect(/đỉnh cột hoặc vách không trùng tầng nào/.test(await text("tg-warn")) && (await read()).l === 8316, `U5 chưa khai tầng và dầm thì chưa ra số: ${await text("tg-warn")}`);
     expect((await page.eval(`document.getElementById("tg-rule").value`)) === "under", "U5 mặc định tính đến đáy sàn");
     await field("tg-rule", "slab");
     await page.click("#tg-levels-save");

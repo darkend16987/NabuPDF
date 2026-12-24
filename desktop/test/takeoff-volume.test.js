@@ -130,7 +130,7 @@ check("R13 tầng đi qua chưa khai dầm: nêu đích danh, không coi là 0",
 check("R13b tầng ở chân cột chưa khai dầm thì không hỏi: 0,088 × (3,6 − 0,45) = 0,2772", l(B(1, { levels: V.parseLevels("T1 = 0\nT2 = 3,6; dầm 450").levels, z0: "0.000", z1: "3.600" })), 277);
 check("R14 đỉnh cột không trùng tầng nào, hoặc chưa khai tầng: không ra số", [l(B(1, { z0: "0.000", z1: "3.450" })), l(B(1, { levels: [], z0: "0.000", z1: "3.900" }))], ["top", "top"]);
 check("R15 cả đoạn nằm trong dầm", l(B(1, { z0: "3.500", z1: "3.900" })), "inbeam");
-check("R16 mỗi lý do đều có câu giải thích", ["beam:T2, T3", "top", "inbeam"].map((w) => C.whyText(w, same)), ["chưa khai chiều cao dầm ở T2, T3", "đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ sàn, dầm nào", "cả đoạn cột nằm trong sàn hoặc dầm"]);
+check("R16 mỗi lý do đều có câu giải thích", ["beam:T2, T3", "top", "inbeam"].map((w) => C.whyText(w, same)), ["chưa khai chiều cao dầm ở T2, T3", "đỉnh cột hoặc vách không trùng tầng nào đã khai cao độ, nên không biết trừ sàn, dầm nào", "cả đoạn cột hoặc vách nằm trong sàn hoặc dầm"]);
 const cap6 = B(6, { name: "ĐC-1", h: "700", z1: "" });
 const beamNote = { rule: "beam", dev: [] };
 check("R17 ghi chú dưới bảng nói đúng cái gì được trừ, cái gì không", C.noteText([c8, cap6, B(2, { name: "X", z0: "0.000", z1: "1.000" }), B(3, { name: "Y", calc: "unit", unit: "1" })], beamNote, same, ","), ["Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng.", "6 cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm."]);

@@ -20,13 +20,14 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | 3 bổ sung | Cột tính đến đáy dầm (BI-153) | `45861a5` |
 | 3 bổ sung | Cột đến đáy sàn làm mặc định (BI-153) | `9a32f0a` |
 | 4a | Sàn: vẽ bao, trừ lỗ, m² và m³ (BI-154) | `70456a6` |
-| 4b | Dầm: từng nhịp thông thủy, m, m² ván khuôn, m³ (BI-155) | commit ngay sau `70456a6` |
-| **4c…4e** | **Vách bê tông + cửa → tường xây → nhiều tỷ lệ (§5b)** | **chưa làm, bắt đầu từ vách** |
+| 4b | Dầm: từng nhịp thông thủy, m, m² ván khuôn, m³ (BI-155) | `1cf35a1` |
+| 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | commit ngay sau `1cf35a1` |
+| **4d, 4e** | **Tường xây → nhiều tỷ lệ (§5b)** | **chưa làm, bắt đầu từ tường xây** |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 12 commit sau 4b. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 13 commit sau 4c. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
-- Lần chạy cuối: `npm test` 82/82 file, `run_tests.py` 33/33 file, năm e2e liên quan đều đạt (2026-12-24).
+- Lần chạy cuối: `npm test` 83/83 file, `run_tests.py` 33/33 file, sáu e2e liên quan đều đạt (2026-12-25).
 
 ## 3. Đã chốt với chủ dự án (đừng hỏi lại)
 
@@ -55,13 +56,14 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | `desktop/renderer/takeoff-volume.js` | Thuần. **Nơi duy nhất ra m³**: `quantity()`, `cutZones()`, `byFloor()`, `scaleOf()`, `snap()` |
 | `desktop/renderer/takeoff-area.js` | Thuần. Hình học sàn: diện tích, chồng nhau, lỗ, sàn lồng nhau (`nest()`) |
 | `desktop/renderer/takeoff-line.js` | Thuần. Đoạn dầm: chiều dài, kéo thẳng, chồng/cắt nhau (`relation()`, `check()`) |
-| `desktop/renderer/takeoff-slab.js` | Vẽ bao sàn và nhịp dầm bằng chuột; bản nháp là `tg.area`, dầm là nhánh `base.kind === "beam"` |
-| `desktop/renderer/takeoff-store.js` | Đọc/ghi `/NabuTakeoff` trong PDF bằng pdf-lib. `t`: `count` (tag), `table`, `scale`; `set` ở catalog (cao độ tầng, chiều cao dầm, quy tắc) |
+| `desktop/renderer/takeoff-wall.js` | Thuần. Thân vách từ một mép và bề dày, dài theo tim, vách đè nhau (`check()`), đọc ô cửa (`parseDoors()`), danh mục cửa (`catalogue()`) |
+| `desktop/renderer/takeoff-slab.js` | Vẽ bao sàn, nhịp dầm và vách bằng chuột; bản nháp là `tg.area`, dầm và vách là nhánh `base.kind` |
+| `desktop/renderer/takeoff-store.js` | Đọc/ghi `/NabuTakeoff` trong PDF bằng pdf-lib. `t`: `count` (tag), `table`, `scale`; `set` ở catalog (cao độ tầng, chiều cao dầm, quy tắc, danh mục cửa) |
 | `desktop/renderer/takeoff-panel.js` | Bảng điều khiển phần đếm, gọi sidecar, xuất file |
 | `desktop/renderer/takeoff-tags.js` | Thẻ "Đã lưu": sửa thuộc tính, đánh dấu điểm, đặt tỷ lệ, bảng. Mọi lần ghi đi qua `mutate(work, base)` |
 | `src/takeoff/` | `paths.py` (nét), `shapes.py` (hình khép kín, đầu nét), `labels.py`, `outline_labels.py` (nhãn dạng nét + OCR), `export.py` |
 | `api.py` | `/takeoff-scan-bin?page=&what=labels\|shapes\|ends` (một trang mỗi lần), `/takeoff-export` |
-| Test | `desktop/test/takeoff-{area,line,core,volume,store}.test.js`, `test_takeoff.py`, `desktop/e2e/takeoff{,-tags,-volume,-slab,-beam}.e2e.js` |
+| Test | `desktop/test/takeoff-{area,line,wall,core,volume,store}.test.js`, `test_takeoff.py`, `desktop/e2e/takeoff{,-tags,-volume,-slab,-beam,-wall}.e2e.js` |
 
 ## 5. Đợt 4 — bắt đầu từ đâu
 
@@ -119,7 +121,7 @@ Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **g�
 
 **Hồ sơ mẫu chưa thấy vách bê tông** ngoài thành bể: bảng không có dòng vách, các mặt bằng kết cấu trang 16–22 không có vách. Cần một hồ sơ có vách (nhà có thang máy hoặc tầng hầm) để nghiệm thu phần đó.
 
-**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa → 4d tường xây, lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
+**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây, lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
 
 **Nghiệm thu 4a (đạt 2026-12-24: 73,987; 77,187; 76,248 m²):** diện tích phủ bì tầng 2/tum 73,98; tầng 3 77,19; tầng 4 76,24 m², lệch tối đa 1%; lỗ thang và lỗ kỹ thuật theo kích thước ghi trên bản vẽ; hình tự cắt, lỗ lòi ra ngoài hoặc chồng nhau bị từ chối; thiếu chiều dày thì "chưa tính".
 
@@ -132,6 +134,17 @@ Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **g�
 | 4 | 7 trên 10 dòng; 4,472 m³ so với 4,5597 | D4-2: 23,80 so với 24,52. D4-6: 1,67 so với 1,89 và D4-8: 1,67 so với 2,11 (bảng gồm cả bề rộng dầm kia) |
 
 Các dòng lệch đều là app đo đúng khoảng giữa hai mặt trên bản vẽ; **cần người bóc xác nhận**. Tầng tum và mái chưa đo.
+
+**Nghiệm thu 4c (2026-12-25).** Chưa có hồ sơ nào có vách, nên mới đối chiếu được phần **hình học**:
+
+| Đáp án | App |
+|---|---|
+| Thành bể ở bảng tay, tim 7,8 × 0,2 × 1,85 = 2,886 m³ (hình tự dựng, hai bộ mẫu không có trang bể) | 2,886 |
+| Chữ L phủ bì 5,0 × 3,0, dày 200, cao 3,48, hai cửa 900x2200: 23,184 m²; 4,637 m³ | đúng, bấm mép ngoài hay mép trong |
+| Lõi kín phủ bì 2,6 × 2,4, tim 9,2 m; hai cửa 1000x2300: 5,483 m³ | đúng, cả trang xoay 90 |
+| Nét thật trong bộ kiến trúc (tường 110 thay cho vách): hộp kỹ thuật tim 1,415 m; đoạn thẳng 3,530 m | 1,414; 3,530 |
+
+**Trước khi phát hành phần vách vẫn cần một hồ sơ có vách** (thang máy hoặc tầng hầm) kèm bảng bóc tay.
 
 ## 5c. Quy ước bóc tách của công ty (nhận 2026-12-24)
 
@@ -162,6 +175,8 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 
 **Nghiệm thu vách khi chưa có hồ sơ:** hình tự dựng có đáp án tính tay (đoạn thẳng, chữ L, lõi kín có hai cửa) và thành bể ở bảng bóc tay (7,8 × 0,2 × 1,85 = 2,886 m³). Vẫn cần một hồ sơ thật trước khi phát hành phần vách.
 
+**Tường xây (4d) dùng lại được từ vách:** `takeoff-wall.js` (dài theo tim, đè nhau), cách vẽ, ô cửa và danh mục cửa. **Phải thêm:** chiều cao trừ dầm hoặc sàn phía trên từng diện, trừ lanh tô, bổ trụ, giằng; m² trát một hoặc hai mặt; tường gác vào cột, vách thì trừ hay nhắc; lọc nét theo lớp CAD.
+
 ## 6. Đợt 5, 6
 
 - **Đợt 5 (tìm hình tương tự):** có cổng quyết định, tìm được ≥ 95% và đúng ≥ 90% trên bản vẽ thật, không đạt thì dừng. Đã tụt ưu tiên: trên hồ sơ mẫu, đếm theo kích thước đã đủ. Hỏi lại trước khi làm.
@@ -176,6 +191,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Mỗi tầng một chiều dày sàn, một chiều cao dầm. Cột khác thì nhập thẳng chiều cao.
 - Sàn: chưa bắt giao điểm hai nét, chưa sửa được từng đỉnh, chưa so chiều dày sàn vẽ với chiều dày khai ở cao độ tầng (BI-154).
 - Dầm: chỉ nhịp thẳng, dầm dốc ra chiều dài hình chiếu, app không tự biết dầm nào chạy suốt (BI-155).
+- Vách: đoạn thẳng, không có vách cong; ván khuôn chưa kể hai đầu vách và mép sàn trong lòng giếng thang; vách nhiều tầng có cửa để một dòng; cửa không gắn vị trí trên bản vẽ (BI-156).
 - Một lần, khi ba app chạy cùng lúc, việc đọc đầu nét trang kết cấu chưa xong sau 60 giây; năm lượt chạy lại không gặp nữa, chưa rõ nguyên nhân.
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.

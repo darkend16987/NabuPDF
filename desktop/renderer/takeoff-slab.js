@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nabu PDF — vẽ bao sàn và đoạn dầm bằng chuột trong thẻ "Đã lưu" (nửa DOM). BI-154, BI-155.
+ * Nabu PDF — vẽ bao sàn, đoạn dầm và vách bằng chuột trong thẻ "Đã lưu" (nửa DOM). BI-154, BI-155, BI-156.
  *
  * Khai mã, tầng, chiều dày TRƯỚC rồi mới vẽ. Bấm từng góc, bấm lại góc đầu (hoặc Enter) để khép. Hình khép nằm trong sàn đang vẽ
  * là một LỖ, nằm ngoài là một vùng nữa. Mọi thứ là bản nháp cho tới khi bấm Xong: cả lượt vẽ là một lần ghi, một bước Ctrl+Z.
@@ -10,17 +10,22 @@
  * DẦM (`base.kind === "beam"`): mỗi nhịp là hai cú bấm dọc theo một mép dầm, từ mặt cột tới mặt cột; bấm xong đầu thứ hai là xong một
  * đoạn. Phải đặt tỷ lệ trang trước: bấm nhầm sang mép bên kia, hay chồng lên dầm đã vẽ, chỉ nhận ra được khi biết bề rộng thật.
  *
+ * VÁCH (`base.kind === "wall"`): bấm từng điểm dọc một mép vách; bấm lại điểm cuối là hết đoạn, bấm lại điểm đầu là vách khép kín
+ * (`shut`); cú bấm sau đó, vào mép bên kia, nói thân vách nằm bên nào. Biết thân vách rồi thì vách đè lên vách khác là từ chối ngay.
+ *
  * Trạng thái là `tg.area` của takeoff-tags.js, để endModes(), khóa nút và Lưu file nhìn thấy nó như mọi bản nháp khác.
- * Hình học ở takeoff-area.js và takeoff-line.js. Nạp trước takeoff-tags.js; chỉ công bố window.TakeoffSlab (BI-14).
+ * Hình học ở takeoff-area.js, takeoff-line.js và takeoff-wall.js. Nạp trước takeoff-tags.js; chỉ công bố window.TakeoffSlab (BI-14).
  */
 (function () {
   const Area = window.TakeoffArea;
   const Line = window.TakeoffLine;
+  const Wall = window.TakeoffWall;
   const Vol = window.TakeoffVolume;
   const Core = window.TakeoffCore;
   const $ = (id) => document.getElementById(id);
   const tr = (vi, params) => (window.t ? window.t(vi, params) : vi);
   const NS = "http://www.w3.org/2000/svg";
+  const WALL_IDS = ["tg-w-name", "tg-w-th", "tg-w-floor", "tg-w-zone", "tg-w-z0", "tg-w-z1", "tg-w-h"];
 
   function svg(name, attrs, title) {
     const n = document.createElementNS(NS, name);
@@ -28,7 +33,12 @@
     if (title) n.appendChild(document.createElementNS(NS, "title")).textContent = title;
     return n;
   }
-  const outline = (p) => (p.seg ? `M${p.seg[0]} ${p.seg[1]}L${p.seg[2]} ${p.seg[3]}` : path([p.ring, ...p.holes]));
+  /** `t` = { th, k } của vách: có tỷ lệ thì vẽ cả thân vách, chưa có thì chỉ vẽ đường đã bấm. */
+  function outline(p, t) {
+    if (!p.path) return p.seg ? `M${p.seg[0]} ${p.seg[1]}L${p.seg[2]} ${p.seg[3]}` : path([p.ring, ...p.holes]);
+    const g = t.k > 0 && Wall.body(p, t.th / t.k);
+    return g ? path([g.ring, ...g.holes]) : path([p.path]).slice(0, p.closed ? undefined : -1);
+  }
   const path = (rings) => rings.map((r) => "M" + r.map((p) => p[0] + " " + p[1]).join("L") + "Z").join("");
 
   /** host = { ctx, tg, load, mutate, put, refuse, done, sep, endModes, loadEnds } của takeoff-tags.js. */
@@ -37,13 +47,17 @@
     const redraw = () => (ctx.drawAll(), ctx.sync());
 
     const isBeam = (a) => a.base.kind === "beam";
+    const isWall = (a) => a.base.kind === "wall";
+    /** Dầm, vách phải biết bề rộng thật mới soi được cú bấm lệch mép và chỗ đè nhau, nên cần tỷ lệ trước khi vẽ. */
+    const noScale = (a, page) => (isBeam(a) || isWall(a)) && !scale({ page });
+    const askScale = (p) => toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm, vách.", { p }), "bad");
     /** Tag đang vẽ tiếp: cùng mã, tầng, kích thước trên trang này. */
     const origin = (a) => tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t)) || null;
 
     function toPage(a, page) {
       a.page = page;
       const t = origin(a);
-      a.regions = a.first = t ? t.pts.map((p) => (p.seg ? { seg: p.seg } : { ring: p.ring, holes: p.holes })) : [];
+      a.regions = a.first = t ? t.pts.map((p) => (p.path ? { path: p.path, closed: p.closed, side: p.side } : p.seg ? { seg: p.seg } : { ring: p.ring, holes: p.holes })) : [];
     }
 
     /** `page` có giá trị khi vẽ thêm vào một tag có sẵn: khi đó không được nhảy sang trang khác. */
@@ -51,14 +65,15 @@
       if (tg.busy || !ctx.canRun()) return;
       if (!(await host.load()) || tg.error || tg.busy) return refuse("Không đọc được tag trong file này.");
       const at = page || currentPageIndex() + 1;
-      if (base.kind === "beam" && !scale({ page: at })) {
+      if (noScale({ base }, at)) {
         $("tg-scale").open = true;
-        toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm.", { p: at }), "bad");
+        askScale(at);
         return false;
       }
       if (base.kind === "beam" && !Line.size(base.sec)) return refuse("Dầm này chưa có tiết diện dạng rộng x cao. Hãy nhập tiết diện rồi vẽ thêm nhịp.");
+      if (base.kind === "wall" && !base.th) return refuse("Vách này chưa có bề dày. Hãy nhập bề dày rồi vẽ thêm đoạn.");
       host.endModes();
-      const a = (tg.area = { base, fixed: !!page, page: 0, ring: [], regions: [], steps: [], ends: null, why: "" });
+      const a = (tg.area = { base, fixed: !!page, page: 0, ring: [], shut: "", regions: [], steps: [], ends: null, why: "" });
       toPage(a, at);
       $("viewer").classList.add("capture-mode");
       ctx.drawAll();
@@ -101,7 +116,42 @@
       return start({ kind: "beam", name, size: "", cat: tr("Dầm"), floor: $("tg-b-floor").value.trim(), zone: "", mat: "", note: "", sched: null, calc: "len", sec, unit: "", h: "", z0: "", z1: "", s });
     }
 
-    const keep = (a) => a.steps.push({ ring: a.ring, regions: a.regions });
+    /** Vách đứng trên sàn tầng này, tới tầng kế trên: hai cao độ lấy từ bảng cao độ tầng, nếu đã khai cả hai. */
+    function spanOf(floor) {
+      const key = Area.floorOf({ floor });
+      const i = key ? tg.set.levels.findIndex((x) => Area.floorOf({ floor: x.name }) === key) : -1;
+      const z = i >= 0 && i + 1 < tg.set.levels.length ? [tg.set.levels[i].z, tg.set.levels[i + 1].z] : null;
+      return z ? z.map((v) => Vol.levelText(v).replace(".", sep())) : ["", ""];
+    }
+
+    // Hai cao độ do app điền theo tầng: đổi tầng thì điền lại, gõ tay ô nào thì từ đó để yên. Gõ thẳng chiều cao thì bỏ số app đã điền. Lúc bấm
+    // Vẽ cũng điền lại: bảng cao độ tầng, hay cả tài liệu, có thể đã đổi từ lần điền trước.
+    let zs = "";
+    const zNow = () => $("tg-w-z0").value.trim() + "|" + $("tg-w-z1").value.trim();
+    const zFill = (v) => ([$("tg-w-z0").value, $("tg-w-z1").value] = v, (zs = zNow()));
+    const zAuto = () => !$("tg-w-h").value.trim() && (zNow() === "|" || zNow() === zs) && zFill(spanOf($("tg-w-floor").value));
+
+    function startWall() {
+      zAuto();
+      const at = (id, vi) => ($(id).focus(), refuse(vi));
+      const name = $("tg-w-name").value.trim();
+      const th = Vol.PARSE.th($("tg-w-th").value);
+      const [z0, z1] = ["tg-w-z0", "tg-w-z1"].map((id) => Vol.parseLevel($(id).value));
+      const h = Vol.parseLen($("tg-w-h").value);
+      if (!name) return at("tg-w-name", "Gõ mã vách trước đã, ví dụ V1.");
+      if (!th) return at("tg-w-th", "Bề dày vách tính bằng mm, từ 50 đến 3000, ví dụ 200.");
+      if (z0 === undefined || z1 === undefined) return at(z0 === undefined ? "tg-w-z0" : "tg-w-z1", "Cao độ tính bằng mét, tối đa 3 số lẻ, ví dụ -0,700 hoặc +3,600. Từ 100 m trở lên phải ghi đủ số lẻ, ví dụ 125,000.");
+      if (h === undefined) return at("tg-w-h", "Chiều cao tính bằng mm, số nguyên, ví dụ 700.");
+      const got = Vol.height({ h, z0, z1 });
+      if (got.why) {
+        $("tg-w-z0").focus();
+        toast(tr("Chưa rõ vách cao bao nhiêu: {why}.", { why: Core.whyText(got.why, tr) }), "bad");
+        return false;
+      }
+      return start({ kind: "wall", name, size: "", cat: tr("Vách"), floor: $("tg-w-floor").value.trim(), zone: $("tg-w-zone").value.trim(), mat: "", note: "", sched: null, calc: "len", sec: "", unit: "", h, z0, z1, s: "", th, doors: "" });
+    }
+
+    const keep = (a) => a.steps.push({ ring: a.ring, regions: a.regions, shut: a.shut });
 
     function undo() {
       const a = tg.busy ? null : tg.area; // đang ghi mà lùi thì ghi một đằng, hiện một nẻo
@@ -109,13 +159,15 @@
       if (!last) return;
       a.ring = last.ring;
       a.regions = last.regions;
+      a.shut = last.shut;
       redraw();
     }
 
     /** Các đường bao và lỗ đã có trên trang, để hai sàn kề nhau chung đúng một cạnh. */
     const drawn = (a) => {
       const own = origin(a);
-      if (isBeam(a)) return [...tg.tags.filter((t) => t.page === a.page && t !== own).flatMap((t) => t.pts), ...a.regions].flatMap((p) => (p.ring ? [p.ring, ...p.holes] : p.seg ? [[p.seg.slice(0, 2), p.seg.slice(2)]] : []));
+      const line = (p) => (p.path ? [p.path] : p.ring ? [p.ring, ...p.holes] : p.seg ? [[p.seg.slice(0, 2), p.seg.slice(2)]] : []);
+      if (isBeam(a) || isWall(a)) return [...tg.tags.filter((t) => t.page === a.page && t !== own).flatMap((t) => t.pts), ...a.regions].flatMap(line);
       return [...tg.tags.filter((t) => t.kind === "slab" && t.page === a.page && t !== own).flatMap((t) => t.pts), ...a.regions].flatMap((r) => [r.ring, ...r.holes]);
     };
 
@@ -123,6 +175,7 @@
      *  `raw` (giữ Shift): không kéo thẳng. Dầm xiên ngắn hay dầm bẹt cũng lệch dưới một bề rộng dầm, app không phân biệt được. */
     function aim(a, x, y, raw) {
       const s = state.scale;
+      if (isWall(a)) return aimWall(a, x, y, raw);
       if (a.ring.length >= 3 && Math.hypot(a.ring[0][0] - x, a.ring[0][1] - y) <= Math.min(8, 6 / s)) return { at: a.ring[0], close: true };
       const r = Math.min(8, 12 / s);
       const rings = drawn(a);
@@ -134,6 +187,91 @@
       if (raw || !isBeam(a) || !a.ring.length) return to;
       const fit = Line.straighten(a.ring[0], to.at, Line.size(a.base.sec).b / scale(a));
       return fit.why ? { ...to, stub: true } : { ...to, at: fit.at, moved: fit.moved };
+    }
+
+    /**
+     * Như aim(), cho vách: { at, end | close | skew | stub | side }. Bắt trúng điểm cuối là hết đoạn, trúng điểm đầu là khép kín. Khác với
+     * dầm, cú bấm bắt vào đầu nét của mép BÊN KIA không được kéo thẳng mà bị từ chối (`skew`): ở góc vách, kéo thẳng thì sai đúng một
+     * bề dày mà trông vẫn hợp lý.
+     */
+    function aimWall(a, x, y, raw) {
+      const s = state.scale;
+      const k = scale(a);
+      const hit = Vol.snap([...a.ends, ...[...drawn(a), a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, Math.min(8, 12 / s), 1 / s);
+      if (a.shut) {
+        const at = Array.isArray(hit) ? hit : [x, y];
+        return { at, loose: at !== hit, side: Wall.sideOf(a.ring, a.shut === "closed", at[0], at[1]) };
+      }
+      if (hit === "many") return { at: [x, y], many: true };
+      const n = a.ring.length;
+      const is = (p) => hit && Math.hypot(p[0] - hit[0], p[1] - hit[1]) < 0.1;
+      if (n >= 3 && is(a.ring[0])) return { at: a.ring[0], close: true };
+      const to = hit ? { at: hit } : { at: [x, y, 1], loose: true };
+      if (!n) return to;
+      const last = a.ring[n - 1];
+      if (is(last)) return { at: last, end: true };
+      if (raw) return to;
+      const th = a.base.th / k;
+      if (hit) {
+        const off = Math.min(Math.abs(hit[0] - last[0]), Math.abs(hit[1] - last[1]));
+        return off * k > 10 && off <= th * 1.05 ? { ...to, skew: true } : to;
+      }
+      const fit = Line.straighten(last, to.at, th);
+      return fit.why ? { ...to, stub: true } : { ...to, at: fit.at };
+    }
+
+    function wallClick(a, to) {
+      if (a.shut) return plant(a, to.side, !to.loose);
+      if (to.skew) return refuse("Điểm này lệch khỏi mép đang đi chưa tới một bề dày vách, có thể là mép bên kia. Hãy bấm đúng mép đang đi; vách xiên hoặc giật bậc thật thì giữ Shift khi bấm.");
+      if (to.stub) return refuse("Hai điểm quá gần nhau so với bề dày vách nên không rõ hướng. Hãy phóng to và bấm vào đầu nét, hoặc giữ Shift khi bấm.");
+      if (to.close || to.end) return to.end && a.ring.length < 2 ? false : shut(a, to.close ? "closed" : "open");
+      const last = a.ring[a.ring.length - 1];
+      if (last && Line.mm([...last.slice(0, 2), ...to.at.slice(0, 2)], scale(a)) < 20) return false;
+      keep(a);
+      a.ring = [...a.ring, to.at];
+      redraw();
+      return true;
+    }
+
+    /** Hết đường đã bấm; còn thiếu thân vách nằm bên nào. */
+    function shut(a, how) {
+      if (tg.busy || a.shut) return false;
+      if (a.ring.length < (how === "closed" ? 3 : 2)) return refuse(how === "closed" ? "Cần ít nhất ba góc." : "Đoạn vách cần ít nhất hai điểm.");
+      keep(a);
+      a.shut = how;
+      redraw();
+      return true;
+    }
+
+    /** Cú bấm vào mép bên kia: thành một đoạn vách, trừ khi bề dày không vừa hoặc nó đè lên vách đã vẽ. */
+    function plant(a, by, snapped) {
+      const k = scale(a);
+      const th = Number(a.base.th);
+      const w = { path: a.ring.map((p) => [p[0], p[1]]), closed: a.shut === "closed", side: by.side };
+      if (!Wall.body(w, th / k)) return refuse("Bề dày đã khai không vừa với đường này: có đoạn ngắn hơn bề dày ở góc, hoặc vách tự đè lên mình. Hãy bấm mép bên kia, hoặc lùi lại (Ctrl+Z) để vẽ lại.");
+      const own = origin(a);
+      const mine = (regions) => ({ ...asTag(a, regions), k, levels: tg.set.levels });
+      const others = tg.tags.filter((t) => t !== own);
+      const lies = (tags) => ["wall", "wfloor"].includes(Wall.check(tags, tg.set.levels).pop().cross); // "wbody" là lỗi của đoạn cũ, không phải đoạn này
+      const foe = others.find((t) => t.kind === "wall" && lies([{ ...t }, mine([w])])) || (lies([mine([...a.regions, w])]) ? a.base : null);
+      if (foe) {
+        toast(tr("Đoạn này đè lên vách {name} đã vẽ. Vách gác vào vách khác thì dừng ở mặt vách đó; góc vách thì vẽ liền một đường.", { name: foe.name }), "bad");
+        return false;
+      }
+      const near = Wall.check([...others.map((t) => ({ ...t })), mine([w])], tg.set.levels).pop().hints[0];
+      const loose = a.ring.some((p) => p[2]);
+      keep(a);
+      a.ring = [];
+      a.shut = "";
+      a.regions = [...a.regions, { ...w, ...(loose ? { loose: true } : null) }];
+      redraw();
+      // Bấm trúng đầu nét của mép kia mà khoảng cách khác bề dày đã khai: gõ nhầm bề dày, hoặc nhầm vách.
+      const d = Math.round(by.d * k);
+      const thick = snapped && d > 0.3 * th && d < 3 * th && Math.abs(d - th) > Math.max(10, 0.03 * th);
+      const got = tr("Đoạn vách {v} theo tim.", { v: Vol.m3Text(Wall.mm(w, th / k, k), sep()) + " m" });
+      const say = near ? tr(NEAR[near.what], { name: near.name }) : thick ? tr("Đã nhận, nhưng trên bản vẽ hai mép cách nhau {d} mm, khác bề dày đã khai {th} mm.", { d, th }) : "";
+      toast(say ? say + " " + got : got, say ? "bad" : "good");
+      return true;
     }
 
     /** Đầu thứ hai của một nhịp: thêm đoạn, trừ khi nó nằm đè lên dầm đã vẽ. */
@@ -162,7 +300,7 @@
       const a = tg.area;
       if (page !== a.page) {
         if (a.fixed || a.steps.length) return toast(tr("Đang vẽ ở trang {p}, hãy bấm trên trang đó.", { p: a.page }), "bad");
-        if (isBeam(a) && !scale({ page })) return toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm.", { p: page }), "bad");
+        if (noScale(a, page)) return askScale(page);
         toPage(a, page);
         ctx.drawAll();
         await host.loadEnds(a);
@@ -171,6 +309,7 @@
       if (!a.ends) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       const to = aim(a, x, y, shift);
       if (to.many) return toast(tr("Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      if (isWall(a)) return wallClick(a, to);
       if (to.close) return close();
       const last = a.ring[a.ring.length - 1];
       if (last && Math.hypot(last[0] - to.at[0], last[1] - to.at[1]) < 0.1) return; // bấm đúp
@@ -184,6 +323,8 @@
     const NEAR = {
       beside: "Đã nhận, nhưng đoạn này nằm sát song song với dầm {name}. Nếu đó là hai mép của cùng một dầm thì hãy lùi lại (Ctrl+Z).",
       through: "Đã nhận, nhưng đoạn này lấn vào dầm {name}. Dầm gác thì dừng ở mặt gần của dầm kia. Hai dầm cắt nhau thì dầm cao hơn chạy suốt, dầm kia vẽ thành hai đoạn.",
+      column: "Đã nhận, nhưng vách lấn vào cột {name} đã đếm: phần chung bị tính hai lần. Vách thì dừng ở mặt cột.",
+      beam: "Đã nhận, nhưng dầm {name} chạy vào trong thân vách này: phần chung bị tính hai lần. Dầm thì dừng ở mặt vách.",
     };
 
     const BAD = {
@@ -196,6 +337,7 @@
     function close() {
       const a = tg.area;
       if (tg.busy) return false;
+      if (isWall(a)) return shut(a, "closed");
       if (isBeam(a)) return refuse("Nhịp đang vẽ mới có một đầu. Bấm đầu còn lại, hoặc Ctrl+Z để bỏ.");
       const ring = a.ring.map((p) => [p[0], p[1]]);
       if (ring.length < 3) return refuse("Cần ít nhất ba góc.");
@@ -217,7 +359,7 @@
       return true;
     }
 
-    const asTag = (a, regions) => ({ ...a.base, page: a.page, pts: regions.map((r) => (r.seg ? Line.segment(r.seg) : Area.region(r.ring, r.holes))) });
+    const asTag = (a, regions) => ({ ...a.base, page: a.page, pts: regions.map((r) => (r.path ? Wall.wall(r.path, r.closed, r.side) : r.seg ? Line.segment(r.seg) : Area.region(r.ring, r.holes))) });
 
     /** Tên sàn khác mà `regions` làm cho chồng nhau, so với trước khi khép hình. */
     function clash(a, regions) {
@@ -241,9 +383,11 @@
       const a = tg.area;
       if (!a.ring.length && a.regions === a.first) return stop(), true; // chưa vẽ gì, hoặc đã bỏ hết
       if (a.ring.length && isBeam(a)) return close();
+      if (a.shut) return refuse("Còn thiếu một cú bấm vào mép bên kia của vách. Bấm nốt, hoặc Ctrl+Z để lùi.");
+      if (a.ring.length && isWall(a)) return refuse("Đoạn vách đang vẽ chưa xong. Bấm lại điểm cuối để kết thúc, hoặc Ctrl+Z để lùi.");
       if (a.ring.length) return refuse("Hình đang vẽ chưa khép. Bấm vào góc đầu tiên để khép, hoặc Ctrl+Z để lùi.");
       const own = origin(a);
-      const tag = own ? { ...own, pts: asTag(a, a.regions).pts } : { color: Core.pickColor(a.base.name, tg.tags), ...asTag(a, a.regions) };
+      const tag = own ? { ...own, pts: asTag(a, a.regions).pts } : { color: Core.pickColor(a.base.name, tg.tags), k: scale(a), ...asTag(a, a.regions) }; // k: để tô đúng thân vách
       let id = null;
       const ok = await host.mutate(async (doc, trash, touch) => {
         id = await host.put(doc, own && own.id, tag, trash, touch);
@@ -252,7 +396,7 @@
       tg.sel = new Set([id]);
       tg.form = "";
       stop();
-      host.done(tr(isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name }));
+      host.done(tr(isWall(a) ? "Đã ghi vách {name}. Có cửa thì nhập ở ô Cửa. Nhớ lưu file PDF (Ctrl+S)." : isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name }));
       return true;
     }
 
@@ -268,12 +412,13 @@
     }
 
     /** Enter: khép hình đang vẽ, hoặc xong. Esc: bỏ hình đang vẽ dở (lấy lại được bằng Ctrl+Z), hoặc xong. */
-    const enter = () => (tg.area.ring.length ? close() : host.finish());
+    const enter = () => (!tg.area.ring.length ? host.finish() : !isWall(tg.area) ? close() : tg.area.shut ? commit() : shut(tg.area, "open"));
     function escape() {
       const a = tg.area;
       if (tg.busy || !a.ring.length) return host.finish();
       keep(a);
       a.ring = [];
+      a.shut = "";
       redraw();
     }
 
@@ -283,6 +428,13 @@
       const a = tg.area;
       if (!a.ends) return tr("Đang đọc nét vẽ của trang {p}…", { p: a.page });
       const n = a.ring.length;
+      if (isWall(a)) {
+        const say = a.shut ? tr("Bấm vào mép bên kia của vách, để biết thân vách nằm bên nào.")
+          : n > 1 ? tr("Bấm góc kế tiếp trên cùng mép. Bấm lại điểm cuối để hết đoạn, bấm lại điểm đầu nếu vách khép kín.")
+          : n ? tr("Bấm điểm kế tiếp dọc theo cùng một mép vách, đi liền qua ô cửa.")
+          : a.regions.length ? tr("Bấm đoạn kế tiếp của vách {name}. Hết thì bấm Xong.", { name: a.base.name }) : tr("Trang {p}: bấm điểm đầu của vách {name}, trên một mép vách.", { p: a.page, name: a.base.name });
+        return [a.why, say].filter(Boolean).join(" ");
+      }
       if (isBeam(a)) {
         const say = n ? tr("Bấm đầu còn lại của nhịp, trên cùng một mép dầm.") : a.regions.length ? tr("Bấm nhịp kế tiếp của dầm {name}. Hết thì bấm Xong.", { name: a.base.name }) : tr("Trang {p}: bấm hai đầu từng nhịp của dầm {name}, từ mặt cột tới mặt cột.", { p: a.page, name: a.base.name });
         return [a.why, say].filter(Boolean).join(" ");
@@ -295,6 +447,13 @@
 
     function numbers(a) {
       const out = [];
+      if (isWall(a)) {
+        const n = a.ring.length;
+        if (n > 1) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(a, Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
+        const loose = a.ring.filter((p) => p[2]).length;
+        const rough = a.regions.filter((r) => r.loose).length;
+        return [...out, ...wallText({ ...(origin(a) || a.base), ...asTag(a, a.regions), doors: (origin(a) || a.base).doors, levels: tg.set.rule === "slab" ? undefined : tg.set.levels }, scale(a)), loose && tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }), rough && tr("{n} đoạn có điểm không bắt được vào nét vẽ.", { n: rough })].filter(Boolean).join("\n");
+      }
       if (isBeam(a)) {
         const loose = a.regions.filter((r) => r.loose).length;
         return [...beamText(asTag(a, a.regions), scale(a)), loose && tr("{n} nhịp có đầu không bắt được vào nét vẽ.", { n: loose })].filter(Boolean).join("\n");
@@ -323,6 +482,20 @@
       ];
     }
 
+    /** Chiều dài từng đoạn, diện tích một mặt, cửa đã trừ và ván khuôn của một tag vách. */
+    function wallText(t, k) {
+      if (!t.pts.length || !(k > 0) || !t.th || t.pts.some((p) => !Wall.body(p, t.th / k))) return [];
+      const g = { ...t, k };
+      const each = Core.spans(g, sep());
+      const total = t.pts.reduce((s, p) => s + Wall.mm(p, t.th / k, k), 0);
+      const q = Vol.quantity({ ...g, moved: false, cross: "" });
+      const out = [tr("{n} đoạn, dài theo tim: {list} m", { n: each.length, list: each.join(" + ") + (each.length > 1 ? " = " + Vol.m3Text(total, sep()) : "") })];
+      if (q.state !== "ok") return out;
+      out.push(tr("Một mặt: {a} m²", { a: m2(q.gross) }) + (q.holes ? " − " + tr("cửa {s} m²", { s: m2(q.holes) }) + " = " + m2(q.gross - q.holes) + " m²" : ""));
+      out.push(tr("Ván khuôn: hai mặt {a} m²", { a: m2(q.form) }) + (q.reveal ? ", " + tr("má cửa và lanh tô {b} m²", { b: m2(q.reveal) }) : "") + "; " + tr("chưa kể hai đầu vách"));
+      return out;
+    }
+
     /** Cách ra diện tích, từng vùng: đủ để bấm máy tính lại và đối chiếu bảng bóc tay. */
     function regionText(regions, k) {
       return regions.map((r, i) => {
@@ -336,13 +509,15 @@
     function render(lock) {
       const a = tg.area;
       $("tg-area").hidden = !a;
-      $("tg-slab").hidden = $("tg-beam").hidden = !!a || !!tg.draft;
-      for (const id of ["tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor", "tg-b-go", "tg-s-name", "tg-s-floor", "tg-s-h", "tg-s-go"]) $(id).disabled = lock;
+      $("tg-slab").hidden = $("tg-beam").hidden = $("tg-wall").hidden = !!a || !!tg.draft;
+      for (const id of [...WALL_IDS, "tg-w-go", "tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor", "tg-b-go", "tg-s-name", "tg-s-floor", "tg-s-h", "tg-s-go"]) $(id).disabled = lock;
       if (!a) return;
-      $("tg-area-title").textContent = [a.base.name, a.base.floor, isBeam(a) ? a.base.sec : tr("dày {h} mm", { h: a.base.h || "?" }), tr("tr. {p}", { p: a.page })].filter(Boolean).join(" · ");
+      $("tg-area-title").textContent = [a.base.name, a.base.floor, a.base.zone, isBeam(a) ? a.base.sec : tr("dày {h} mm", { h: (isWall(a) ? a.base.th : a.base.h) || "?" }), tr("tr. {p}", { p: a.page })].filter(Boolean).join(" · ");
       $("tg-area-out").textContent = numbers(a);
       $("tg-area-close").hidden = isBeam(a);
-      $("tg-area-close").disabled = tg.busy || a.ring.length < 3;
+      $("tg-area-close").disabled = tg.busy || a.ring.length < 3 || !!a.shut;
+      $("tg-area-end").hidden = !isWall(a);
+      $("tg-area-end").disabled = tg.busy || a.ring.length < 2 || !!a.shut;
       $("tg-area-undo").disabled = tg.busy || !a.steps.length;
       $("tg-area-done").disabled = $("tg-area-cancel").disabled = tg.busy;
     }
@@ -358,7 +533,7 @@
         if (t === own) continue;
         t.pts.forEach((r, k) => {
           const cur = !tg.area && tg.cur && tg.cur.id === t.id && tg.cur.k === k;
-          const n = svg("path", { class: "tk-area" + (cur ? " current" : "") + (tg.area ? " still" : tg.sel.has(t.id) ? " sel" : ""), d: outline(r) }, `${t.name} (${k + 1}/${t.pts.length})`);
+          const n = svg("path", { class: "tk-area" + (cur ? " current" : "") + (tg.area ? " still" : tg.sel.has(t.id) ? " sel" : ""), d: outline(r, t) }, `${t.name} (${k + 1}/${t.pts.length})`);
           n.dataset.tag = t.id;
           n.dataset.k = k;
           n.style.setProperty("--tag", t.color);
@@ -366,10 +541,11 @@
         });
       }
       if (a) {
-        for (const r of a.regions) g.appendChild(svg("path", { class: r.seg ? "tk-seg-new" : "tk-area new", "fill-rule": "evenodd", d: outline(r) }));
+        for (const r of a.regions) g.appendChild(svg("path", { class: r.seg ? "tk-seg-new" : "tk-area new", "fill-rule": "evenodd", d: outline(r, { th: a.base.th, k: scale(a) }) }));
+        if (a.shut) g.appendChild(svg("path", { class: "tk-area new tk-ghost", "fill-rule": "evenodd", d: "" }));
         if (a.ring.length) {
-          g.appendChild(svg("polyline", { class: "tk-line", points: a.ring.map((q) => q[0] + "," + q[1]).join(" ") }));
-          g.appendChild(svg("line", { class: "tk-line tk-rubber", x1: 0, y1: 0, x2: 0, y2: 0, visibility: "hidden" }));
+          g.appendChild(svg("polyline", { class: "tk-line", points: (a.shut === "closed" ? [...a.ring, a.ring[0]] : a.ring).map((q) => q[0] + "," + q[1]).join(" ") }));
+          if (!a.shut) g.appendChild(svg("line", { class: "tk-line tk-rubber", x1: 0, y1: 0, x2: 0, y2: 0, visibility: "hidden" }));
         }
       }
       root.appendChild(g);
@@ -407,8 +583,13 @@
       const q = Number(root.dataset.pscale) || s; // lớp đang kéo giãn theo số này khi zoom chưa vẽ lại xong
       at.style.left = to.at[0] * q + "px";
       at.style.top = to.at[1] * q + "px";
-      at.classList.toggle("loose", !!(to.loose || to.many || to.stub));
-      at.classList.toggle("close", !!to.close);
+      at.classList.toggle("loose", !!(to.loose || to.many || to.stub || to.skew));
+      at.classList.toggle("close", !!(to.close || to.end));
+      const ghost = root.querySelector(".tk-ghost");
+      if (ghost && to.side) {
+        const g = Wall.body({ path: a.ring, closed: a.shut === "closed", side: to.side.side }, a.base.th / scale(a));
+        ghost.setAttribute("d", g ? path([g.ring, ...g.holes]) : "");
+      }
       if (!rubber) return;
       const last = a.ring[a.ring.length - 1];
       for (const [k, v] of [["x1", last[0]], ["y1", last[1]], ["x2", to.at[0]], ["y2", to.at[1]]]) rubber.setAttribute(k, v);
@@ -417,27 +598,31 @@
 
     $("tg-s-go").onclick = startNew;
     $("tg-b-go").onclick = startBeam;
+    $("tg-w-go").onclick = startWall;
+    $("tg-w-floor").addEventListener("change", zAuto);
+    $("tg-w-h").addEventListener("input", () => zNow() === zs && zFill(["", ""]));
     let filled = ""; // số do app điền: đổi tầng thì phải điền lại, số người dùng tự gõ thì để yên
     $("tg-b-s").addEventListener("input", () => (filled = ""));
     $("tg-b-floor").addEventListener("change", () => {
       const now = $("tg-b-s").value.trim();
       if (!now || now === filled) $("tg-b-s").value = filled = slabOf($("tg-b-floor").value);
     });
-    for (const id of ["tg-s-name", "tg-s-floor", "tg-s-h", "tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor"]) {
+    for (const id of [...WALL_IDS, "tg-s-name", "tg-s-floor", "tg-s-h", "tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor"]) {
       $(id).addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
         e.stopPropagation();
-        if (id === "tg-b-floor") e.target.dispatchEvent(new Event("change"));
-        id.startsWith("tg-b") ? startBeam() : startNew();
+        if (id === "tg-b-floor" || id === "tg-w-floor") e.target.dispatchEvent(new Event("change"));
+        id.startsWith("tg-w") ? startWall() : id.startsWith("tg-b") ? startBeam() : startNew();
       });
     }
     $("tg-area-close").onclick = () => tg.area && close();
+    $("tg-area-end").onclick = () => tg.area && shut(tg.area, "open");
     $("tg-area-undo").onclick = undo;
     $("tg-area-done").onclick = () => host.finish();
     $("tg-area-cancel").onclick = () => tg.area && cancel();
 
-    return { start, click, undo, commit, enter, escape, status, render, layer, regionText, beamText, count: () => (tg.area ? tg.area.steps.length : 0) };
+    return { start, click, undo, commit, enter, escape, status, render, layer, regionText, beamText, wallText, count: () => (tg.area ? tg.area.steps.length : 0) };
   }
 
   window.TakeoffSlab = { create };

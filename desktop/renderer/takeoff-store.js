@@ -27,6 +27,7 @@
 
   const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
   const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
+  const Wall = (typeof window !== "undefined" && window.TakeoffWall) || (typeof require === "function" ? require("./takeoff-wall.js") : null);
   const Vol = (typeof window !== "undefined" && window.TakeoffVolume) || (typeof require === "function" ? require("./takeoff-volume.js") : null);
 
   const N = (s) => PDFName.of(s);
@@ -34,7 +35,7 @@
   const VERSION = 1;
   const FLAGS = 4 | 128 | 512; // Print + Locked + LockedContents
   const PAD = 2; // khung vẽ rộng hơn nhãn/hình bao nhiêu point
-  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m", region: "r", line: "l" };
+  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m", region: "r", line: "l", wall: "w" };
   const SRC_BACK = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [v, k]));
 
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -89,8 +90,11 @@
   const okRegion = (g) => !!g && flat(g.o) && Array.isArray(g.h) && g.h.every(flat) && [g.o, ...g.h].every((r) => Area.simple(pairs(r), 0.01));
 
   const okSeg = (s) => finite(s, 4) && s.length === 4 && s.every((v) => Math.abs(v) < 1e6) && Line.len(s) > 0.1;
+  /** Đoạn vách trong file: { p: [x, y, …], c: 1 nếu khép kín, s: 1 | -1 }. */
+  const okWall = (g) => !!g && Array.isArray(g.p) && finite(g.p, Math.max(4, g.p.length)) && g.p.length % 2 === 0 && g.p.every((v) => Math.abs(v) < 1e6) && (g.c === 0 || (g.c === 1 && g.p.length >= 6)) && (g.s === 1 || g.s === -1) &&
+    pairs(g.p).every((q, i, a) => (i ? Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > 0.1 : !g.c || Math.hypot(q[0] - a[a.length - 1][0], q[1] - a[a.length - 1][1]) > 0.1));
   /** Mỗi loại tag chỉ chứa đúng loại điểm của nó. Loại lạ (do bản Nabu mới hơn ghi) thì không đoán: thành "không đọc được". */
-  const OK_POINT = { "": (p) => p[4] !== "r" && p[4] !== "l", slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]) };
+  const OK_POINT = { "": (p) => !["r", "l", "w"].includes(p[4]), slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]), wall: (p) => p[4] === "w" && okWall(p[5]) };
 
   const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
 
@@ -139,11 +143,11 @@
       if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p))) {
         const map = pageMap(e.node);
         const ring = (a) => pairs(a).map((q) => map.toView(q[0], q[1]));
-        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
+        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : d.kind === "wall" ? d.pts.map((p) => Wall.wall(ring(p[5].p), p[5].c, p[5].s)) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
         tags.push({
           id: e.id, page: e.page, kind: d.kind || "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
-          ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], 30)])),
+          ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], k === "doors" ? 100000 : 30)])),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
           outside: pts.filter((p) => { const [x, y] = Core.centre(p.bbox); return x < 0 || y < 0 || x > map.width || y > map.height; }).length,
         });
@@ -166,27 +170,29 @@
     const set = readSettings(doc);
     if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
     Line.check(tags); // sau khi đã có tỷ lệ và quy tắc
+    Wall.check(tags, set.levels);
     return { tags, tables, scales, set, unread };
   }
 
   const RULES = ["under", "beam", "slab"];
 
-  /** { levels: [{ name, z, s?, d? }] mm, rule }: cột tính đến đáy sàn ("under"), đáy dầm hay mặt sàn ("slab"); chưa ghi gì là "under" (chủ dự án chốt 2026-12-24). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
+  /** { levels: [{ name, z, s?, d? }] mm, rule, doors: [{ name, w, h }] danh mục cửa (chỉ để gõ nhanh, xem takeoff-wall.js) }: cột tính đến đáy sàn ("under"), đáy dầm hay mặt sàn ("slab"); chưa ghi gì là "under" (chủ dự án chốt 2026-12-24). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
   function readSettings(doc) {
     const out = { levels: [], rule: RULES[0], locked: false };
     if (!doc.catalog.get(KEY)) return out;
     const d = payload(doc, doc.catalog);
-    const good = d && d.v === VERSION && RULES.includes(d.rule) && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z));
+    const good = d && d.v === VERSION && RULES.includes(d.rule) && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z)) && (d.doors == null || Wall.okCatalogue(d.doors));
     const levels = good && d.levels.map((l) => ({ name: str(l.name), z: l.z, ...(l.s == null ? null : { s: l.s }), ...(l.d == null ? null : { d: l.d }) })).sort((a, b) => a.z - b.z);
     if (!good || !levels.every((_, i) => Vol.fits(levels, i))) return { ...out, locked: true };
-    return { levels, rule: d.rule, locked: false };
+    return { levels, rule: d.rule, ...(d.doors ? { doors: d.doors } : null), locked: false };
   }
 
   // ---- ghi ----------------------------------------------------------------------
 
   function writeSettings(doc, set) {
-    if (!set.levels.length && set.rule === RULES[0]) doc.catalog.delete(KEY);
-    else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule })));
+    const doors = set.doors || [];
+    if (!set.levels.length && set.rule === RULES[0] && !doors.length) doc.catalog.delete(KEY);
+    else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule, ...(doors.length ? { doors } : null) })));
   }
 
   /** Chép cao độ tầng và quy tắc chiều cao sang tài liệu dựng mới (bôi đen, tách trang): copyPages() không mang theo catalog. */
@@ -300,6 +306,20 @@
         continue;
       }
       const v = [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD];
+      if (p.path) {
+        // Tô đúng thân vách để người sau thấy vách nằm bên nào của đường đã bấm. Chưa có tỷ lệ thì chưa biết bề dày: chỉ vẽ đường.
+        const at = (r) => r.map(([x, y], i) => map.toUser(x, y).map(f).join(" ") + (i ? " l" : " m")).join(" ");
+        const g = tag.k > 0 && Wall.body(p, tag.th / tag.k);
+        const area = g ? Area.bbox(g.ring) : b;
+        ops.push(g ? [g.ring, ...g.holes].map((r) => at(r) + " h").join(" ") + " B*" : "2 w " + at(p.path) + (p.closed ? " s" : " S") + " 1.1 w");
+        drawn.push([area[0] - PAD, area[1] - PAD, area[2] + PAD, area[3] + PAD]);
+        if (art) {
+          const [x, y] = [(p.path[0][0] + p.path[1][0]) / 2 + 3, (p.path[0][1] + p.path[1][1]) / 2 + 3];
+          named.push(imageOp(map, x, y, art.w, art.h));
+          drawn.push([x, y, x + art.w, y + art.h]);
+        }
+        continue;
+      }
       if (p.seg) {
         // Một nét dọc đoạn và hai vạch chặn ở hai đầu: người sau thấy ngay nhịp được đo từ đâu tới đâu.
         const [x0, y0, x1, y1] = p.seg;
@@ -345,7 +365,7 @@
         t: "count", ...(tag.kind ? { kind: tag.kind } : null), name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
         ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
-        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.seg ? [user([p.seg.slice(0, 2), p.seg.slice(2)])] : p.a > 0 ? [r3(p.a)] : [])]),
+        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.path ? [{ p: user(p.path), c: p.closed ? 1 : 0, s: p.side }] : p.seg ? [user([p.seg.slice(0, 2), p.seg.slice(2)])] : p.a > 0 ? [r3(p.a)] : [])]),
       },
     }, trash);
   }

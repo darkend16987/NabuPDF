@@ -1146,6 +1146,8 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tk-seg-new { fill: none; stroke: #16a34a; stroke-width: 4px; pointer-events: none; }
 .tk-line { fill: none; stroke: #c026d3; stroke-width: 2px; }
 .tk-rubber { stroke-dasharray: 5 4; }
+.tk-area.tk-ghost { stroke-dasharray: 5 4; }
+#tg-door-use .tk-size { white-space: normal; }
 .tk-compare summary { color: var(--fg); }
 .tk-compare p { margin: 4px 0 0; }
 .tg-tablebar { border-top: 1px solid var(--line); padding-top: 8px; }

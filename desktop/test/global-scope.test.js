@@ -164,6 +164,8 @@ const INDEX_RULES = [
   ["takeoff-area.js", "takeoff-volume.js", "takes window.TakeoffArea at load time (BI-154)"],
   ["takeoff-area.js", "takeoff-line.js", "takes window.TakeoffArea at load time (BI-155)"],
   ["takeoff-line.js", "takeoff-volume.js", "takes window.TakeoffLine at load time (BI-155)"],
+  ["takeoff-line.js", "takeoff-wall.js", "takes window.TakeoffLine at load time (BI-156)"],
+  ["takeoff-wall.js", "takeoff-volume.js", "takes window.TakeoffWall at load time (BI-156)"],
   ["takeoff-volume.js", "takeoff-core.js", "takes window.TakeoffVolume at load time (BI-153)"],
   ["takeoff-core.js", "takeoff-panel.js", "takes window.TakeoffCore at load time (BI-151)"],
   ["takeoff-core.js", "takeoff-tags.js", "takes window.TakeoffCore at load time (BI-152)"],

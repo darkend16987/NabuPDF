@@ -852,6 +852,32 @@
         },
         {
           p: T(
+            "**Đo vách** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo vách**, gõ mã, bề dày, trục và hai cao độ (hoặc chiều cao), rồi bấm **Vẽ vách**.",
+            "**Measure walls** (Saved tab): set the page scale, open **Measure walls**, type the mark, thickness, grid and two levels (or the height), then click **Draw wall**."
+          ),
+        },
+        {
+          ul: [
+            T(
+              "Bấm từng điểm dọc **một mép vách**, đi liền qua ô cửa và qua góc. Bấm lại điểm cuối để hết đoạn, hoặc điểm đầu nếu vách khép kín như lõi thang, rồi bấm vào **mép bên kia**: app tô thử thân vách theo con trỏ trước khi bấm. Chiều dài tính theo tim nên bấm mép nào cũng ra cùng một số.",
+              "Click points along **one wall edge**, straight past openings and around corners. Click the last point again to end the run, or the first point if the wall closes on itself like a lift core, then click the **opposite edge**: the wall is previewed under the pointer first. Length is taken along the centreline, so either edge gives the same number."
+            ),
+            T(
+              "Cửa nhập ở ô **Cửa trên vách này**: mã, rộng x cao, số lượng, ví dụ `D1 900x2200 x2; S1 1200x1400 x1`. Cửa đã dùng một lần thì lần sau chỉ cần `D1 x2`. Mục **Danh mục cửa** liệt kê từng loại đang trừ ở vách nào, trục nào; sửa kích thước ở đó thì mọi vách tính lại.",
+              "Enter openings in **Openings in this wall**: mark, width x height, count, for example `D1 900x2200 x2; S1 1200x1400 x1`. After the first time `D1 x2` is enough. **Openings** lists where each type is deducted, wall by wall; change a size there and every wall is recalculated."
+            ),
+            T(
+              "App ra chiều dài, diện tích một mặt trừ cửa, bê tông, ván khuôn hai mặt và ván khuôn má cửa cùng đáy lanh tô. Chưa kể ván khuôn hai đầu vách và mép sàn trong lòng giếng thang. Vách nhiều tầng có cửa thì để nguyên một dòng, không chia theo tầng.",
+              "You get length, area of one face less openings, concrete, formwork for both faces, and formwork for jambs and lintel soffits. Wall ends and slab edges inside shafts are not included. A wall with openings that spans several floors stays on one row and is not split by floor."
+            ),
+            T(
+              "Vách gác vào vách khác thì dừng ở mặt vách đó, góc vách thì vẽ liền một đường: app không nhận hai vách đè lên nhau, và nhắc khi vách lấn vào cột đếm theo hình hoặc dầm chạy vào trong vách.",
+              "A wall meeting another stops at its face, and a corner is drawn as one line: overlapping walls are refused, and you are warned when a wall runs into a column counted by shape or a beam runs inside a wall."
+            ),
+          ],
+        },
+        {
+          p: T(
             "**Đo sàn** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo sàn**, gõ mã, chiều dày, tầng rồi bấm **Vẽ bao sàn**.",
             "**Measure slabs** (Saved tab): set the page scale, open **Measure slabs**, type the mark, thickness and floor, then click **Draw slab outline**."
           ),
