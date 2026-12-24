@@ -25,6 +25,7 @@
   const { PDFName, PDFDict, PDFArray, PDFRef, PDFNumber, PDFRawStream, PDFStream, PDFHexString } = PDFLib;
   const Core = (typeof window !== "undefined" && window.TakeoffCore) || (typeof require === "function" ? require("./takeoff-core.js") : null);
 
+  const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
   const Vol = (typeof window !== "undefined" && window.TakeoffVolume) || (typeof require === "function" ? require("./takeoff-volume.js") : null);
 
   const N = (s) => PDFName.of(s);
@@ -32,7 +33,7 @@
   const VERSION = 1;
   const FLAGS = 4 | 128 | 512; // Print + Locked + LockedContents
   const PAD = 2; // khung vẽ rộng hơn nhãn/hình bao nhiêu point
-  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m" };
+  const SRC = { text: "t", shx: "x", outline: "o", shape: "s", manual: "m", region: "r" };
   const SRC_BACK = Object.fromEntries(Object.entries(SRC).map(([k, v]) => [v, k]));
 
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -81,6 +82,11 @@
 
   const nums = (doc, arr) => (arr instanceof PDFArray ? arr.asArray().map((v) => { const n = doc.context.lookup(v); return n instanceof PDFNumber ? n.asNumber() : NaN; }) : []);
   const str = (v, max) => (typeof v === "string" ? v.slice(0, max || 200) : "");
+  /** Vùng sàn trong file: { o: [x, y, …], h: [[…], …] }. Hình hỏng hay tự cắt thì cả tag thành "không đọc được". */
+  const flat = (a) => finite(a, Math.max(6, (a || []).length)) && a.length % 2 === 0 && a.every((v) => Math.abs(v) < 1e6);
+  const pairs = (a) => a.reduce((o, v, i) => (i % 2 ? o[o.length - 1].push(v) : o.push([v]), o), []);
+  const okRegion = (g) => !!g && flat(g.o) && Array.isArray(g.h) && g.h.every(flat) && [g.o, ...g.h].every((r) => Area.simple(pairs(r), 0.01));
+
   const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
 
   /** Duyệt mọi chú thích của tính năng này. Cùng một object nằm ở hai trang thì đánh dấu để lúc ghi tách ra. */
@@ -125,11 +131,12 @@
       const rect = nums(doc, doc.context.lookup(e.dict.get(N("Rect"))));
       // Phần mềm khác dời hay co giãn chú thích: hình đã đi chỗ khác mà điểm thì chưa.
       const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
-      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && d.pts.every((p) => finite(p, 4))) {
+      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && d.pts.every((p) => finite(p, 4) && (d.kind === "slab" ? p[4] === "r" && okRegion(p[5]) : p[4] !== "r"))) {
         const map = pageMap(e.node);
-        const pts = d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
+        const ring = (a) => pairs(a).map((q) => map.toView(q[0], q[1]));
+        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
         tags.push({
-          id: e.id, page: e.page, name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
+          id: e.id, page: e.page, kind: d.kind === "slab" ? "slab" : "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
           ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], 30)])),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
@@ -150,6 +157,7 @@
       if (mine.length === 1 && mine[0].ok) t.k = mine[0].k;
       else t.kwhy = !mine.length ? "scale" : mine.length > 1 ? "scales" : "skew";
     }
+    Area.nest(tags);
     const set = readSettings(doc);
     if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
     return { tags, tables, scales, set, unread };
@@ -277,6 +285,14 @@
     const named = [];
     for (const p of tag.pts) {
       const b = p.bbox;
+      if (p.ring) {
+        const path = (r) => r.map(([x, y], i) => map.toUser(x, y).map(f).join(" ") + (i ? " l" : " m")).join(" ") + " h";
+        ops.push([p.ring, ...p.holes].map(path).join(" ") + " B*"); // chẵn–lẻ: lỗ không bị tô
+        drawn.push([b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD]);
+        if (art) named.push(imageOp(map, b[0] + 4, b[1] + 4, art.w, art.h));
+        if (art) drawn.push([b[0] + 4, b[1] + 4, b[0] + 4 + art.w, b[1] + 4 + art.h]);
+        continue;
+      }
       const v = [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD];
       const u = map.boxToUser(v);
       drawn.push(v);
@@ -297,6 +313,7 @@
     }
     const out = map.boxToUser(union(drawn));
     const size = Core.normSize(tag.size);
+    const user = (r) => r.flatMap(([x, y]) => map.toUser(x, y).map(r3));
     return put(doc, tag.page, id ? find(doc, id) : null, {
       rect: [out[0] - 1, out[1] - 1, out[2] + 1, out[3] + 1].map(r2),
       ops: ops.join("\n"),
@@ -304,10 +321,10 @@
       color: rgb(tag.color).map(r2),
       contents: `${tag.name}${size ? " (" + size + ")" : ""}: ${tag.pts.length}`,
       data: {
-        t: "count", name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
+        t: "count", ...(tag.kind ? { kind: tag.kind } : null), name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
         ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
-        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.a > 0 ? [r3(p.a)] : [])]),
+        pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.a > 0 ? [r3(p.a)] : [])]),
       },
     }, trash);
   }

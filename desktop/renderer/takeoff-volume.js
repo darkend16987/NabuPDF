@@ -14,9 +14,10 @@
  * THIẾU THÌ LIỆT KÊ, KHÔNG COI LÀ 0. quantity() trả lý do cho mọi tag không tính được. Không suy diện tích hay chiều cao
  * từ nhãn: trên hồ sơ thật "1200x1800x370" có số thứ ba KHÔNG phải chiều cao, và tờ ghi TL 1/25 đo ra lệch 2,1%.
  *
- * Nạp trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
+ * Nạp sau takeoff-area.js, trước takeoff-core.js; chỉ công bố window.TakeoffVolume (BI-14).
  */
 (function () {
+  const Area = (typeof window !== "undefined" && window.TakeoffArea) || (typeof require === "function" ? require("./takeoff-area.js") : null);
   const PT_MM = 25.4 / 72;
   const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1"];
   const CALCS = ["", "none", "sec", "shape", "unit"];
@@ -112,6 +113,9 @@
   /** Diện tích thật (mm²) của một hình có diện tích `pt2` trên giấy; `k` là số mm thật ứng với một point. */
   const shapeArea = (pt2, k) => Math.round(pt2 * k * k);
 
+  /** Diện tích thật (mm²) của một điểm: hình đếm được, hoặc vùng sàn vẽ tay (đã trừ lỗ và sàn khác nằm trong). */
+  const pointArea = (p, k) => (p.ring ? Area.parts(p, k).net : shapeArea(p.a, k));
+
   /** Chiều cao và cao độ: { h, z0, z1 } theo mm, hoặc { why }. Có đủ hai cao độ thì chiều cao suy từ chúng. */
   function height(tag) {
     const h = tag.h ? Number(tag.h) : null;
@@ -158,7 +162,7 @@
     const no = (why) => ({ state: "no", why, n });
     const calc = tag.calc || "";
     if (calc === "none") return { state: "off", n };
-    if (!n || !calc) return no(calc ? "empty" : "calc");
+    if (!n || !calc || (tag.kind === "slab" && calc !== "shape")) return no(n ? "calc" : "empty");
     if (FIELDS.some((f) => tag[f] && PARSE[f](tag[f]) !== tag[f])) return no("bad");
     if (calc === "unit") return tag.unit ? { state: "ok", n, area: null, h: null, z0: null, z1: null, mm3: BigInt(scaled(tag.unit, 6)) * 1000n * BigInt(n) } : no("unit");
     let area;
@@ -173,11 +177,12 @@
       if (tag.moved) return no("moved");
       if (tag.pts.some((p) => !(p.a > 0))) return no("area");
       if (!(tag.k > 0)) return no(tag.kwhy || "scale");
-      area = tag.pts.reduce((s, p) => s + BigInt(shapeArea(p.a, tag.k)), 0n);
+      area = tag.pts.reduce((s, p) => s + BigInt(pointArea(p, tag.k)), 0n);
+      if (tag.cross || area <= 0n) return no(tag.cross || "cross");
     }
     const H = height(tag);
     if (H.why) return no(H.why);
-    const B = tag.levels && tag.z0 && tag.z1 ? cutZones(H.z0, H.z1, tag.levels, tag.rule) : { zones: [] };
+    const B = tag.levels && tag.kind !== "slab" && tag.z0 && tag.z1 ? cutZones(H.z0, H.z1, tag.levels, tag.rule) : { zones: [] };
     if (B.why) return no(B.why);
     const cut = B.zones.reduce((s, [a, b]) => s + b - a, 0);
     const h = H.h - cut;
@@ -314,8 +319,8 @@
   const mText = (mm, sep) => unscale(mm, 3, 0).replace(".", sep || ".");
 
   const api = {
-    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea,
-    quantity, asked, litres, byFloor, parseLevels, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
+    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseLevel, parseSec, parseUnit, secFromLabel, secArea, shapeArea, pointArea,
+    quantity, asked, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

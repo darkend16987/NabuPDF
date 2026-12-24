@@ -773,6 +773,16 @@
           <button id="tg-done" class="primary"></button>
           <button id="tg-cancel">Hủy</button>
         </div>
+        <div class="tg-form" id="tg-area" hidden>
+          <p class="tg-form-title" id="tg-area-title"></p>
+          <p class="fr-note tg-wide" id="tg-area-out"></p>
+          <div class="tk-regions tg-wide">
+            <button id="tg-area-done" class="primary">Xong</button>
+            <button id="tg-area-close">Khép hình</button>
+            <button id="tg-area-undo">Lùi một bước</button>
+            <button id="tg-area-cancel">Hủy</button>
+          </div>
+        </div>
         <div class="tk-list tg-list" id="tg-rows"></div>
         <p class="tk-total" id="tg-total" hidden></p>
         <p class="tk-total tg-concrete" id="tg-concrete" hidden></p>
@@ -785,6 +795,8 @@
           <span id="tg-pos"></span>
           <button id="tg-next" class="icon-only" title="Vị trí kế tiếp"><svg class="ic"><use href="#ic-chevron"/></svg></button>
           <button id="tg-drop">Bỏ điểm này</button>
+          <button id="tg-drop-area" hidden>Bỏ vùng này</button>
+          <button id="tg-unhole" hidden>Bỏ lỗ cuối</button>
         </div>
         <div class="tk-regions" id="tg-newbar">
           <button id="tg-all"></button>
@@ -793,6 +805,17 @@
             <button id="tg-new" title="Bấm từng vị trí trên bản vẽ để đếm, dùng cho bản quét hoặc chỗ máy bỏ sót">Đếm tay</button>
           </span>
         </div>
+        <!-- Vẽ bao sàn (takeoff-slab.js, BI-154). Khai mã, tầng, chiều dày trước rồi mới vẽ. -->
+        <details class="tk-review tg-box" id="tg-slab">
+          <summary>Đo sàn</summary>
+          <div class="tg-grid">
+            <label>Mã sàn <input type="text" id="tg-s-name" maxlength="60" placeholder="S1" autocomplete="off" spellcheck="false" /></label>
+            <label>Chiều dày (mm) <input type="text" id="tg-s-h" inputmode="numeric" maxlength="12" placeholder="120" autocomplete="off" /></label>
+            <label>Tầng <input type="text" id="tg-s-floor" list="tg-list-floor" maxlength="60" placeholder="Tầng 2" autocomplete="off" /></label>
+            <button id="tg-s-go" title="Bấm từng góc của sàn trên bản vẽ; vẽ thêm một hình bên trong để trừ lỗ">Vẽ bao sàn</button>
+          </div>
+          <p class="fr-note">Vẽ đến mép ngoài dầm, trừ mọi lỗ, không trừ cột. Chỗ sàn dày khác thì vẽ thêm một sàn mã khác đè lên, app tự trừ khỏi sàn chính.</p>
+        </details>
         <div class="tg-form" id="tg-form" hidden>
           <p class="tg-form-title" id="tg-form-title"></p>
           <label>Mã <input type="text" id="tg-name" maxlength="60" autocomplete="off" spellcheck="false" /></label>
@@ -827,6 +850,7 @@
           <div class="tk-regions tg-wide">
             <button id="tg-apply" class="primary" disabled>Áp dụng</button>
             <button id="tg-points" title="Bấm lên bản vẽ để thêm điểm bị sót hoặc bỏ điểm thừa">Thêm / bỏ điểm</button>
+            <button id="tg-more" title="Bấm từng góc của sàn trên bản vẽ; vẽ thêm một hình bên trong để trừ lỗ">Vẽ thêm vùng hoặc lỗ</button>
             <button id="tg-delete">Xoá tag</button>
           </div>
         </div>
@@ -1975,9 +1999,11 @@
     <script src="batch-variants.js"></script>
     <!-- Đếm cấu kiện (BI-151): takeoff-core.js là phần tính thuần (test bằng node), phải nạp TRƯỚC
          takeoff-panel.js; panel gắn nút ngay lúc nạp trên các biến trần của app.js nên phải SAU app.js. -->
+    <script src="takeoff-area.js"></script>
     <script src="takeoff-volume.js"></script>
     <script src="takeoff-core.js"></script>
     <script src="takeoff-store.js"></script>
+    <script src="takeoff-slab.js"></script>
     <script src="takeoff-tags.js"></script>
     <script src="takeoff-panel.js"></script>
     <script src="compare.js"></script>

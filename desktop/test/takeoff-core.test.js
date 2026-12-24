@@ -268,8 +268,9 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
   const R = (f) => fs.readFileSync(path.join(__dirname, "..", "renderer", f), "utf8").replace(/\r\n/g, "\n");
   const panel = R("takeoff-panel.js");
   const tagsJs = R("takeoff-tags.js");
+  const slabJs = R("takeoff-slab.js");
   const app = R("app.js");
-  check("G1 bóc khối lượng miễn phí: không file nào của nó gọi cổng bản quyền", ["takeoff-panel.js", "takeoff-tags.js", "takeoff-core.js", "takeoff-store.js", "takeoff-volume.js"].filter((f) => /gateProFeature|licBlocked/.test(R(f))), []);
+  check("G1 bóc khối lượng miễn phí: không file nào của nó gọi cổng bản quyền", ["takeoff-panel.js", "takeoff-tags.js", "takeoff-core.js", "takeoff-store.js", "takeoff-volume.js", "takeoff-area.js", "takeoff-slab.js"].filter((f) => /gateProFeature|licBlocked/.test(R(f))), []);
   check("G2 panel không tự cộng: không đếm .length của items ra màn hình", /tk\.items\.length\s*[,}]/.test(panel), false);
   check("G3 panel không sửa tài liệu", /state\.bytes\s*=[^=]|commitBytes|pushUndo/.test(panel), false);
   check("G4 PDF đi bằng Blob, không qua base64 (BI-24/BI-49)", /new Blob\(\[bytes\]/.test(panel) && !/b64|pdfJsonBody/.test(panel), true);
@@ -289,7 +290,9 @@ check("P3 viết gọn", C.pageText([5, 7, 8, 9, 11, 12]), "5, 7-9, 11-12");
 
   // Mỗi câu tr("…") phải có bản tiếng Anh; quên thì người dùng EN thấy tiếng Việt mà không test nào báo.
   const dict = R("i18n.js");
-  const said = new Set([...(panel + tagsJs + R("takeoff-core.js")).matchAll(/\b(?:tr|t|refuse)\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]));
+  const said = new Set([...(panel + tagsJs + slabJs + R("takeoff-core.js")).matchAll(/\b(?:tr|t|refuse)\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1])
+    .concat([...slabJs.matchAll(/^      \w+: "(.+)",$/gm), ...slabJs.matchAll(/ : tr\("([^"]+)"/g)].map((m) => m[1])));
+  check("G12d vẽ sàn cũng chỉ ghi qua mutate(), và hình chưa khép thì không cho Lưu file (BI-154)", [/commitBytes|pushUndo|state\.bytes\s*=[^=]/.test(slabJs), /if \(a\.ring\.length\) return refuse\(/.test(slabJs), /if \(tg\.area\) return slab\.commit\(\);/.test(tagsJs)], [false, true, true]);
   check("G8 mọi câu của bảng đều có trong từ điển", [...said].filter((s) => !dict.includes(JSON.stringify(s).replace(/\\\\/g, "\\") + ":") && s !== "OCR"), []);
   const html = R("index.html");
   const block = html.slice(html.indexOf('id="tk-panel"'), html.indexOf("<!-- Tìm & Thay thế."));

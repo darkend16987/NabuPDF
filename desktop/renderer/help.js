@@ -828,6 +828,32 @@
             ),
           ],
         },
+        {
+          p: T(
+            "**Đo sàn** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo sàn**, gõ mã, chiều dày, tầng rồi bấm **Vẽ bao sàn**.",
+            "**Measure slabs** (Saved tab): set the page scale, open **Measure slabs**, type the mark, thickness and floor, then click **Draw slab outline**."
+          ),
+        },
+        {
+          ul: [
+            T(
+              "Bấm lần lượt từng góc, đi vòng quanh; bấm lại góc đầu hoặc `Enter` để khép. Dấu vuông cho thấy trước điểm sẽ bắt vào; dấu tròn màu cam là chỗ không bắt được nét nào. Hai nét sát nhau thì phóng to rồi bấm.",
+              "Click the corners one after another around the slab; click the first corner again or press `Enter` to close. The square marker shows in advance which point will be picked; a round orange one means nothing to snap to. Where two lines are very close, zoom in and click."
+            ),
+            T(
+              "Vẽ thêm một hình **bên trong** là trừ lỗ, **bên ngoài** là thêm vùng. `Ctrl+Z` lùi từng bước, `Esc` bỏ hình đang vẽ dở. Bấm **Xong** để ghi.",
+              "A further shape drawn **inside** is an opening, **outside** is one more area. `Ctrl+Z` steps back, `Esc` drops the shape in progress. Click **Done** to write it."
+            ),
+            T(
+              "App tính đủ diện tích trong đường bao, trừ mọi lỗ đã vẽ, không trừ cột. Chỗ sàn dày khác thì vẽ một sàn **mã khác** đè lên, cùng tầng: app tự trừ phần đó khỏi sàn chính. Hai sàn cùng tầng chồng nhau một phần thì app không tính và nêu tên.",
+              "The full area inside the outline is taken, less every opening drawn; columns are not deducted. Where the slab has another thickness, draw a slab with **another mark** on top, on the same floor: it is deducted from the main slab. Slabs on the same floor that partly overlap are not computed and are named."
+            ),
+            T(
+              "Excel có trang **Sàn** ghi từng đường bao, từng lỗ, kèm chu vi để tính ván khuôn thành.",
+              "The Excel file has a **Slabs** sheet listing each outline and opening, with perimeters for edge formwork."
+            ),
+          ],
+        },
       ],
     },
 

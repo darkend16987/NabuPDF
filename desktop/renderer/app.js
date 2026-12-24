@@ -6100,7 +6100,7 @@ function menuBlockReason(cmd, ctx) {
   const JOB = new Set(["print", "encrypt", "extractImages", "pdfToImages", "imagesToPdf", "combine"]);
   if (!PAGE.has(cmd) && !TOOL.has(cmd) && !JOB.has(cmd)) return null;
   if (ctx.busy) return "Đang xử lý — chờ xong rồi thử lại.";
-  if (ctx.marking) return "Bấm Xong để ghi các điểm vừa đánh dấu trước đã."; // BI-152
+  if (ctx.marking) return "Bấm Xong để ghi phần vừa đánh dấu trước đã."; // BI-152
   if (ctx.modal) return "Đóng hộp thoại đang mở trước đã.";
   if (PAGE.has(cmd)) {
     if (!ctx.has) return "Mở PDF trước.";

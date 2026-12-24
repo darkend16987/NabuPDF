@@ -122,7 +122,7 @@ async function fixture() {
     await sleep(500);
     await page.click("#tg-cal-start");
     await quiet();
-    const undoLen = await page.eval(`state.undoStack ? state.undoStack.length : -1`);
+    const undoLen = await page.eval(`history.undo.length`);
     await clickAt(0, 100, 440, 2, -1);
     await clickAt(0, 460, 440, -1, 2);
     await clickAt(0, 460, 300);
@@ -130,7 +130,7 @@ async function fixture() {
     await page.eval(`(document.activeElement.blur(), true)`);
     await page.press("z", { ctrl: true });
     await sleep(200);
-    expect((await page.eval(`document.querySelectorAll(".tk-pt").length`)) === 2 && (await page.eval(`state.undoStack ? state.undoStack.length : -1`)) === undoLen, "U3 Ctrl+Z chỉ lùi một điểm");
+    expect((await page.eval(`document.querySelectorAll(".tk-pt").length`)) === 2 && (await page.eval(`history.undo.length`)) === undoLen, "U3 Ctrl+Z chỉ lùi một điểm");
     await page.click("#tg-cal-redo");
     await four(0);
     await field("tg-cal-a", "7200");

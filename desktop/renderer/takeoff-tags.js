@@ -13,7 +13,9 @@
  * BÊ TÔNG (BI-153): các ô cách tính, tiết diện, chiều cao, cao độ là thuộc tính của tag; tỷ lệ trang đặt bằng bốn cú bấm
  * (hai đầu đoạn chuẩn, hai đầu đoạn kiểm), bắt vào đầu nét vector. Mọi con số do takeoff-volume.js tính.
  *
- * Nạp SAU app.js, takeoff-core.js, takeoff-store.js và TRƯỚC takeoff-panel.js; chỉ công bố window.TakeoffTags (BI-14).
+ * SÀN (BI-154): vẽ bao và lỗ bằng chuột ở takeoff-slab.js; trạng thái `tg.area` đi qua cùng các cửa finish(), endModes(), khóa nút.
+ *
+ * Nạp SAU app.js, takeoff-core.js, takeoff-store.js, takeoff-slab.js và TRƯỚC takeoff-panel.js; chỉ công bố window.TakeoffTags (BI-14).
  */
 (function () {
   const Core = window.TakeoffCore;
@@ -59,6 +61,7 @@
       said: false, // write() đã hiện một lời báo mà lời "xong" không được đè lên
       placing: null, // null | { id: null | id bảng cần dời }
       cal: null, // đang đặt tỷ lệ: { page, pts: [{ x, y, snap }], ends: null | [x, y, …], why }
+      area: null, // đang vẽ sàn: { base, fixed, page, ring, regions, steps, ends, why }
       setShown: null, // cao độ tầng mà ô nhập đang nói về
       busy: false,
       running: null, // lần ghi đang chạy (hoặc vừa xong)
@@ -100,6 +103,11 @@
         const n = draftCount();
         endModes();
         if (n) toast(tr("Tài liệu vừa thay đổi nên {n} điểm chưa ghi đã bị bỏ, hãy đánh dấu lại.", { n }), "bad");
+      }
+      if (tg.area && tg.bytes && !tg.busy) {
+        const n = slab.count();
+        endModes();
+        if (n) toast(tr("Tài liệu vừa thay đổi nên phần sàn chưa ghi đã bị bỏ, hãy vẽ lại."), "bad");
       }
       if (tg.cal && tg.bytes && !tg.busy) {
         endModes();
@@ -302,9 +310,10 @@
     }
 
     async function put(doc, id, tag, trash, touch) {
-      const named = tag.pts.some((p) => p.src === "shape" || p.src === "manual");
-      await Store.writeTag(doc, id, tag, named ? await nameArt(tag) : null, trash);
+      const named = tag.pts.some((p) => p.src === "shape" || p.src === "manual" || p.ring);
+      const made = await Store.writeTag(doc, id, tag, named ? await nameArt(tag) : null, trash);
       touch(tag.page);
+      return made;
     }
 
     /** Ghi kế hoạch của planSave. Tag mới được chọn sẵn để người dùng gán thuộc tính ngay. */
@@ -421,6 +430,7 @@
         } else if (Vol.PARSE[f]) {
           const c = Vol.PARSE[f](v);
           if (c === undefined) return refuse(BAD[f]);
+          if (f === "h" && c && tags.some((t) => t.kind === "slab") && !Vol.okDepth("s", Number(c))) return refuse("Chiều dày sàn tính bằng mm, từ 50 đến 3000, ví dụ 120.");
           patch[f] = c;
         } else patch[f] = f === "size" ? Core.normSize(v) : v;
       }
@@ -456,7 +466,7 @@
     /** Lấy tiết diện từ kích thước ghi trên nhãn. Nhãn không ghi đơn vị nên phải cho người dùng xem kết quả quy đổi rồi mới ghi. */
     async function secFromLabels() {
       const base = tg.bytes;
-      const got = selected().map((t) => ({ t, sec: Vol.secFromLabel(t.size) }));
+      const got = selected().filter((t) => t.kind !== "slab").map((t) => ({ t, sec: Vol.secFromLabel(t.size) }));
       const ok = got.filter((g) => g.sec);
       if (!ok.length) return refuse("Không suy được tiết diện từ kích thước trên nhãn. Hãy gõ vào ô Tiết diện.");
       const list = [...new Set(ok.map((g) => `${g.t.name}: ${g.t.size} → ${g.sec} mm`))].join("\n");
@@ -503,6 +513,15 @@
       });
     }
 
+    /** Bỏ lỗ vẽ sau cùng của vùng sàn đang xem. */
+    async function dropHole() {
+      const t = tg.cur && byId(tg.cur.id);
+      const k = tg.cur && tg.cur.k;
+      if (!t || !t.pts[k].holes || !t.pts[k].holes.length) return;
+      const pts = t.pts.map((p, i) => (i === k ? { ...p, holes: p.holes.slice(0, -1) } : p));
+      await mutate((doc, trash, touch) => put(doc, t.id, { ...t, pts }, trash, touch));
+    }
+
     // ---- thêm / bỏ điểm bằng chuột (bản nháp) ----------------------------------------
 
     async function startDraft(base) {
@@ -523,6 +542,7 @@
       tg.draft = null;
       tg.placing = null;
       tg.cal = null;
+      tg.area = null;
       $("viewer").classList.remove("capture-mode");
     }
 
@@ -555,6 +575,7 @@
     }
 
     function undoPoint() {
+      if (tg.area) return slab.undo();
       if (tg.cal) return tg.cal.pts.pop(), ctx.drawAll(), ctx.sync();
       const d = tg.draft;
       const last = d && d.order.pop();
@@ -577,6 +598,7 @@
     async function commitDraft() {
       await tg.running;
       const d = tg.draft;
+      if (tg.area) return slab.commit();
       if (!d) {
         if (tg.placing) endModes(), ctx.sync();
         return true;
@@ -645,7 +667,7 @@
 
     /** Đọc điểm bắt của trang. Đọc không được thì vẫn đặt tay được, nhưng phải nói là không bắt điểm. */
     async function loadEnds(cal) {
-      const { page } = cal;
+      const { page } = cal; // bản đặt tỷ lệ, hoặc bản vẽ sàn: cùng có page, ends, why
       cal.ends = null;
       cal.why = "";
       ctx.sync();
@@ -657,7 +679,7 @@
       } catch (err) {
         cal.why = tr("Không đọc được nét vẽ nên không bắt điểm được ({msg}). Hãy phóng to rồi bấm thật sát.", { msg: err.message });
       }
-      if (tg.cal !== cal || cal.page !== page) return;
+      if ((tg.cal !== cal && tg.area !== cal) || cal.page !== page) return;
       cal.ends = ends;
       ctx.sync();
     }
@@ -671,7 +693,7 @@
         if (tg.cal !== c || c.page !== page) return;
       }
       if (!c.ends || c.pts.length >= 4) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
-      const hit = Vol.snap(c.ends, x, y, Math.min(8, 12 / state.scale), 2 / state.scale);
+      const hit = Vol.snap(c.ends, x, y, Math.min(8, 12 / state.scale), 1 / state.scale); // 2 px thì ở mức phóng tối đa 500% vẫn không tách được hai nét cách 0,57 pt
       if (hit === "many") return toast(tr("Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
       c.pts.push(hit ? { x: hit[0], y: hit[1], snap: true } : { x, y, snap: false });
       if (c.pts.length === 2 && !$("tg-cal-a").value) $("tg-cal-a").focus();
@@ -820,6 +842,7 @@
         if (!s.ok) out.push(tr("Tỷ lệ trang {p} không còn dùng được (hình đã bị dời hoặc số liệu hỏng). Hãy đặt lại.", { p: s.page }));
         else if (Math.abs(s.dev) > Vol.WARN_DEV) out.push(tr("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p: s.page, d: Core.pctText(s.dev, sep()) }));
       }
+      if (Core.doubleSlab(tg.tags.filter((t) => t.kind !== "slab"), tg.set.rule) && slabOk()) out.push(tr("Cột tính đến mặt sàn mà sàn tính đủ diện tích: phần cột trong chiều dày sàn bị tính hai lần."));
       if (tg.set.locked) out.push(tr("Cao độ tầng trong file không đọc được (hỏng, hoặc do bản Nabu mới hơn ghi) nên được giữ nguyên."));
       const moved = tg.tags.filter((t) => t.moved);
       if (moved.length) out.push(tr("{list}: hình của tag đã bị phần mềm khác dời đi, không còn nằm đúng điểm đếm.", { list: moved.map(label).join(", ") }));
@@ -830,11 +853,13 @@
       return out;
     }
 
+    const slabOk = () => tg.tags.some((t) => t.kind === "slab" && Vol.quantity(t).state === "ok");
     const label = (t) => `${t.name} ${tr("tr. {p}", { p: t.page })}`;
 
     function status() {
       if (tg.busy) return tr("Đang ghi vào PDF…");
       if (tg.draft) return tr("Bấm lên bản vẽ để thêm điểm {name}, bấm vào điểm đã có để bỏ. Ctrl+Z: lùi một điểm.", { name: tg.draft.base.name });
+      if (tg.area) return slab.status();
       if (tg.placing) return tr("Bấm lên bản vẽ vào chỗ đặt góc trên bên trái của bảng. Esc để thôi.");
       if (tg.cal) {
         if (!tg.cal.ends) return tr("Đang đọc nét vẽ của trang {p}…", { p: tg.cal.page });
@@ -853,7 +878,7 @@
     }
 
     function render() {
-      const lock = tg.busy || !!tg.draft || !!tg.placing || !!tg.cal || !!tg.error || tg.bytes !== state.bytes;
+      const lock = tg.busy || !!tg.draft || !!tg.placing || !!tg.cal || !!tg.area || !!tg.error || tg.bytes !== state.bytes;
       $("tg-status").textContent = status();
       const warn = $("tg-warn");
       warn.textContent = "";
@@ -906,21 +931,26 @@
       $("tg-all").textContent = sel.length && sel.length === tg.tags.length ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả");
 
       const cur = tg.cur && byId(tg.cur.id);
-      $("tg-cur").hidden = !cur || !!tg.draft;
+      const region = cur && cur.pts[tg.cur.k];
+      $("tg-cur").hidden = !cur || !!tg.draft || !!tg.area;
       if (cur) $("tg-pos").textContent = `${cur.name} · ${tg.cur.k + 1}/${cur.pts.length}`;
-      $("tg-drop").disabled = lock;
+      $("tg-drop").disabled = $("tg-drop-area").disabled = $("tg-unhole").disabled = lock;
+      $("tg-drop").hidden = !!(region && region.ring);
+      $("tg-drop-area").hidden = !$("tg-drop").hidden;
+      $("tg-unhole").hidden = !(region && region.holes && region.holes.length);
 
       $("tg-draft").hidden = !tg.draft;
       $("tg-done").textContent = tr("Xong ({n})", { n: draftCount() });
       $("tg-done").disabled = $("tg-cancel").disabled = tg.busy;
-      $("tg-newbar").hidden = !!tg.draft;
+      $("tg-newbar").hidden = !!tg.draft || !!tg.area;
+      slab.render(lock);
       $("tg-new").disabled = $("tg-new-name").disabled = lock;
 
       renderForm(sel, lock);
 
       renderScale(lock);
 
-      $("tg-table").disabled = tg.busy || !!tg.draft || !!tg.cal || !tg.tags.length || tg.bytes !== state.bytes;
+      $("tg-table").disabled = tg.busy || !!tg.draft || !!tg.cal || !!tg.area || !tg.tags.length || tg.bytes !== state.bytes;
       $("tg-table").classList.toggle("active", !!tg.placing);
       $("tg-scope").disabled = lock;
       $("tg-rebuild").hidden = !staleTables().length;
@@ -1012,9 +1042,12 @@
     /** Chỉ hiện những ô mà cách tính đang chọn cần tới. */
     function showCalc() {
       const v = $("tg-calc").value;
+      const sel = selected();
+      const flat = sel.length > 0 && sel.every((t) => t.kind === "slab"); // sàn chỉ có diện tích đã vẽ × chiều dày
+      for (const o of $("tg-calc").options) if (o.value === "sec" || o.value === "unit") o.hidden = flat;
       $("tg-l-sec").hidden = $("tg-from-label").hidden = v !== "sec";
       $("tg-l-unit").hidden = v !== "unit";
-      for (const k of ["h", "z0", "z1"]) $("tg-l-" + k).hidden = v !== "sec" && v !== "shape";
+      for (const k of ["h", "z0", "z1"]) $("tg-l-" + k).hidden = (v !== "sec" && v !== "shape") || (flat && k !== "h");
     }
 
     /** Cách ra con số của tag đang chọn, viết đủ để bấm máy tính lại được. */
@@ -1023,12 +1056,13 @@
       const rows = Core.summary(sel);
       const done1 = rows.filter((r) => r.state === "ok");
       const why = [...new Set(rows.filter((r) => r.state === "no").map((r) => Core.whyText(r.why, tr)))].map((w) => tr("Chưa tính: {why}.", { why: w }));
-      return [...done1.map((r) => (rows.length > 1 ? r.name + ": " : "") + Core.explain(r, tr, sep(), true) + " = " + Vol.m3Text(r.l, sep()) + " m³"), ...why].join("\n");
+      const flat = sel.length === 1 && sel[0].kind === "slab" && sel[0].k > 0 && !sel[0].moved ? slab.regionText(sel[0].pts, sel[0].k) : [];
+      return [...flat, ...done1.map((r) => (rows.length > 1 ? r.name + ": " : "") + Core.explain(r, tr, sep(), true) + " = " + Vol.m3Text(r.l, sep()) + " m³"), ...why].join("\n");
     }
 
     /** Ô thuộc tính. Đang gõ dở thì không ghi đè; đổi lựa chọn thì nạp lại hết (nếu không, chữ của tag trước sẽ ghi sang tag này). */
     function renderForm(sel, lock) {
-      $("tg-form").hidden = !sel.length || !!tg.draft;
+      $("tg-form").hidden = !sel.length || !!tg.draft || !!tg.area;
       const ids = sel.map((t) => t.id).join("|");
       if (ids !== tg.form || (tg.formSep !== sep() && !tg.touched.size)) {
         tg.form = ids;
@@ -1060,21 +1094,23 @@
       $("tg-from-label").disabled = lock;
       $("tg-apply").disabled = lock || !tg.touched.size;
       $("tg-delete").disabled = lock;
-      $("tg-points").hidden = sel.length !== 1;
-      $("tg-points").disabled = lock;
+      $("tg-points").hidden = sel.length !== 1 || sel[0].kind === "slab";
+      $("tg-more").hidden = sel.length !== 1 || sel[0].kind !== "slab";
+      $("tg-points").disabled = $("tg-more").disabled = lock;
     }
 
     /** Vẽ vào lớp sáng của trang `p` (từ 1). `box(cls, bbox, scale, pad)` là của panel. */
     function layer(p, root, box, s) {
       const d = tg.draft;
       if (tg.bytes !== state.bytes) return;
+      slab.layer(p, root, s); // trước tiên: ô sáng của cột nằm trên sàn
       for (const t of tg.tags) {
-        if (t.page !== p) continue;
+        if (t.page !== p || t.kind === "slab") continue;
         const mine = d && inDraft(t);
         t.pts.forEach((pt, k) => {
           const gone = d && d.order.some((o) => o.id === t.id && o.k === k);
           const cur = !d && tg.cur && tg.cur.id === t.id && tg.cur.k === k;
-          const n = box("tk-hl tag" + (gone ? " off" : "") + (cur ? " current" : "") + (d ? (mine ? "" : " dim") : tg.sel.has(t.id) ? " sel" : ""), pt.bbox, s, 2);
+          const n = box("tk-hl tag" + (gone ? " off" : "") + (cur ? " current" : "") + (tg.area ? " dim" : d ? (mine ? "" : " dim") : tg.sel.has(t.id) ? " sel" : ""), pt.bbox, s, 2);
           n.dataset.tag = t.id;
           n.dataset.k = k;
           n.style.setProperty("--tag", t.color);
@@ -1128,7 +1164,8 @@
 
     function onPageClick(page, x, y) {
       if (tg.busy) return;
-      if (tg.cal) calClick(page, x, y);
+      if (tg.area) slab.click(page, x, y);
+      else if (tg.cal) calClick(page, x, y);
       else if (tg.placing) placeTable(page, x, y);
       else if (tg.draft) draftClick(page, x, y);
     }
@@ -1164,10 +1201,13 @@
         [tr("Làm tròn"), tr("Bê tông làm tròn từng dòng đến 0,001 m³ rồi cộng.")],
         [tr("Bê tông cột"), rule[0]],
         [tr("Không trừ"), rule[1]],
+        ...(slabOk() ? [[tr("Sàn"), tr("Sàn: diện tích trong đường bao trừ các lỗ đã vẽ, không trừ cột và dầm.")]] : []),
         ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: s.page }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
         ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.s == null ? "" : `; ${tr("sàn")} ${l.s} mm`) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
       ];
     }
+
+    const slab = window.TakeoffSlab.create({ ctx, tg, load, mutate, put, refuse, done, sep, endModes, loadEnds, finish });
 
     // ---- gắn nút -----------------------------------------------------------------------------------
 
@@ -1210,6 +1250,7 @@
       ctx.goToPage(s.page, [...at, ...at]);
     };
     $("tg-points").onclick = () => selected().length === 1 && startDraft({ ...selected()[0], sched: null });
+    $("tg-more").onclick = () => selected().length === 1 && slab.start(selected()[0], selected()[0].page);
     $("tg-new").onclick = startNew;
     $("tg-new-name").addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
@@ -1225,7 +1266,7 @@
     };
     $("tg-rows").onclick = (e) => {
       const row = e.target.closest("[data-tag]");
-      if (!row || tg.busy || tg.draft) return;
+      if (!row || tg.busy || tg.draft || tg.area) return;
       const id = row.dataset.tag;
       if (e.target.type === "checkbox") {
         tg.sel.has(id) ? tg.sel.delete(id) : tg.sel.add(id);
@@ -1243,7 +1284,8 @@
     };
     $("tg-prev").onclick = () => tg.cur && goPoint(tg.cur.id, tg.cur.k - 1);
     $("tg-next").onclick = () => tg.cur && goPoint(tg.cur.id, tg.cur.k + 1);
-    $("tg-drop").onclick = dropPoint;
+    $("tg-drop").onclick = $("tg-drop-area").onclick = dropPoint;
+    $("tg-unhole").onclick = dropHole;
     $("tg-table").onclick = () => startPlacing(null);
     $("tg-rebuild").onclick = () => mutate(async () => "tables"); // write() tự dựng lại bảng nào đã cũ
     $("tg-tables").onclick = (e) => {
@@ -1262,14 +1304,16 @@
 
     return {
       get picking() {
-        return !!(tg.draft || tg.placing || tg.cal);
+        return !!(tg.draft || tg.placing || tg.cal || tg.area);
       },
       get pending() {
-        return draftCount();
+        return draftCount() + slab.count();
       },
       get adding() {
-        return !!tg.draft;
+        return !!(tg.draft || tg.area);
       },
+      enter: () => (tg.area ? slab.enter() : finish()),
+      escape: () => (tg.area ? slab.escape() : finish()),
       /** Đang đặt tỷ lệ và đã bấm điểm: Ctrl+Z lùi một điểm. */
       get measuring() {
         return !!(tg.cal && tg.cal.pts.length);

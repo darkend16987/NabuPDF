@@ -680,7 +680,7 @@
       tk.swallow = false;
       return;
     }
-    const hl = e.target.closest && e.target.closest(".tk-hl");
+    const hl = e.target.closest && e.target.closest(".tk-hl, .tk-area");
     if (!hl) return;
     if (hl.dataset.tag) return tags.onLayerClick(hl);
     const id = hl.dataset.id;
@@ -920,7 +920,7 @@
         return;
       }
       if (e.key !== "Escape") return;
-      if (tags.adding) tags.finish();
+      if (tags.adding) tags.escape();
       else if (tags.picking) tags.stopPlacing();
       else if (tk.pick) setPick(null);
       else if ($("tk-panel").contains(document.activeElement)) close();
@@ -936,7 +936,7 @@
     const k = e.key.toLowerCase();
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && k === "z" && !typing) tags.undoPoint();
-    else if (e.key === "Enter" && !typing && !(document.activeElement && document.activeElement.tagName === "BUTTON")) tags.finish();
+    else if (e.key === "Enter" && !typing && !(document.activeElement && document.activeElement.tagName === "BUTTON")) tags.enter();
     else if (e.key === "Delete" && !typing) void 0;
     // Zoom chạy bình thường; Lưu và Mở là phím tắt của menu gốc, tự gọi finish() hoặc hỏi.
     else if (ctrl && !typing && !["=", "+", "-", "_", "0", "s", "o", "control", "c"].includes(k)) toast(tr(MARKING), "bad");
@@ -945,7 +945,7 @@
     e.stopImmediatePropagation();
     return true;
   }
-  const MARKING = "Bấm Xong để ghi các điểm vừa đánh dấu trước đã.";
+  const MARKING = "Bấm Xong để ghi phần vừa đánh dấu trước đã.";
 
   // Còn điểm chưa ghi thì nút của phần khác (xoay, xoá trang, hoàn tác, ký…) chưa bấm được: chúng đổi tài liệu ngay
   // dưới bản nháp. Bản vẽ, bảng này, hộp thoại và các nút zoom vẫn dùng bình thường.
