@@ -823,8 +823,8 @@
               "Members with missing data are listed as **not computed** with the reason, never counted as 0. Check that line before using the total."
             ),
             T(
-              "Bê tông cột tính **đến đáy dầm**: khai mỗi tầng một dòng như `Tầng 2 = 3,600; dầm 450`, nhập cột bằng hai cao độ, app trừ dầm ở từng tầng và chia bê tông theo tầng. Chiều cao dầm tính từ mặt sàn; tầng không có dầm thì gõ `dầm 0`. Cột có dầm khác các cột còn lại thì nhập thẳng chiều cao, app tính đúng số đó.",
-              "Column concrete is taken **to the beam soffit**: enter one line per floor such as `Floor 2 = 3.600; beam 450` and give columns two levels. The app deducts the beam at each floor and splits concrete by floor. Beam depth is measured from the slab top; type `beam 0` where there is no beam. For a column with different beams, enter its height directly and it is used as typed."
+              "Bê tông cột tính **đến đáy sàn**: khai mỗi tầng một dòng như `Tầng 2 = 3,600; sàn 120`, nhập cột bằng hai cao độ, app trừ sàn ở từng tầng và chia bê tông theo tầng. Tầng không có sàn thì gõ `sàn 0`. Cách này đi cùng sàn tính đủ diện tích và dầm đo thông thủy giữa hai mặt cột. Hồ sơ phải tính phần giao cột–dầm vào dầm thì chọn **đến đáy dầm** và khai thêm `dầm 450`, chiều cao dầm tính từ mặt sàn. Cột khác các cột còn lại thì nhập thẳng chiều cao, app tính đúng số đó.",
+              "Column concrete is taken **to the slab soffit**: enter one line per floor such as `Floor 2 = 3.600; slab 120` and give columns two levels. The app deducts the slab at each floor and splits concrete by floor. Type `slab 0` where there is no slab. This goes with slabs measured over their full area and beams measured clear between column faces. If the column–beam joint must be measured with the beam, choose **to the beam soffit** and add `beam 450`, measured from the slab top. For a column that differs from the others, enter its height directly and it is used as typed."
             ),
           ],
         },

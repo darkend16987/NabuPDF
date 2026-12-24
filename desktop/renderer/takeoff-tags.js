@@ -46,7 +46,7 @@
       tags: [],
       tables: [],
       scales: [],
-      set: { levels: [], rule: "beam", locked: false },
+      set: { levels: [], rule: "under", locked: false },
       unread: [],
       error: null,
       loadSeq: 0,
@@ -81,7 +81,7 @@
       tg.form = "";
     }
 
-    const NOTHING = () => ({ tags: [], tables: [], scales: [], set: { levels: [], rule: "beam", locked: false }, unread: [] });
+    const NOTHING = () => ({ tags: [], tables: [], scales: [], set: { levels: [], rule: "under", locked: false }, unread: [] });
 
     function forget() {
       tg.loadSeq++;
@@ -752,9 +752,9 @@
     async function saveSettings() {
       const got = Vol.parseLevels($("tg-levels").value);
       if (got.bad) {
-        toast(got.why === "beam"
-          ? tr("Chiều cao dầm chưa đúng: {line}. Gõ bằng mm, từ 100 trở lên và nhỏ hơn chiều cao tầng; không có dầm thì gõ 0.", { line: got.bad })
-          : tr("Dòng này chưa đúng hoặc bị trùng: {line}. Mỗi dòng một tầng, ví dụ: Tầng 2 = 3,600; dầm 450", { line: got.bad }), "bad");
+        toast(got.why
+          ? tr("Chiều dày sàn hoặc chiều cao dầm chưa đúng: {line}. Gõ bằng mm, sàn từ 50, dầm từ 100, nhỏ hơn chiều cao tầng; không có thì gõ 0.", { line: got.bad })
+          : tr("Dòng này chưa đúng hoặc bị trùng: {line}. Mỗi dòng một tầng, ví dụ: Tầng 2 = 3,600; sàn 120; dầm 450", { line: got.bad }), "bad");
         return;
       }
       const set = { levels: got.levels, rule: $("tg-rule").value };
@@ -1003,7 +1003,7 @@
       const shown = JSON.stringify(tg.set);
       if (tg.setShown !== shown) {
         tg.setShown = shown;
-        $("tg-levels").value = tg.set.levels.map((l) => Vol.levelLine(l, tr("dầm"), sep())).join("\n");
+        $("tg-levels").value = tg.set.levels.map((l) => Vol.levelLine(l, tr("dầm"), sep(), tr("sàn"))).join("\n");
         $("tg-rule").value = tg.set.rule;
       }
       for (const id of ["tg-levels", "tg-rule", "tg-levels-save"]) $(id).disabled = lock || tg.set.locked;
@@ -1154,14 +1154,18 @@
     function concreteInfo() {
       const c = Core.concrete(tg.tags);
       if (!c) return [];
-      const slab = tg.set.rule === "slab";
+      const rule = {
+        under: [tr("đến đáy sàn; chiều dày sàn khai theo từng tầng"), tr("phần đầu cọc ngàm vào đài; sàn và dầm, với cấu kiện nhập thẳng chiều cao")],
+        beam: [tr("đến đáy dầm; chiều cao dầm khai theo từng tầng"), tr("phần đầu cọc ngàm vào đài; sàn và dầm, với cấu kiện nhập thẳng chiều cao")],
+        slab: [tr("đến mặt sàn, gồm cả phần nằm trong dầm"), tr("phần đầu cọc ngàm vào đài")],
+      }[tg.set.rule];
       return [
         [tr("Bê tông"), tr("đã tính {a} cấu kiện, chưa tính {b}, không tính {c}", { a: c.done, b: c.left, c: c.off })],
         [tr("Làm tròn"), tr("Bê tông làm tròn từng dòng đến 0,001 m³ rồi cộng.")],
-        [tr("Bê tông cột"), slab ? tr("đến mặt sàn, gồm cả phần nằm trong dầm") : tr("đến đáy dầm; chiều cao dầm khai theo từng tầng")],
-        [tr("Không trừ"), slab ? tr("phần đầu cọc ngàm vào đài") : tr("phần đầu cọc ngàm vào đài; dầm, với cấu kiện nhập thẳng chiều cao")],
+        [tr("Bê tông cột"), rule[0]],
+        [tr("Không trừ"), rule[1]],
         ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: s.page }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
-        ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
+        ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.s == null ? "" : `; ${tr("sàn")} ${l.s} mm`) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
       ];
     }
 

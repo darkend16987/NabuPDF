@@ -203,7 +203,7 @@ async function fixture() {
     await field("tg-z1", "+7,200");
     await apply();
     expect(/đỉnh cột không trùng tầng nào/.test(await text("tg-warn")) && (await read()).l === 8316, `U5 chưa khai tầng và dầm thì chưa ra số: ${await text("tg-warn")}`);
-    expect((await page.eval(`document.getElementById("tg-rule").value`)) === "beam", "U5 mặc định tính đến đáy dầm");
+    expect((await page.eval(`document.getElementById("tg-rule").value`)) === "under", "U5 mặc định tính đến đáy sàn");
     await field("tg-rule", "slab");
     await page.click("#tg-levels-save");
     await quiet();
@@ -253,11 +253,18 @@ async function fixture() {
     await field("tg-rule", "beam");
     await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6; dầm 45\nMái = 7,2; dầm 600");
     await page.click("#tg-levels-save");
-    expect(/Chiều cao dầm chưa đúng: Tầng 2/.test(await toast()), `U9 dầm gõ theo cm thì từ chối: ${await toast()}`);
+    expect(/chiều cao dầm chưa đúng: Tầng 2/.test(await toast()), `U9 dầm gõ theo cm thì từ chối: ${await toast()}`);
     await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6\nMái = 7,2; dầm 600");
     await page.click("#tg-levels-save");
     await quiet();
     expect((await read()).l === 8316 && /chưa khai chiều cao dầm ở Tầng 2: C-1/.test(await text("tg-warn")), `U9 thiếu chiều cao dầm thì nói đích danh tầng: ${await text("tg-warn")}`);
+    // Đến đáy sàn: 0,352 × (7,9 − 0,12 − 0,15) = 2,68576
+    await field("tg-rule", "under");
+    await field("tg-levels", "Tầng 1 = 0; sàn 0; dầm 0\nTầng 2 = 3,6; sàn 120; dầm 450\nMái = 7,2; sàn 150; dầm 600");
+    await page.click("#tg-levels-save");
+    await quiet();
+    expect((await read()).l === 8316 + 2686, `U9 đến đáy sàn: ${(await read()).l}`);
+    await field("tg-rule", "beam");
     await field("tg-levels", "Tầng 1 = 0; dầm 0\nTầng 2 = 3,6; dầm 450\nMái = 7,2; dầm 600");
     await page.click("#tg-levels-save");
     await quiet();

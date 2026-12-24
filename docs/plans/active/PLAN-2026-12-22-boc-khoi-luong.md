@@ -335,7 +335,7 @@ Mỗi đợt dùng được độc lập, có commit riêng và có thể dừng
 | Q4 | Có vào bản Lite không? | Có, trừ phần đọc nhãn dạng nét và đợt 6 | Bản Lite đếm theo hình, gõ tên bằng tay |
 | ~~Q5~~ | Miễn phí hay trả phí? | **Đã chốt 2026-12-23: miễn phí** | Gỡ khoá ở nút và hàm; các mục khác của Công cụ ▾ khoá riêng từng mục |
 | ~~Q6~~ | Làm tròn: từng dòng rồi cộng, hay cộng rồi làm tròn? Mấy số lẻ? | **Đã chốt 2026-12-23: từng dòng, 3 số lẻ** (mã đang làm đúng vậy) | Tổng trong mọi bảng |
-| ~~Q7~~ | Bê tông cột tính suốt qua dầm, hay chỉ tới đáy dầm? | **Đã chốt 2026-12-23: đến đáy dầm**, theo khoản 5.4 Phụ lục VI Thông tư 13/2021 (bản hợp nhất 37/VBHN-BXD 2026): cùng mác và không đúc riêng thì phần giao cột–dầm đo vào dầm, phần nằm trong tấm sàn đo vào sàn. App trừ dầm theo từng tầng, xem §14 | Lệch khoảng 13% trên hồ sơ mẫu (1,267 / 9,962 m³) |
+| ~~Q7~~ | Bê tông cột tính suốt qua dầm, hay chỉ tới đáy dầm? | **Đổi 2026-12-24: đến đáy sàn**, theo quy ước công ty (HANDOFF §5c); đến đáy dầm còn là lựa chọn. Trước đó chốt 2026-12-23: đến đáy dầm, theo khoản 5.4 Phụ lục VI Thông tư 13/2021 (bản hợp nhất 37/VBHN-BXD 2026): cùng mác và không đúc riêng thì phần giao cột–dầm đo vào dầm, phần nằm trong tấm sàn đo vào sàn. App trừ dầm theo từng tầng, xem §14 | Lệch khoảng 13% trên hồ sơ mẫu (1,267 / 9,962 m³) |
 
 **Xin thêm:** số bóc tay cột và đài của hồ sơ mẫu (kèm tên người bóc và quy tắc họ dùng); một hồ sơ từ đơn vị khác hoặc xuất từ Revit.
 

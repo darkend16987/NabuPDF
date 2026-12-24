@@ -151,25 +151,27 @@
       else t.kwhy = !mine.length ? "scale" : mine.length > 1 ? "scales" : "skew";
     }
     const set = readSettings(doc);
-    if (set.rule === "beam") for (const t of tags) t.levels = set.levels; // quantity() dựa vào đây để trừ dầm
+    if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
     return { tags, tables, scales, set, unread };
   }
 
-  /** { levels: [{ name, z mm, d mm? }], rule: "beam" | "slab" }; chưa ghi gì là "beam" (chủ dự án chốt 2026-12-23). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
+  const RULES = ["under", "beam", "slab"];
+
+  /** { levels: [{ name, z, s?, d? }] mm, rule }: cột tính đến đáy sàn ("under"), đáy dầm hay mặt sàn ("slab"); chưa ghi gì là "under" (chủ dự án chốt 2026-12-24). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
   function readSettings(doc) {
-    const out = { levels: [], rule: "beam", locked: false };
+    const out = { levels: [], rule: RULES[0], locked: false };
     if (!doc.catalog.get(KEY)) return out;
     const d = payload(doc, doc.catalog);
-    const good = d && d.v === VERSION && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z));
-    const levels = good && d.levels.map((l) => ({ name: str(l.name), z: l.z, ...(l.d == null ? null : { d: l.d }) })).sort((a, b) => a.z - b.z);
+    const good = d && d.v === VERSION && RULES.includes(d.rule) && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z));
+    const levels = good && d.levels.map((l) => ({ name: str(l.name), z: l.z, ...(l.s == null ? null : { s: l.s }), ...(l.d == null ? null : { d: l.d }) })).sort((a, b) => a.z - b.z);
     if (!good || !levels.every((_, i) => Vol.fits(levels, i))) return { ...out, locked: true };
-    return { levels, rule: d.rule === "slab" ? "slab" : "beam", locked: false };
+    return { levels, rule: d.rule, locked: false };
   }
 
   // ---- ghi ----------------------------------------------------------------------
 
   function writeSettings(doc, set) {
-    if (!set.levels.length && set.rule === "beam") doc.catalog.delete(KEY);
+    if (!set.levels.length && set.rule === RULES[0]) doc.catalog.delete(KEY);
     else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule })));
   }
 

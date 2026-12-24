@@ -107,9 +107,9 @@ check("E3c cột tròn chia tầng cũng giữ π: hai nửa cộng lại đúng
 check("E4 chênh do làm tròn được nêu, không giấu", F(thin), [[["Tầng 1", "C-1", 1, 1], ["Tầng 2", "C-1", 1, 1]], -1]);
 check("E5 chưa khai cao độ tầng thì không bịa ra tầng", V.byFloor([T(8, { z0: "0.000", z1: "7.500" })], [], 5280, (t) => t.name).rows.map((r) => [r.floor, r.l]), [["", 5280]]);
 
-// ---- R. bê tông cột đến đáy dầm (khoản 5.4 Phụ lục VI TT 13/2021) ------------------------------------------------
+// ---- R. bê tông cột đến đáy dầm, theo khoản 5.4 Phụ lục VI TT 13/2021 (lựa chọn) ------------------------------------
 const LB = V.parseLevels("Tầng 1 = 0; dầm 0\nTầng 2 = 3,9; dầm 450\nTầng 3 = 7,2 dầm 450 mm\nTầng 4 = 10,5m, dầm 450\nMái = 13,45; beam 450").levels;
-const B = (n, m) => T(n, { levels: LB, ...m });
+const B = (n, m) => T(n, { levels: LB, rule: "beam", ...m });
 const FB = (tags) => { const f = V.byFloor(tags, LB, C.concrete(tags).l, (t) => C.tagKey(t.name)); return [f.rows.map((r) => [(r.below ? "<" : "") + r.floor, r.l]), f.diff]; };
 check("R1 dòng cao độ kèm chiều cao dầm", LB.map((l) => [l.name, l.z, l.d]), [["Tầng 1", 0, 0], ["Tầng 2", 3900, 450], ["Tầng 3", 7200, 450], ["Tầng 4", 10500, 450], ["Mái", 13450, 450]]);
 check("R2 dầm gõ theo cm, âm, cao hơn tầng, quá 5 m", ["T2 = 3,9; dầm 45", "T2 = 3,9; dầm -450", "T1 = 0\nT2 = 3; dầm 3000", "T2 = 9; dầm 6000", "T2 = 3,9; dầm"].map((s) => { const r = V.parseLevels(s); return [!!r.bad, r.why]; }), [[true, "beam"], [true, undefined], [true, "beam"], [true, "beam"], [true, undefined]]);
@@ -126,18 +126,36 @@ check("R10 cột tính theo hình cũng trừ: 2 m² × 2,85 = 5,7", l(B(1, { ca
 check("R11 nhập thẳng chiều cao thì đúng số đã gõ, kể cả kèm một cao độ", [l(B(1, { h: "3300" })), l(B(1, { h: "3300", z0: "3.900" }))], [290, 290]);
 check("R12 hai cao độ kèm chiều cao khớp thì vẫn trừ, không thành lối đi vòng", l(B(1, { h: "3300", z0: "3.900", z1: "7.200" })), 251);
 const half = V.parseLevels("T1 = 0; dầm 0\nT2 = 3,6\nT3 = 7,2\nT4 = 10,8; dầm 600").levels;
-check("R13 tầng đi qua chưa khai dầm: nêu đích danh, không coi là 0", l(T(1, { levels: half, z0: "-1.000", z1: "10.800" })), "beam:T2, T3");
-check("R13b tầng ở chân cột chưa khai dầm thì không hỏi: 0,088 × (3,6 − 0,45) = 0,2772", l(T(1, { levels: V.parseLevels("T1 = 0\nT2 = 3,6; dầm 450").levels, z0: "0.000", z1: "3.600" })), 277);
-check("R14 đỉnh cột không trùng tầng nào, hoặc chưa khai tầng: không ra số", [l(B(1, { z0: "0.000", z1: "3.450" })), l(T(1, { levels: [], z0: "0.000", z1: "3.900" }))], ["top", "top"]);
+check("R13 tầng đi qua chưa khai dầm: nêu đích danh, không coi là 0", l(B(1, { levels: half, z0: "-1.000", z1: "10.800" })), "beam:T2, T3");
+check("R13b tầng ở chân cột chưa khai dầm thì không hỏi: 0,088 × (3,6 − 0,45) = 0,2772", l(B(1, { levels: V.parseLevels("T1 = 0\nT2 = 3,6; dầm 450").levels, z0: "0.000", z1: "3.600" })), 277);
+check("R14 đỉnh cột không trùng tầng nào, hoặc chưa khai tầng: không ra số", [l(B(1, { z0: "0.000", z1: "3.450" })), l(B(1, { levels: [], z0: "0.000", z1: "3.900" }))], ["top", "top"]);
 check("R15 cả đoạn nằm trong dầm", l(B(1, { z0: "3.500", z1: "3.900" })), "inbeam");
-check("R16 mỗi lý do đều có câu giải thích", ["beam:T2, T3", "top", "inbeam"].map((w) => C.whyText(w, same)), ["chưa khai chiều cao dầm ở T2, T3", "đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ dầm nào", "cả đoạn cột nằm trong dầm"]);
+check("R16 mỗi lý do đều có câu giải thích", ["beam:T2, T3", "top", "inbeam"].map((w) => C.whyText(w, same)), ["chưa khai chiều cao dầm ở T2, T3", "đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ sàn, dầm nào", "cả đoạn cột nằm trong sàn hoặc dầm"]);
 const cap6 = B(6, { name: "ĐC-1", h: "700", z1: "" });
 const beamNote = { rule: "beam", dev: [] };
-check("R17 ghi chú dưới bảng nói đúng cái gì được trừ, cái gì không", C.noteText([c8, cap6, B(2, { name: "X", z0: "0.000", z1: "1.000" }), B(3, { name: "Y", calc: "unit", unit: "1" })], beamNote, same, ","), ["Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng.", "6 cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ dầm."]);
+check("R17 ghi chú dưới bảng nói đúng cái gì được trừ, cái gì không", C.noteText([c8, cap6, B(2, { name: "X", z0: "0.000", z1: "1.000" }), B(3, { name: "Y", calc: "unit", unit: "1" })], beamNote, same, ","), ["Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng.", "6 cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm."]);
 check("R18 đổi chiều cao dầm thì bảng cũ phải dựng lại", C.tableSig([c8], 1, "all", beamNote) !== C.tableSig([{ ...c8, levels: LB.map((x) => ({ ...x, d: x.d && 400 })) }], 1, "all", beamNote), true);
 {
   const x = C.tagExportTables([c8, cap6], { t: same, sep: ",", levels: LB, info: [] });
   check("R19 Excel: chiều cao đã trừ, nên diện tích × chiều cao = m³", x[0].rows.map((r) => [r[0], r[13], r[14], r[15], r[16], Math.round(r[12] * r[15] * 1000)]), [["C-1", -0.7, 13.45, 12.35, 8.694, 8694], ["ĐC-1", null, null, 0.7, 0.37, 370]]);
+}
+
+// ---- S. bê tông cột đến đáy sàn (mặc định): sàn tính đủ diện tích, dầm đo thông thủy ------------------------------------
+{
+  const LS = V.parseLevels("Tầng 1 = 0; sàn 0\nTầng 2 = 3,9; sàn 120; dầm 450\nTầng 3 = 7,2; dầm 450; sàn 120\nTầng 4 = 10,5; sàn 120 mm\nMái = 13,45; slab 120").levels;
+  const U = (n, m) => T(n, { levels: LS, rule: "under", ...m });
+  check("S1 sàn và dầm khai trên cùng dòng, thứ tự nào cũng được", LS.map((x) => [x.z, x.s, x.d]), [[0, 0, undefined], [3900, 120, 450], [7200, 120, 450], [10500, 120, undefined], [13450, 120, undefined]]);
+  check("S2 viết ra rồi đọc lại ra chính nó", [["dầm", ",", "sàn"], ["beam", ".", "slab"]].map(([b, s, w]) => JSON.stringify(V.parseLevels(LS.map((x) => V.levelLine(x, b, s, w)).join("\n")).levels) === JSON.stringify(LS)), [true, true]);
+  check("S3 sàn gõ theo cm, dày hơn tầng, khai hai lần; tên tầng có chữ sàn thì không nhầm", ["T2 = 3; sàn 12", "T1 = 0\nT2 = 3; sàn 3000", "T2 = 3; sàn 120; sàn 150", "Sàn 2 = 3,6"].map((s) => { const r = V.parseLevels(s); return r.bad ? r.why : r.levels[0]; }), ["slab", "beam", "slab", { name: "Sàn 2", z: 3600 }]);
+  const c = U(8, { z0: "0.000", z1: "13.450" });
+  check("S4 như bảng bóc tay: 0,704 × (13,45 − 0,12 × 4) = 9,13088", l(c), 9131);
+  check("S5 người đọc thấy phép trừ", C.explain(C.summary([c])[0], same, ",", true), "8 × 220x400 mm × (13,45 − 0,48) m");
+  // 0,704 × (3,9 − 0,12) = 2,66112; × (3,3 − 0,12) = 2,23872 (hai tầng); × (2,95 − 0,12) = 1,99232
+  check("S6 sàn trừ vào tầng nằm dưới nó", (() => { const f = V.byFloor([c], LS, 9131, (t) => t.name); return [f.rows.map((r) => r.l), f.diff]; })(), [[2661, 2239, 2239, 1992], 0]);
+  check("S7 chưa khai chiều dày sàn thì nêu đích danh, dù đã khai dầm", [l(U(1, { levels: LB, z0: "0.000", z1: "7.200" })), C.whyText("slab:T2", same)], ["slab:Tầng 2, Tầng 3", "chưa khai chiều dày sàn ở T2"]);
+  check("S8 cột rộng hơn dầm không bị sót: 0,16 × (3,3 − 0,12) = 0,5088", l(U(1, { sec: "400x400", z0: "3.900", z1: "7.200" })), 509);
+  check("S9 ghi chú dưới bảng", C.noteText([c, cap6], { rule: "under", dev: [] }, same, ","), ["Bê tông cột tính đến đáy sàn: đã trừ chiều dày sàn ở từng tầng.", "6 cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm."]);
+  check("S10 đổi quy tắc thì bảng cũ phải dựng lại", C.tableSig([c], 1, "all", { rule: "under", dev: [] }) !== C.tableSig([{ ...c, rule: "beam", levels: LS.map((x) => ({ ...x, d: 120 })) }], 1, "all", { rule: "beam", dev: [] }), true);
 }
 
 // ---- F. tỷ lệ và bắt điểm ----------------------------------------------------------------------------------------------

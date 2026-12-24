@@ -32,7 +32,10 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | Thứ tự | Cột, móng trước; sau đó **sàn, tường** |
 | Giá | **Miễn phí**, cả nút lẫn hàm |
 | Làm tròn | **Từng dòng**, 3 số lẻ, rồi mới cộng |
-| Bê tông cột | **Đến đáy dầm** |
+| Bê tông cột (2026-12-24) | **Đến đáy sàn** theo quy ước công ty (§5c), thay "đến đáy dầm" ngày 2026-12-23; đáy dầm còn là lựa chọn |
+| Vách, tường (2026-12-23) | **Vách bê tông trước, tường xây sau**; ra cả m, m² và m³ |
+| Cửa (2026-12-23) | Nhập kích thước và số lượng từng loại cửa, **trừ theo từng diện tường/vách** |
+| Dầm (2026-12-23) | Phần riêng, làm **ngay sau sàn** |
 | Giao diện | Thiết kế theo người dùng Nabu; không sao chép giao diện, tên gọi hay định dạng riêng của phần mềm trong hai video tham khảo |
 
 **Đang làm theo đề xuất, chưa được xác nhận riêng:** Q3 (lưu trong chính file PDF) và Q4 (có trong bản Lite, trừ phần đọc nhãn dạng nét).
@@ -58,6 +61,8 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 
 Nghiệm thu theo phương án: hình chuẩn sai dưới 0,01% khi đỉnh chính xác; bản vẽ thật lệch tối đa 0,5% chiều dài và 1% diện tích; hình tự cắt bị từ chối.
 
+> Thứ tự dưới đây **đã được thay** bằng thứ tự ở §5b.
+
 Đợt này gộp nhiều việc. **Đề xuất chia ba phần, mỗi phần dùng được riêng và một commit riêng** (chủ dự án chưa duyệt cách chia):
 
 1. **4a. Nhiều vùng tỷ lệ trên một trang**, X/Y riêng. Mọi phép đo sau đều dựa vào đây.
@@ -80,10 +85,66 @@ Nghiệm thu theo phương án: hình chuẩn sai dưới 0,01% khi đỉnh chí
 - Phần giao cột–dầm ⇒ đo vào **dầm**. Cột nối với tường cùng mác ⇒ đo vào **tường**.
 - Bê tông: không trừ lỗ rỗng dưới **0,1 m³**. Khối xây: không trừ khoảng trống dưới **0,25 m²**. Ván khuôn: không trừ lỗ dưới 1 m².
 
-**Cần hỏi chủ dự án trước khi viết mã đợt 4** (hỏi từng câu, kèm đề xuất):
-1. Tường là tường xây hay vách bê tông, và cần ra m, m² hay m³?
-2. Cửa: trừ bằng cách khoanh, hay nhập diện tích cửa? Có theo ngưỡng 0,25 m² không?
-3. **Dầm chưa nằm trong đợt nào**, mà phần vừa trừ khỏi cột được tính cho dầm. Không có dầm thì chưa ra tổng bê tông công trình. Thêm vào đợt 4 hay để riêng?
+**Ba câu hỏi trước đợt 4 đã có trả lời** (bảng §3).
+
+## 5b. Bảng bóc tay (nhận 2026-12-23) và điều nó đổi
+
+Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **gần đúng**, sẽ còn điều chỉnh. File là dữ liệu khách, đường dẫn ở README ngoài repo; bảng nằm ở sheet "Công trình", mỗi dòng là số lượng × dài × rộng × cao.
+
+**Đối chiếu:**
+
+| Hạng mục | Bảng tay | App / bản vẽ | Nhận xét |
+|---|---|---|---|
+| 8 đài cọc | 12,859 m³ | 11,878 m³ | Bảng dùng 3,296 m² cho ĐC-7, là diện tích **lót**; DWG 2,597. Sửa dòng đó thì ra 11,880, app lệch 0,02% |
+| Cột từ ±0.000 | 10,382 m³ | 9,279 m³ (tính tay, trừ dầm 450 ở mọi tầng) | Khác **quy ước**: bảng chỉ trừ sàn 120 mỗi tầng, cột chạy qua dầm |
+| Sàn tầng 3, 4 (chưa trừ lỗ) | 77,19 và 76,24 m² | Cộng theo kích thước ghi trên bản vẽ ra đúng hai số này | Dùng làm đáp án cho phần sàn |
+| Ô thang tầng 3, 4, tum | rộng 2,265 m | 2,015; 2,015; 2,000 m | Bảng dùng số của tầng 2; sàn thiếu khoảng 0,324 m³ |
+| Dầm mái | DM-1, DM-2 mỗi loại 1 dầm, ghi 22x35 | Bản vẽ có DM-1 đến DM-4, 220x400, thống kê 4/2/1 | Có thể do khác phiên bản bản vẽ; cần hỏi |
+
+**Cách người bóc làm, app phải theo được:**
+- **Sàn:** diện tích phủ bì × chiều dày, trừ từng lỗ; không trừ cột. Trừ cả lỗ kỹ thuật 0,025 m³ dù quy định cho bỏ qua lỗ dưới 0,1 m³, nên app trừ mọi lỗ người dùng vẽ và không tự bỏ. Chu vi cũng được dùng (ván khuôn bo sàn 37,96 m).
+- **Dầm:** dài thông thủy giữa mặt cột × rộng × (cao − chiều dày sàn).
+- **Tường:** mỗi diện tường một dòng (tầng, trục, dài, dày, cao), ngay dưới là các dòng trừ cửa theo mã. Chiều cao đổi theo diện: 3,15 khi có dầm 450 phía trên, 3,48 khi chỉ có sàn. Cùng diện đó dùng lại cho m² trát một hoặc hai mặt.
+- **Thành bể bê tông:** dài theo tim × dày × cao. Vách khép kín phải đo theo tim, đo mép ngoài thì tính trùng góc.
+
+**Quy ước cột và dầm phải đi thành cặp.** Cột đến đáy dầm thì dầm đo suốt qua cột; cột đến đáy sàn thì dầm đo thông thủy. Trộn hai kiểu thì thừa hoặc thiếu phần nút, khoảng 1,10 m³ ở công trình này. Tùy chọn `slab` hiện có tính cột đến **mặt** sàn, nên cộng với sàn phủ bì là tính trùng phần cột trong sàn. **Đề xuất đã đổi sau khi có quy ước công ty, xem §5c.**
+
+**Nhiều tỷ lệ một trang tụt ưu tiên.** Mọi mặt bằng cần đo trong hai bộ đều chỉ có một tỷ lệ; hai mặt bằng trên một tờ cũng cùng 1:100. Trộn tỷ lệ chỉ gặp ở tờ chi tiết (kiến trúc trang 52, 53 theo chữ ghi) và hình cắt nhỏ cạnh mặt bằng kết cấu. Khi chưa có vùng tỷ lệ, sàn/dầm/vách vẫn dùng tỷ lệ trang như cột.
+
+**Hồ sơ mẫu chưa thấy vách bê tông** ngoài thành bể: bảng không có dòng vách, các mặt bằng kết cấu trang 16–22 không có vách. Cần một hồ sơ có vách (nhà có thang máy hoặc tầng hầm) để nghiệm thu phần đó.
+
+**Thứ tự đề xuất mới (chờ duyệt):** 4a sàn → 4b dầm → 4c vách bê tông, kèm danh mục cửa → 4d tường xây, lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
+
+**Nghiệm thu 4a:** diện tích phủ bì tầng 2/tum 73,98; tầng 3 77,19; tầng 4 76,24 m², lệch tối đa 1%; lỗ thang và lỗ kỹ thuật theo kích thước ghi trên bản vẽ; hình tự cắt, lỗ lòi ra ngoài hoặc chồng nhau bị từ chối; thiếu chiều dày thì "chưa tính".
+
+## 5c. Quy ước bóc tách của công ty (nhận 2026-12-24)
+
+Gói tài liệu của một bộ công cụ bóc khối lượng trên AutoCAD do chủ dự án gửi; đường dẫn ở ghi nhớ `boc-khoi-luong-plan`. Chỉ lấy **quy tắc**, không chép mã. Nguồn gốc nhất là file Excel quy ước tính toán; các file quy tắc theo cấu kiện ghi thêm quyết định từng dự án. Gói **không có bản vẽ**, nên vẫn thiếu hồ sơ có vách để nghiệm thu.
+
+| Câu hỏi | Quy ước công ty | Áp vào Nabu |
+|---|---|---|
+| Cột/vách cùng mác với dầm sàn | Cao cột trừ dày sàn; dầm trừ sàn, trừ cột; sàn tính đủ | Thêm "đến đáy sàn", **đã làm mặc định** (chủ dự án đồng ý 2026-12-24) |
+| Cột/vách khác mác | Bê tông cột từ sàn đến sàn; sàn trừ tiết diện cột | Lựa chọn thứ hai. Chọn cách này thì sàn **phải** trừ cột, không được để cả hai cùng tính |
+| Dầm × dầm | Cao hơn chạy suốt → rộng hơn → phương X | Người dùng vẽ đoạn thông thủy; app cảnh báo hai đoạn dầm chồng nhau |
+| Dày sàn | Mặt cắt chi tiết trước, rồi ghi chú trên mặt bằng | Người dùng nhập; hướng dẫn nêu thứ tự này |
+| Sàn nhiều chiều dày | Sàn chính bao toàn khối; sàn phụ cộng thêm diện tích × (dày phụ − dày chính), có thể âm | Vùng sàn phụ nằm trong sàn chính |
+| Lỗ mở | Trừ mọi lỗ, không đặt ngưỡng; ô có dấu X là lỗ, dừng ở mép dầm | Đúng như §5b |
+| Cửa trên vách | Vách tính **liền qua ô cửa** rồi trừ từng ô; phần trên cửa thuộc vách, không phải dầm | Dài vách đo qua cửa; trừ rộng × cao × dày × số cửa |
+| Cửa trên tường xây | Dài gồm đoạn qua cửa, cao trừ dầm hoặc sàn phía trên, trừ ô cửa, trừ lanh tô, bổ trụ, giằng | Như vách, thêm ô trừ bê tông chiếm chỗ |
+| Thiếu số | Không tự điền | Đúng BI-153. Bộ công cụ kia có ngoại lệ giả định cửa thang cao 2,3 m; Nabu **không** theo, thiếu thì "chưa tính" |
+| Trước khi vẽ | Khai loại, tiết diện/chiều dày, mác, tầng rồi mới đo | Màn hình đo sàn, dầm, vách đi theo thứ tự này |
+| Ô Cao trong Excel | Ghi phép tính, ví dụ `=0.45-0.12` | File xuất để công thức, người kiểm thấy số gốc |
+
+**Vì sao đổi mặc định của cột:**
+1. Bảng bóc tay và quy ước công ty làm giống hệt nhau (cột 15,94 − 5 × 0,12; dầm thông thủy × (h − 0,12); sàn đủ).
+2. "Đến đáy dầm" **sót bê tông khi cột rộng hơn dầm**: phần cột nằm trong chiều cao dầm nhưng ngoài bề rộng dầm không thuộc về ai. Cột 400x400 gặp dầm rộng 220, cao 450, sàn 120: sót 0,024 m³ mỗi nút; cột 600x600 với dầm 300: 0,059 m³. Hồ sơ mẫu không lộ ra vì cột và dầm cùng rộng 220. Mã của đợt 3 từng bị lỗi này.
+3. Tổng không đổi khi cột và dầm rộng bằng nhau; chỉ đổi phần nào nằm ở dòng cột, phần nào ở dòng dầm.
+
+Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào **dầm**. Giữ "đến đáy dầm" làm lựa chọn cho hồ sơ phải theo đúng câu chữ đó. "Đến mặt sàn" chỉ đúng khi khác mác và sàn có trừ cột.
+
+**Dầm mái:** mặt cắt chi tiết, bảng thống kê và nhãn mặt bằng đều ghi cao 400, nên dùng 220x400; bảng tay ghi 22x35 và tính DM-1 theo cao 450.
+
+**Nghiệm thu vách khi chưa có hồ sơ:** hình tự dựng có đáp án tính tay (đoạn thẳng, chữ L, lõi kín có hai cửa) và thành bể ở bảng bóc tay (7,8 × 0,2 × 1,85 = 2,886 m³). Vẫn cần một hồ sơ thật trước khi phát hành phần vách.
 
 ## 6. Đợt 5, 6
 
@@ -92,7 +153,7 @@ Nghiệm thu theo phương án: hình chuẩn sai dưới 0,01% khi đỉnh chí
 
 ## 7. Nợ và giới hạn đã biết
 
-- **Chưa có bảng bóc tay** của người trong nghề. Mọi đối chiếu đến giờ là với DWG và số tự tính; chiều dày đài 700, cao độ và dầm 450 là số chọn để thử.
+- **Đã có bảng bóc tay (gần đúng)**, đối chiếu ở §5b. Các số đợt 3 được chọn trước khi có bảng: chiều dày đài 700, cao độ và dầm 450 là số chọn để thử.
 - Mới thử trên **một** công trình nhỏ của một đơn vị. Chưa có hồ sơ Revit hay nhà cao tầng.
 - Ghép trang của file B vào file A thì cột của B bị trừ theo dầm của A nếu cao độ trùng; **chưa cảnh báo**.
 - "Tách thành nhiều file" không mang theo cao độ tầng, nên cột nhập bằng hai cao độ thành "chưa tính". "Tách trang" thì có mang theo.

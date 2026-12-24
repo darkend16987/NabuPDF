@@ -696,9 +696,10 @@
   /** Vì sao một tag chưa có m³. */
   function whyText(why, t) {
     if (/^beam:/.test(why)) return t("chưa khai chiều cao dầm ở {list}", { list: why.slice(5) });
+    if (/^slab:/.test(why)) return t("chưa khai chiều dày sàn ở {list}", { list: why.slice(5) });
     switch (why) {
-      case "top": return t("đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ dầm nào");
-      case "inbeam": return t("cả đoạn cột nằm trong dầm");
+      case "top": return t("đỉnh cột không trùng tầng nào đã khai cao độ, nên không biết trừ sàn, dầm nào");
+      case "inbeam": return t("cả đoạn cột nằm trong sàn hoặc dầm");
       case "calc": return t("chưa chọn cách tính");
       case "sec": return t("chưa nhập tiết diện");
       case "unit": return t("chưa nhập thể tích một cái");
@@ -773,8 +774,8 @@
     else {
       const done = tags.map((x) => [x, Vol.quantity(x)]).filter(([, q]) => q.state === "ok" && q.h != null);
       const two = done.filter(([x]) => x.z0 && x.z1);
-      if (two.length) out.push(t("Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng."));
-      if (two.length < done.length) out.push(t("{n} cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ dầm.", { n: tagTotal(done.filter((x) => !two.includes(x)).map(([x]) => x)) }));
+      if (two.length) out.push(note.rule === "beam" ? t("Bê tông cột tính đến đáy dầm: đã trừ chiều cao dầm ở từng tầng.") : t("Bê tông cột tính đến đáy sàn: đã trừ chiều dày sàn ở từng tầng."));
+      if (two.length < done.length) out.push(t("{n} cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm.", { n: tagTotal(done.filter((x) => !two.includes(x)).map(([x]) => x)) }));
     }
     const used = new Set(tags.filter((x) => x.calc === "shape").map((x) => x.page));
     for (const [p, dev] of note.dev || []) {
