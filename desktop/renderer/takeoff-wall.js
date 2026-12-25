@@ -190,17 +190,17 @@
       const s = t.kind === "brick" && span(t);
       if (s) for (const l of levels || []) if (l.z > s[0] && l.z < s[1]) hint(t, "floor", l.name);
       if (!(t.k > 0) || !(Number(t.th) > 0)) continue;
-      const bodies = t.pts.map((p) => body(p, t.th / t.k));
+      const bodies = t.pts.map((p) => body(p, t.th / (p.k || t.k)));
       if (bodies.includes(null)) t.cross = t.kind === "wall" ? "wbody" : "xbody";
-      else t.pts.forEach((p, i) => all.push({ t, p, th: Number(t.th), box: bbox(bodies[i].ring) }));
+      else t.pts.forEach((p, i) => all.push({ t, p, k: p.k || t.k, th: Number(t.th), box: bbox(bodies[i].ring) }));
     }
     const apart = (a, b) => a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const [x, y] = [all[i], all[j]];
-        if (x.t.page !== y.t.page || apart(x.box, y.box)) continue;
+        if (x.t.page !== y.t.page || apart(x.box, y.box)) continue; // thân không bao giờ lấn qua ranh vùng tỷ lệ (scaleFor), nên hai thân chạm nhau là cùng tỷ lệ
         const how = stacked(x.t, y.t, levels);
-        if (how === "no" || !overlaps(x.p, x.th, y.p, y.th, x.t.k)) continue;
+        if (how === "no" || !overlaps(x.p, x.th, y.p, y.th, x.k)) continue;
         if (x.t.kind !== y.t.kind) {
           const [b, w] = x.t.kind === "brick" ? [x, y] : [y, x];
           hint(b.t, "rc", w.t.name);
@@ -213,8 +213,8 @@
     for (const o of tags) {
       for (const x of all) {
         if (x.t.page !== o.page) continue;
-        if (o.kind === "beam" && x.t.kind === "wall" && holdsBeam(x.t, o, levels) && o.pts.some((p) => inside(p.seg, x.p, x.th, x.t.k) > 50)) hint(x.t, "beam", o.name);
-        if (!o.kind && ["sec", "shape"].includes(o.calc) && stacked(x.t, o, levels) !== "no" && o.pts.some((p) => p.src === "shape" && onColumn(x.p, x.th, p.bbox, x.t.k))) hint(x.t, "column", o.name);
+        if (o.kind === "beam" && x.t.kind === "wall" && holdsBeam(x.t, o, levels) && o.pts.some((p) => inside(p.seg, x.p, x.th, x.k) > 50)) hint(x.t, "beam", o.name);
+        if (!o.kind && ["sec", "shape"].includes(o.calc) && stacked(x.t, o, levels) !== "no" && o.pts.some((p) => p.src === "shape" && onColumn(x.p, x.th, p.bbox, x.k))) hint(x.t, "column", o.name);
       }
     }
     return tags;

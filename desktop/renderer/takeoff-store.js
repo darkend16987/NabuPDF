@@ -15,7 +15,9 @@
  * trên-trái, trang đang hiển thị — cùng hệ với takeoff-core.js.
  *
  * TỶ LỆ TRANG (BI-153) cũng là một chú thích, không phải khóa trên trang: khóa trên trang bị mất khi tách file, còn chú
- * thích thì đi theo trang ở mọi lối. Không in ra giấy. Mất nó thì trang thành "chưa có tỷ lệ", không bao giờ ra số sai.
+ * thích thì đi theo trang ở mọi lối. Có `box` (hệ gốc) và `n` thì nó là tỷ lệ riêng của một vùng (BI-159). Không in ra giấy.
+ * Mất tỷ lệ trang thì trang thành "chưa có tỷ lệ". Mất một vùng thì hình trong nó đáng lẽ rơi về tỷ lệ trang và ra số sai, nên mỗi hình ghi
+ * kèm số vùng của nó (`z`): vùng ấy không còn thì hình thành chưa tính.
  * Cao độ tầng và quy tắc chiều cao nằm ở khóa cấp tài liệu: mất khi ghép file thì chỉ mất phần chia theo tầng.
  *
  * Nạp sau pdf-lib; chỉ công bố window.TakeoffStore (BI-14).
@@ -96,6 +98,9 @@
   /** Mỗi loại tag chỉ chứa đúng loại điểm của nó. Loại lạ (do bản Nabu mới hơn ghi) thì không đoán: thành "không đọc được". */
   const OK_POINT = { "": (p) => !["r", "l", "w"].includes(p[4]), slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]), wall: (p) => p[4] === "w" && okWall(p[5]), brick: (p) => p[4] === "w" && okWall(p[5]) };
 
+  /** Khung của một vùng tỷ lệ, và số thứ tự của nó trên trang. */
+  const okBox = (d) => finite(d.box, 4) && d.box.length === 4 && d.box[2] > d.box[0] + 1 && d.box[3] > d.box[1] + 1 && Number.isInteger(d.n) && d.n > 0;
+
   const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
 
   /** Duyệt mọi chú thích của tính năng này. Cùng một object nằm ở hai trang thì đánh dấu để lúc ghi tách ra. */
@@ -140,10 +145,11 @@
       const rect = nums(doc, doc.context.lookup(e.dict.get(N("Rect"))));
       // Phần mềm khác dời hay co giãn chú thích: hình đã đi chỗ khác mà điểm thì chưa.
       const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
-      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p)) && Vol.FIELDS.every((k) => d[k] == null || typeof d[k] === "string")) {
+      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p)) && Vol.FIELDS.every((k) => d[k] == null || typeof d[k] === "string") && (d.z == null || (Array.isArray(d.z) && d.z.length === d.pts.length && d.z.every(Number.isInteger)))) {
         const map = pageMap(e.node);
         const ring = (a) => pairs(a).map((q) => map.toView(q[0], q[1]));
         const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : Wall.is(d) ? d.pts.map((p) => Wall.wall(ring(p[5].p), p[5].c, p[5].s)) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
+        if (d.z) pts.forEach((p, i) => d.z[i] && (p.was = d.z[i]));
         tags.push({
           id: e.id, page: e.page, kind: d.kind || "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
@@ -153,19 +159,21 @@
         });
       } else if (d && d.v === VERSION && d.t === "table" && finite(d.at, 2)) {
         tables.push({ id: e.id, page: e.page, at: d.at.slice(0, 2), rot: [0, 90, 180, 270].includes(d.rot) ? d.rot : 0, scope: d.scope === "page" ? "page" : "all", sig: str(d.sig, 1e7), moved });
-      } else if (d && d.v === VERSION && d.t === "scale" && finite(d.a, 4) && finite(d.b, 4)) {
+      } else if (d && d.v === VERSION && d.t === "scale" && finite(d.a, 4) && finite(d.b, 4) && (d.box == null || okBox(d))) {
         // Tính lại từ hình học mỗi lần đọc, không tin một con số ghi sẵn. Hình bị dời hay co giãn thì đoạn chuẩn hết đúng.
         const s = Vol.scaleOf(d.a, d.la, d.b, d.lb);
-        scales.push({ id: e.id, page: e.page, a: d.a, la: d.la, b: d.b, lb: d.lb, snap: d.snap === true, ok: !moved && s.k > 0 && Math.abs(s.dev) <= Vol.MAX_DEV, k: s.k, dev: s.dev, ratio: s.ratio });
+        scales.push({ id: e.id, page: e.page, ...(d.box ? { box: pageMap(e.node).boxToView(d.box), n: d.n } : null), a: d.a, la: d.la, b: d.b, lb: d.lb, snap: d.snap === true, ok: !moved && s.k > 0 && Math.abs(s.dev) <= Vol.MAX_DEV, k: s.k, dev: s.dev, ratio: s.ratio });
+      } else if (d && d.t === "scale" && d.box != null) {
+        // Vùng hỏng, hoặc do bản mới hơn ghi. Phải giữ dấu của nó: coi như không có vùng thì hình bên trong rơi về tỷ lệ chung của trang.
+        const map = pageMap(e.node);
+        const seen = okBox(d);
+        scales.push({ id: e.id, page: e.page, box: seen ? map.boxToView(d.box) : [0, 0, map.width, map.height], ...(seen ? { n: d.n } : { lost: true }), ok: false });
       } else {
         unread.push(e.page);
       }
     }
-    for (const t of tags) {
-      const mine = scales.filter((s) => s.page === t.page);
-      if (mine.length === 1 && mine[0].ok) t.k = mine[0].k;
-      else t.kwhy = !mine.length ? "scale" : mine.length > 1 ? "scales" : "skew";
-    }
+    for (const s of scales) if (s.lost) s.n = nextZone(scales.filter((x) => x.page === s.page));
+    for (const t of tags) Vol.setScale(t, scales.filter((s) => s.page === t.page));
     Area.nest(tags);
     const set = readSettings(doc);
     if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
@@ -309,7 +317,7 @@
       if (p.path) {
         // Tô đúng thân vách để người sau thấy vách nằm bên nào của đường đã bấm. Chưa có tỷ lệ thì chưa biết bề dày: chỉ vẽ đường.
         const at = (r) => r.map(([x, y], i) => map.toUser(x, y).map(f).join(" ") + (i ? " l" : " m")).join(" ");
-        const g = tag.k > 0 && Wall.body(p, tag.th / tag.k);
+        const g = tag.k > 0 && Wall.body(p, tag.th / (p.k || tag.k));
         const area = g ? Area.bbox(g.ring) : b;
         ops.push(g ? [g.ring, ...g.holes].map((r) => at(r) + " h").join(" ") + " B*" : "2 w " + at(p.path) + (p.closed ? " s" : " S") + " 1.1 w");
         drawn.push([area[0] - PAD, area[1] - PAD, area[2] + PAD, area[3] + PAD]);
@@ -365,6 +373,7 @@
         t: "count", ...(tag.kind ? { kind: tag.kind } : null), name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
         ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
+        ...(tag.pts.some((p) => p.z) ? { z: tag.pts.map((p) => p.z || 0) } : null), // số vùng tỷ lệ của từng hình, để biết khi vùng biến mất
         pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.path ? [{ p: user(p.path), c: p.closed ? 1 : 0, s: p.side }] : p.seg ? [user([p.seg.slice(0, 2), p.seg.slice(2)])] : p.a > 0 ? [r3(p.a)] : [])]),
       },
     }, trash);
@@ -387,9 +396,11 @@
   /**
    * Ghi tỷ lệ của một trang, thay mọi tỷ lệ cũ của trang đó. s = { page, a, la, b, lb, snap }: hai đoạn [x0, y0, x1, y1]
    * trên trang đang hiển thị và chiều dài thật (mm). Hai đoạn được vẽ mảnh lên trang để người sau thấy tỷ lệ lấy từ đâu.
+   * Có s.box thì là tỷ lệ riêng của vùng đó: không đụng tỷ lệ khác, vẽ thêm khung và `art` = { ref, w, h }, ảnh tên vùng đã nhúng.
    */
-  function writeScale(doc, s, contents, trash) {
-    for (const old of read(doc).scales.filter((x) => x.page === s.page)) remove(doc, old.id, trash);
+  function writeScale(doc, s, contents, trash, art) {
+    const was = read(doc).scales.filter((x) => x.page === s.page);
+    if (!s.box) for (const old of was) if (!old.box) remove(doc, old.id, trash);
     const map = pageMap(doc.getPages()[s.page - 1]);
     const user = (g) => [...map.toUser(g[0], g[1]), ...map.toUser(g[2], g[3])].map(r3);
     const a = user(s.a);
@@ -400,17 +411,23 @@
       const tick = (x, y) => `${f(x - ox)} ${f(y - oy)} m ${f(x + ox)} ${f(y + oy)} l S`;
       return `${f(g[0])} ${f(g[1])} m ${f(g[2])} ${f(g[3])} l S ${tick(g[0], g[1])} ${tick(g[2], g[3])}`;
     };
-    const xs = [a[0], a[2], b[0], b[2]];
-    const ys = [a[1], a[3], b[1], b[3]];
+    const box = s.box && map.boxToUser(s.box).map(r2);
+    const sign = box && art ? map.boxToUser([s.box[0] + 3, s.box[1] + 3, s.box[0] + 3 + art.w, s.box[1] + 3 + art.h]) : box; // vùng hẹp: tên dài hơn khung
+    const xs = [a[0], a[2], b[0], b[2], ...(box ? [box[0], box[2], sign[0], sign[2]] : [])];
+    const ys = [a[1], a[3], b[1], b[3], ...(box ? [box[1], box[3], sign[1], sign[3]] : [])];
+    const frame = !box ? "" : ` 0.76 0.15 0.83 RG [6 3] 0 d ${f(box[0])} ${f(box[1])} ${f(box[2] - box[0])} ${f(box[3] - box[1])} re S` + (art ? " " + imageOp(map, s.box[0] + 3, s.box[1] + 3, art.w, art.h) : "");
     return put(doc, s.page, null, {
       rect: [Math.min(...xs) - 5, Math.min(...ys) - 5, Math.max(...xs) + 5, Math.max(...ys) + 5].map(r2),
-      ops: `0.8 w 0.76 0.15 0.83 RG ${line(a)} 0.03 0.57 0.7 RG ${line(b)}`,
-      resources: {},
+      ops: `0.8 w 0.76 0.15 0.83 RG ${line(a)} 0.03 0.57 0.7 RG ${line(b)}` + frame,
+      resources: art ? { XObject: { Im0: art.ref } } : {},
       noPrint: true,
       contents,
-      data: { t: "scale", a, la: s.la, b, lb: s.lb, snap: !!s.snap },
+      data: { t: "scale", a, la: s.la, b, lb: s.lb, snap: !!s.snap, ...(box ? { box, n: nextZone(was) } : null) },
     }, trash);
   }
+
+  /** Số của vùng mới: không dùng lại số của vùng còn đó. */
+  const nextZone = (scales) => 1 + Math.max(0, ...scales.map((x) => x.n || 0));
 
   function remove(doc, id, trash) {
     const e = find(doc, id);
@@ -421,7 +438,7 @@
     return true;
   }
 
-  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, writeSettings, copySettings, remove, sweep };
+  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, nextZone, writeSettings, copySettings, remove, sweep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffStore = api;
 })();

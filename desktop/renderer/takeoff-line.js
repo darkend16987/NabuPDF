@@ -130,6 +130,7 @@
       const w = t.kind === "beam" && t.page === page && size(t.sec);
       if (!w || !me || !nearFloor(base, t)) continue;
       for (const p of t.pts) {
+        if (p.k && p.k !== k) continue; // ở vùng tỷ lệ khác: không cùng một hình vẽ
         const what = relation(seg, me.b, p.seg, w.b, k);
         if (what === "over") return { what, name: t.name };
         if (what && (!soft || what === "through")) soft = { what, name: t.name };
@@ -153,12 +154,12 @@
       t.hints = [];
     }
     const hint = (t, what, o) => t.hints.some((h) => h.what === what && h.name === o.name) || t.hints.push({ what, name: o.name });
-    const all = beams.flatMap((t) => (t.k > 0 && size(t.sec) ? t.pts.map((p) => ({ t, seg: p.seg, b: size(t.sec).b, floor: Area.floorOf(t) })) : []));
+    const all = beams.flatMap((t) => (t.k > 0 && size(t.sec) ? t.pts.map((p) => ({ t, k: p.k || t.k, seg: p.seg, b: size(t.sec).b, floor: Area.floorOf(t) })) : []));
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const [x, y] = [all[i], all[j]];
-        if (x.t.page !== y.t.page || (x.floor !== y.floor && x.floor && y.floor)) continue;
-        const what = relation(x.seg, x.b, y.seg, y.b, x.t.k);
+        if (x.t.page !== y.t.page || x.k !== y.k || (x.floor !== y.floor && x.floor && y.floor)) continue;
+        const what = relation(x.seg, x.b, y.seg, y.b, x.k);
         if (what === "over") {
           const why = x.floor === y.floor ? "line" : "lfloor";
           for (const o of [x, y]) o.t.cross = o.t.cross === "line" ? "line" : why;
@@ -170,7 +171,7 @@
     }
     for (const c of tags) {
       if (c.kind || !["sec", "shape"].includes(c.calc) || !c.z0 || !c.z1 || c.rule === "beam") continue;
-      for (const x of all) if (x.t.page === c.page && reaches(c, x.floor) && c.pts.some((p) => p.src === "shape" && hits(x.seg, x.b, p.bbox, x.t.k))) hint(x.t, "column", c);
+      for (const x of all) if (x.t.page === c.page && reaches(c, x.floor) && c.pts.some((p) => p.src === "shape" && hits(x.seg, x.b, p.bbox, x.k))) hint(x.t, "column", c);
     }
     return tags;
   }

@@ -38,7 +38,7 @@
   /** `t` = { th, k } của vách: có tỷ lệ thì vẽ cả thân vách, chưa có thì chỉ vẽ đường đã bấm. */
   function outline(p, t) {
     if (!p.path) return p.seg ? `M${p.seg[0]} ${p.seg[1]}L${p.seg[2]} ${p.seg[3]}` : path([p.ring, ...p.holes]);
-    const g = t.k > 0 && Wall.body(p, t.th / t.k);
+    const g = t.k > 0 && Wall.body(p, t.th / (p.k || t.k));
     return g ? path([g.ring, ...g.holes]) : path([p.path]).slice(0, p.closed ? undefined : -1);
   }
   const path = (rings) => rings.map((r) => "M" + r.map((p) => p[0] + " " + p[1]).join("L") + "Z").join("");
@@ -47,13 +47,21 @@
   function create(host) {
     const { ctx, tg, refuse, sep } = host;
     const redraw = () => (ctx.drawAll(), ctx.sync());
+    const scalesOf = (page) => tg.scales.filter((s) => s.page === page);
+    const zoned = (a) => scalesOf(a.page).some((s) => s.box);
+    /** Tỷ lệ của một đường đang vẽ (cả đường, không chỉ điểm đầu); chưa có điểm nào thì của trang. Các hình đã khép thì đọc p.k do asTag() gắn. */
+    const scaleOn = (a, ring, closed) => {
+      const path = (ring.length ? ring : [[-1e9, -1e9]]).map((p) => [p[0], p[1]]);
+      return Vol.scaleFor(scalesOf(a.page), { path, closed, bbox: Area.bbox(path) });
+    };
+    const scale = (a) => scaleOn(a, a.ring).k;
 
     const isBeam = (a) => a.base.kind === "beam";
     const isWall = (a) => Wall.is(a.base);
     const what = (a) => tr(a.base.kind === "brick" ? "tường" : "vách");
     const deny = (vi, params) => (toast(tr(vi, params), "bad"), false);
     /** Dầm, vách phải biết bề rộng thật mới soi được cú bấm lệch mép và chỗ đè nhau, nên cần tỷ lệ trước khi vẽ. */
-    const noScale = (a, page) => (isBeam(a) || isWall(a)) && !scale({ page });
+    const noScale = (a, page) => (isBeam(a) || isWall(a)) && !scalesOf(page).some((s) => s.ok);
     const askScale = (p) => toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm, vách, tường.", { p }), "bad");
     /** Lớp nét CAD người dùng chọn cho từng loại, nhớ trong phiên. Trang không có lớp đó thì bắt mọi nét như cũ. Đo trên mặt bằng kiến trúc
      *  thật, bấm lệch tới 3 px ở mức 300%: bắt mọi nét thì 44–47% trúng góc tường, 10–11% bắt nhầm điểm cách hơn 20 mm; chỉ lớp tường thì
@@ -67,7 +75,7 @@
     function toPage(a, page) {
       a.page = page;
       const t = origin(a);
-      a.regions = a.first = t ? t.pts.map((p) => (p.path ? { path: p.path, closed: p.closed, side: p.side } : p.seg ? { seg: p.seg } : { ring: p.ring, holes: p.holes })) : [];
+      a.regions = a.first = t ? t.pts.map((p) => (p.path ? { path: p.path, closed: p.closed, side: p.side } : p.seg ? { seg: p.seg } : { ring: p.ring, holes: p.holes })).map((r, i) => (t.pts[i].was ? { ...r, was: t.pts[i].was } : r)) : [];
     }
 
     /** `page` có giá trị khi vẽ thêm vào một tag có sẵn: khi đó không được nhảy sang trang khác. */
@@ -274,6 +282,7 @@
     function shut(a, how) {
       if (tg.busy || a.shut) return false;
       if (a.ring.length < (how === "closed" ? 3 : 2)) return refuse(how === "closed" ? "Cần ít nhất ba góc." : "Mỗi đoạn cần ít nhất hai điểm.");
+      if (how === "closed" && zoned(a) && scaleOn(a, a.ring, true).why === "zone") return deny(OVER_EDGE);
       keep(a);
       a.shut = how;
       redraw();
@@ -286,8 +295,9 @@
       const th = Number(a.base.th);
       const w = { path: a.ring.map((p) => [p[0], p[1]]), closed: a.shut === "closed", side: by.side };
       if (!Wall.body(w, th / k)) return refuse("Bề dày đã khai không vừa với đường này: có đoạn ngắn hơn bề dày ở góc, hoặc nó tự đè lên mình. Hãy bấm mép bên kia, hoặc lùi lại (Ctrl+Z) để vẽ lại.");
+      if (asTag(a, [w]).kwhy === "zone") return deny("Thân {what} lấn qua ranh của một vùng tỷ lệ. Hãy lùi lại và khoanh vùng rộng hơn, hoặc bấm mép bên kia.", { what: what(a) });
       const own = origin(a);
-      const mine = (regions) => ({ ...asTag(a, regions), k, levels: tg.set.levels });
+      const mine = (regions) => ({ ...asTag(a, regions), levels: tg.set.levels });
       const others = tg.tags.filter((t) => t !== own);
       const lies = (tags) => ["wall", "wfloor", "xwall", "xfloor"].includes(Wall.check(tags, tg.set.levels).pop().cross); // "wbody", "xbody" là lỗi của đoạn cũ, không phải đoạn này
       const foe = others.find((t) => t.kind === a.base.kind && lies([{ ...t }, mine([w])])) || (lies([mine([...a.regions, w])]) ? a.base : null);
@@ -315,9 +325,10 @@
     function span(a, to) {
       const seg = [...a.ring[0].slice(0, 2), ...to.at.slice(0, 2)];
       if (to.stub) return refuse("Hai điểm nằm chéo nhau trong một bề rộng dầm nên không rõ dầm chạy hướng nào. Hãy bấm cả hai đầu trên cùng một mép dầm; dầm xiên thì giữ Shift khi bấm.");
-      if (Line.mm(seg, scale(a)) < 50) return refuse("Đoạn này ngắn hơn 50 mm.");
+      const k = scale(a);
+      if (Line.mm(seg, k) < 50) return refuse("Đoạn này ngắn hơn 50 mm.");
       const own = origin(a);
-      const foe = Line.meets(seg, a.base, a.page, scale(a), [...tg.tags.filter((t) => t !== own), asTag(a, a.regions)]);
+      const foe = Line.meets(seg, a.base, a.page, k, [...tg.tags.filter((t) => t !== own), asTag(a, a.regions)]);
       if (foe && foe.what === "over") {
         toast(tr("Đoạn này chồng lên dầm {name} đã vẽ. Nếu là hai dầm sát nhau, hãy bấm theo mép ngoài của mỗi dầm.", { name: foe.name }), "bad");
         return false;
@@ -327,9 +338,11 @@
       a.ring = [];
       a.regions = [...a.regions, { seg, ...(loose ? { loose: true } : null) }];
       redraw();
-      const v = metres(a, Line.len(seg));
+      const v = metres(k, Line.len(seg));
       const got = to.moved ? tr("Nhịp {v}, đã kéo thẳng theo phương ngang hoặc dọc. Dầm xiên thật thì lùi lại (Ctrl+Z) và giữ Shift khi bấm.", { v }) : tr("Nhịp {v}.", { v });
-      toast(foe ? tr(NEAR[foe.what], { name: foe.name }) + " " + got : got, foe ? "bad" : "good");
+      const edge = asTag(a, [{ seg }]).pts[0].edge;
+      const say = foe ? tr(NEAR[foe.what], { name: foe.name }) : edge ? tr("Đã nhận, nhưng dầm nằm sát ranh vùng tỷ lệ. Hãy xem dầm thuộc hình vẽ nào, và khoanh vùng rộng hơn nếu cần.") : "";
+      toast(say ? say + " " + got : got, say ? "bad" : "good");
       return true;
     }
 
@@ -346,6 +359,7 @@
       if (!a.ends) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       const to = aim(a, x, y, shift);
       if (to.many) return toast(tr(a.layers.length && !picked(a) ? "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp." : "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      if (!a.shut && !inZone(a, to.at)) return;
       if (isWall(a)) return wallClick(a, to);
       if (to.close) return close();
       const last = a.ring[a.ring.length - 1];
@@ -355,6 +369,15 @@
       a.ring = [...a.ring, to.at];
       redraw();
     }
+
+    /** Trang có vùng tỷ lệ riêng: mỗi hình nằm gọn trong một vùng, hoặc ngoài mọi vùng. Nói ngay ở cú bấm làm nó vắt qua ranh. */
+    function inZone(a, at) {
+      if (!zoned(a)) return true;
+      const got = scaleOn(a, [...a.ring, at]);
+      if (got.why === "zone") return deny(OVER_EDGE);
+      return !!got.k || !(isBeam(a) || isWall(a)) || deny("Chưa đo được ở đây: {why}.", { why: Core.whyText(got.why, tr) });
+    }
+    const OVER_EDGE = "Hình này vắt qua ranh của một vùng tỷ lệ. Mỗi hình phải nằm gọn trong một vùng, hoặc nằm ngoài mọi vùng.";
 
     /** Vẫn nhận đoạn, nhưng phải nói ngay lúc người dùng còn đang nhìn vào chỗ đó. */
     const NEAR = {
@@ -383,7 +406,8 @@
       if (!Area.simple(ring)) return refuse("Đường bao tự cắt hoặc tự chạm. Hãy lùi lại (Ctrl+Z) và bấm các góc lần lượt đi vòng quanh.");
       const to = Area.place(ring, a.regions);
       if (to.why) return refuse(BAD[to.why]);
-      const next = to.region ? [...a.regions, { ring, holes: [] }] : a.regions.map((r, i) => (i === to.hole ? { ring: r.ring, holes: [...r.holes, ring] } : r));
+      if (zoned(a) && scaleOn(a, ring, true).why === "zone") return deny(OVER_EDGE); // cạnh khép cắt qua ranh vùng
+      const next = to.region ? [...a.regions, { ring, holes: [] }] : a.regions.map((r, i) => (i === to.hole ? { ...r, holes: [...r.holes, ring] } : r));
       const foe = clash(a, next);
       if (foe) {
         toast(tr("Hình này chồng một phần lên sàn {name} cùng tầng. Hãy lùi lại và bắt đúng cạnh chung.", { name: foe }), "bad");
@@ -393,12 +417,13 @@
       a.ring = [];
       a.regions = next;
       redraw();
+      if (to.region && asTag(a, [next[next.length - 1]]).kwhy === "zone") return toast(tr("Đã khép, nhưng đường bao ôm trọn một vùng tỷ lệ nên chưa tính được. Hãy vẽ lỗ quanh vùng đó."), "bad"), true;
       const m = mm2(a, ring);
       toast((to.region ? tr("Đã khép đường bao.") : tr("Đã trừ lỗ.")) + (m ? " " + m : ""), "good");
       return true;
     }
 
-    const asTag = (a, regions) => ({ ...a.base, page: a.page, pts: regions.map((r) => (r.path ? Wall.wall(r.path, r.closed, r.side) : r.seg ? Line.segment(r.seg) : Area.region(r.ring, r.holes))) });
+    const asTag = (a, regions) => Vol.setScale({ ...a.base, page: a.page, pts: regions.map((r) => (r.path ? Wall.wall(r.path, r.closed, r.side) : r.seg ? Line.segment(r.seg) : Area.region(r.ring, r.holes))).map((p, i) => (regions[i].was ? { ...p, was: regions[i].was } : p)) }, scalesOf(a.page));
 
     /** Tên sàn khác mà `regions` làm cho chồng nhau, so với trước khi khép hình. */
     function clash(a, regions) {
@@ -411,11 +436,10 @@
       return t ? t.name : now.length ? a.base.name : null;
     }
 
-    const scale = (a) => (tg.scales.find((s) => s.page === a.page && s.ok) || {}).k;
     const m2 = (v) => Vol.m3Text(Math.round(v / 1000), sep()); // mm² → m², đúng ba số lẻ
-    const mm2 = (a, ring) => (scale(a) ? m2(Area.area(ring) * scale(a) ** 2) + " m²" : "");
+    const mm2 = (a, ring) => { const { k } = scaleOn(a, ring); return k ? m2(Area.area(ring) * k ** 2) + " m²" : ""; };
     /** Luôn đủ ba số lẻ, như diện tích (m3Text viết phần nghìn bất kỳ). */
-    const metres = (a, pt) => Vol.m3Text(Math.round(pt * scale(a)), sep()) + " m";
+    const metres = (k, pt) => Vol.m3Text(Math.round(pt * k), sep()) + " m";
 
     /** Ghi bản nháp. false = còn dở, nơi gọi (kể cả Lưu file) phải dừng. */
     async function commit() {
@@ -426,7 +450,8 @@
       if (a.ring.length && isWall(a)) return deny("Đoạn {what} đang vẽ chưa xong. Bấm lại điểm cuối để kết thúc, hoặc Ctrl+Z để lùi.", { what: what(a) });
       if (a.ring.length) return refuse("Hình đang vẽ chưa khép. Bấm vào góc đầu tiên để khép, hoặc Ctrl+Z để lùi.");
       const own = origin(a);
-      const tag = own ? { ...own, pts: asTag(a, a.regions).pts } : { color: Core.pickColor(a.base.name, tg.tags), k: scale(a), ...asTag(a, a.regions) }; // k: để tô đúng thân vách
+      const now = asTag(a, a.regions); // mang theo tỷ lệ: để tô đúng thân vách
+      const tag = own ? { ...own, pts: now.pts, k: now.k, kwhy: now.kwhy } : { color: Core.pickColor(a.base.name, tg.tags), ...now };
       let id = null;
       const ok = await host.mutate(async (doc, trash, touch) => {
         id = await host.put(doc, own && own.id, tag, trash, touch);
@@ -490,20 +515,23 @@
       const out = [];
       if (isWall(a)) {
         const n = a.ring.length;
-        if (n > 1) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(a, Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
+        if (n > 1) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(scale(a), Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
         const loose = a.ring.filter((p) => p[2]).length;
         const rough = a.regions.filter((r) => r.loose).length;
-        return [...out, ...wallText({ ...(origin(a) || a.base), ...asTag(a, a.regions), doors: (origin(a) || a.base).doors, conc: (origin(a) || a.base).conc, levels: tg.set.rule === "slab" ? undefined : tg.set.levels }, scale(a)), loose && tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }), rough && tr("{n} đoạn có điểm không bắt được vào nét vẽ.", { n: rough })].filter(Boolean).join("\n");
+        return [...out, ...wallText({ ...(origin(a) || a.base), ...asTag(a, a.regions), doors: (origin(a) || a.base).doors, conc: (origin(a) || a.base).conc, levels: tg.set.rule === "slab" ? undefined : tg.set.levels }), loose && tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }), rough && tr("{n} đoạn có điểm không bắt được vào nét vẽ.", { n: rough })].filter(Boolean).join("\n");
       }
       if (isBeam(a)) {
         const loose = a.regions.filter((r) => r.loose).length;
-        return [...beamText(asTag(a, a.regions), scale(a)), loose && tr("{n} nhịp có đầu không bắt được vào nét vẽ.", { n: loose })].filter(Boolean).join("\n");
+        return [...beamText(asTag(a, a.regions)), loose && tr("{n} nhịp có đầu không bắt được vào nét vẽ.", { n: loose })].filter(Boolean).join("\n");
       }
-      if (!scale(a)) out.push(tr("Trang này chưa đặt tỷ lệ: vẽ được, nhưng chưa ra m² và m³."));
+      const n = a.ring.length;
+      const t = asTag(a, a.regions);
+      if (!zoned(a) && !scale(a)) out.push(tr("Trang này chưa đặt tỷ lệ: vẽ được, nhưng chưa ra m² và m³."));
       else {
-        const n = a.ring.length;
-        if (n > 1) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(a, Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
-        out.push(...regionText(a.regions, scale(a)));
+        const why = n ? scaleOn(a, a.ring).why : a.regions.length && t.kwhy;
+        if (why) out.push(tr("Chưa ra m² và m³: {why}.", { why: Core.whyText(why, tr) }));
+        if (n > 1 && scale(a)) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(scale(a), Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
+        out.push(...regionText(t));
       }
       const loose = a.ring.filter((p) => p[2]).length;
       if (loose) out.push(tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }));
@@ -511,12 +539,11 @@
     }
 
     /** Chiều dài từng nhịp và ván khuôn của một tag dầm, để dò với bảng bóc tay. */
-    function beamText(t, k) {
-      if (!t.pts.length || !(k > 0)) return [];
-      const g = { ...t, k };
-      const each = Core.spans(g, sep());
-      const total = t.pts.reduce((s, p) => s + Line.mm(p.seg, k), 0);
-      const q = Vol.quantity({ ...g, moved: false, cross: "" });
+    function beamText(t) {
+      if (!t.pts.length || !(t.k > 0)) return [];
+      const each = Core.spans(t, sep());
+      const total = t.pts.reduce((s, p) => s + Line.mm(p.seg, p.k || t.k), 0);
+      const q = Vol.quantity({ ...t, moved: false, cross: "" });
       return [
         tr("{n} nhịp: {list} m", { n: each.length, list: each.join(" + ") + (each.length > 1 ? " = " + Vol.m3Text(total, sep()) : "") }),
         ...(q.state === "ok" ? [tr("Ván khuôn: thành {a} m², đáy {b} m²", { a: m2(q.sides), b: m2(q.soffit) })] : []),
@@ -524,12 +551,11 @@
     }
 
     /** Chiều dài từng đoạn, diện tích một mặt, cửa đã trừ của một tag vách, tường; vách thì thêm ván khuôn. */
-    function wallText(t, k) {
-      if (!t.pts.length || !(k > 0) || !t.th || t.pts.some((p) => !Wall.body(p, t.th / k))) return [];
-      const g = { ...t, k };
-      const each = Core.spans(g, sep());
-      const total = t.pts.reduce((s, p) => s + Wall.mm(p, t.th / k, k), 0);
-      const q = Vol.quantity({ ...g, moved: false, cross: "" });
+    function wallText(t) {
+      if (!t.pts.length || !(t.k > 0) || !t.th || t.pts.some((p) => !Wall.body(p, t.th / (p.k || t.k)))) return [];
+      const each = Core.spans(t, sep());
+      const total = Vol.lengths(t).reduce((s, v) => s + v, 0);
+      const q = Vol.quantity({ ...t, moved: false, cross: "" });
       const out = [tr("{n} đoạn, dài theo tim: {list} m", { n: each.length, list: each.join(" + ") + (each.length > 1 ? " = " + Vol.m3Text(total, sep()) : "") })];
       if (q.state !== "ok") return out;
       const less = [q.holes && tr("cửa {s} m²", { s: m2(q.holes) }), q.conc && tr("bê tông trong tường {s} m²", { s: m2(q.conc) })].filter(Boolean);
@@ -539,12 +565,14 @@
       return out;
     }
 
-    /** Cách ra diện tích, từng vùng: đủ để bấm máy tính lại và đối chiếu bảng bóc tay. */
-    function regionText(regions, k) {
+    /** Cách ra diện tích, từng hình: đủ để bấm máy tính lại và đối chiếu bảng bóc tay. */
+    function regionText(t) {
+      const regions = t.k > 0 ? t.pts : [];
       return regions.map((r, i) => {
+        const k = r.k || t.k;
         const p = Area.parts(r, k);
         const cut = [...p.holes.map((v) => tr("lỗ {v}", { v: m2(v) })), ...p.subs.map((v) => tr("sàn khác {v}", { v: m2(v) }))];
-        return (regions.length > 1 ? tr("Vùng {n}: ", { n: i + 1 }) : "") + tr("bao {a} m², chu vi {p} m", { a: m2(p.out), p: Vol.m3Text(Math.round(Area.perimeter(r.ring) * k), sep()) }) +
+        return (regions.length > 1 ? tr("Hình {n}: ", { n: i + 1 }) : "") + tr("bao {a} m², chu vi {p} m", { a: m2(p.out), p: Vol.m3Text(Math.round(Area.perimeter(r.ring) * k), sep()) }) +
           (cut.length ? "; " + tr("trừ {list}", { list: cut.join(", ") }) + " = " + m2(p.net) + " m²" : "");
       });
     }
@@ -595,7 +623,8 @@
         });
       }
       if (a) {
-        for (const r of a.regions) g.appendChild(svg("path", { class: r.seg ? "tk-seg-new" : "tk-area new", "fill-rule": "evenodd", d: outline(r, { th: a.base.th, k: scale(a) }) }));
+        const t = asTag(a, a.regions);
+        for (const r of t.pts) g.appendChild(svg("path", { class: r.seg ? "tk-seg-new" : "tk-area new", "fill-rule": "evenodd", d: outline(r, t) }));
         if (a.shut) g.appendChild(svg("path", { class: "tk-area new tk-ghost", "fill-rule": "evenodd", d: "" }));
         if (a.ring.length) {
           g.appendChild(svg("polyline", { class: "tk-line", points: (a.shut === "closed" ? [...a.ring, a.ring[0]] : a.ring).map((q) => q[0] + "," + q[1]).join(" ") }));

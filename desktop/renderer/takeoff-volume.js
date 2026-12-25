@@ -185,9 +185,12 @@
     if (tag.moved) return no("moved");
     if (!(tag.k > 0)) return no(tag.kwhy || "scale");
     if (tag.cross) return no(tag.cross);
-    const len = tag.pts.reduce((s, p) => s + Line.mm(p.seg, tag.k), 0);
+    const len = tag.pts.reduce((s, p) => s + Line.mm(p.seg, p.k || tag.k), 0);
     return { state: "ok", n: tag.pts.length, area: null, len, h, cut, z0: null, z1: null, sides: 2 * len * h, soffit: len * w.b, mm3: BigInt(len) * BigInt(w.b) * BigInt(h) };
   }
+
+  /** Chiều dài theo tim từng đoạn của một tag vách, tường (mm). */
+  const lengths = (tag) => tag.pts.map((p) => Wall.mm(p, tag.th / (p.k || tag.k), p.k || tag.k));
 
   /**
    * Vách (BI-156): (tổng dài theo tim × cao − cửa) × dày. Vách tính LIỀN qua ô cửa rồi trừ từng cửa, nên phần trên cửa thuộc về vách. Cao
@@ -209,12 +212,13 @@
     if (!(tag.k > 0)) return no(tag.kwhy || "scale");
     if (tag.cross) return no(tag.cross);
     const th = Number(tag.th);
-    const len = tag.pts.reduce((s, p) => s + Wall.mm(p, th / tag.k, tag.k), 0);
+    const each = lengths(tag);
+    const len = each.reduce((s, v) => s + v, 0);
     const doors = Wall.doorsOf(tag);
     const holes = doors.reduce((s, d) => s + d.w * d.h * d.n, 0);
     const gross = len * h;
     // Ba điều chắc chắn sai: cửa cao hơn vách; rộng hơn đoạn vách dài nhất; các cửa cao quá nửa vách (không thể xếp chồng) cộng lại dài hơn vách.
-    const longest = Math.max(...tag.pts.map((p) => Wall.mm(p, th / tag.k, tag.k)));
+    const longest = Math.max(...each);
     const row = doors.reduce((s, d) => s + (d.h * 2 > h ? d.w * d.n : 0), 0);
     if (doors.some((d) => d.h > h || d.w > longest) || row > len || holes >= gross) return no("dbig");
     const reveal = doors.reduce((s, d) => s + d.n * th * (2 * d.h + d.w), 0);
@@ -241,7 +245,7 @@
     if (!(tag.k > 0)) return no(tag.kwhy || "scale");
     if (tag.cross) return no(tag.cross);
     const th = Number(tag.th);
-    const each = tag.pts.map((p) => Wall.mm(p, th / tag.k, tag.k));
+    const each = lengths(tag);
     const len = each.reduce((s, v) => s + v, 0);
     const [doors, rc] = [Wall.doorsOf(tag), Wall.concOf(tag)];
     const sum = (list) => list.reduce((s, d) => s + d.w * d.h * d.n, 0);
@@ -261,7 +265,8 @@
    *   h      chiều cao đem nhân, ĐÃ trừ sàn hoặc dầm; cut là tổng phần đã trừ (0 nếu không trừ), zones là các đoạn đã trừ
    * tag.levels và tag.rule do takeoff-store.js gắn, trừ khi quy tắc của file là "đến mặt sàn". Chỉ trừ cho cấu kiện nhập bằng
    * HAI cao độ; ai gõ thẳng chiều cao (chiều dày đài, chiều dài cọc) thì tính đúng số đã gõ.
-   * tag.k là tỷ lệ của trang (mm/point) do takeoff-store.js đọc ra; tag.kwhy là lý do không có tỷ lệ.
+   * tag.k là tỷ lệ (mm/point) do setScale() gắn, tag.kwhy là lý do không có. Trang có vùng tỷ lệ riêng thì từng điểm mang p.k của nó, và p.k
+   * thắng tag.k; một điểm không rõ tỷ lệ thì cả tag không có tag.k.
    */
   function quantity(tag) {
     const n = tag.pts.length;
@@ -287,7 +292,7 @@
       if (tag.moved) return no("moved");
       if (tag.pts.some((p) => !(p.a > 0))) return no("area");
       if (!(tag.k > 0)) return no(tag.kwhy || "scale");
-      area = tag.pts.reduce((s, p) => s + BigInt(pointArea(p, tag.k)), 0n);
+      area = tag.pts.reduce((s, p) => s + BigInt(pointArea(p, p.k || tag.k)), 0n);
       if (tag.cross || area <= 0n) return no(tag.cross || "cross");
     }
     const H = height(tag);
@@ -408,6 +413,85 @@
     return { k, dev: (dist(b) * k) / lb - 1, ratio: k / PT_MM };
   }
 
+  // ---- vùng tỷ lệ (BI-159) ------------------------------------------------------------
+
+  const SLACK = 0.05; // tọa độ trong file làm tròn 0,01 pt: hình bắt đúng vào mép vùng không được thành "vắt qua ranh"
+  const within = (b, q) => q[0] >= b[0] - SLACK && q[1] >= b[1] - SLACK && q[2] <= b[2] + SLACK && q[3] <= b[3] + SLACK;
+
+  /** Đoạn a–b có đi qua khung không (cắt dần theo bốn cạnh). */
+  function through(a, b, box) {
+    let [t0, t1] = [0, 1];
+    for (const i of [0, 1]) {
+      const d = b[i] - a[i];
+      if (!d && (a[i] <= box[i] || a[i] >= box[i + 2])) return false;
+      if (!d) continue;
+      const [u, v] = [(box[i] - a[i]) / d, (box[i + 2] - a[i]) / d];
+      t0 = Math.max(t0, Math.min(u, v));
+      t1 = Math.min(t1, Math.max(u, v));
+    }
+    return t0 < t1;
+  }
+
+  /** Hình `p` (điểm của một tag, hoặc { bbox }) có phần nào nằm trong khung không. Sàn bao quanh khung mà không khoét lỗ là có. */
+  function touches(box, p) {
+    const b = [box[0] + SLACK, box[1] + SLACK, box[2] - SLACK, box[3] - SLACK];
+    const line = (r, shut) => r.some((q, i) => (i || shut) && through(r[(i || r.length) - 1], q, b));
+    if (p.seg) return line([p.seg.slice(0, 2), p.seg.slice(2)]);
+    if (p.path) return line(p.path, p.closed);
+    if (!p.ring) return p.bbox[0] < b[2] && p.bbox[2] > b[0] && p.bbox[1] < b[3] && p.bbox[3] > b[1];
+    const rings = [p.ring, ...(p.holes || [])];
+    if (rings.some((r) => line(r, true))) return true;
+    const [x, y] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+    return rings.flatMap((r) => r.map((q, i) => [r[(i || r.length) - 1], q])).filter(([u, v]) => u[1] > y !== v[1] > y && x < u[0] + ((y - u[1]) * (v[0] - u[0])) / (v[1] - u[1])).length % 2 === 1;
+  }
+
+  /**
+   * Tỷ lệ dùng cho một hình, từ các tỷ lệ của trang nó: { k, z } hoặc { why, z }, z là số của vùng (0 = tỷ lệ chung của trang, -1 = không
+   * rõ vùng nào). Vùng thắng tỷ lệ chung; vùng hỏng thì hình trong đó KHÔNG rơi về tỷ lệ chung. Vắt qua ranh thì không đoán.
+   * Có `tag` thì xét cả bề dày: đường bấm nằm sát ngoài ranh mà thân vách nằm trong vùng là đo nhầm tỷ lệ. Dầm không biết thân nằm bên
+   * nào của đường bấm, nên chỉ đánh dấu `edge` để nhắc.
+   */
+  function scaleFor(scales, p, tag) {
+    const got = pick(scales, p);
+    if (!(got.k > 0) || !tag) return got;
+    const same = (ring, holes) => pick(scales, { ring, holes, bbox: Area.bbox(ring) }).z === got.z;
+    if (p.path) {
+      const g = Wall.body(p, tag.th / got.k);
+      return !g || same(g.ring, g.holes) ? got : { why: "zone", z: -1 };
+    }
+    const size = p.seg && Line.size(tag.sec);
+    const n = size && Line.len(p.seg);
+    if (!n) return got;
+    const [x0, y0, x1, y1] = p.seg;
+    const [ox, oy] = [(-(y1 - y0) / n) * (size.b / got.k), ((x1 - x0) / n) * (size.b / got.k)];
+    return same([[x0 - ox, y0 - oy], [x1 - ox, y1 - oy], [x1 + ox, y1 + oy], [x0 + ox, y0 + oy]], []) ? got : { ...got, edge: true };
+  }
+
+  function pick(scales, p) {
+    const hit = scales.filter((s) => s.box && !s.lost && (within(s.box, p.bbox) || touches(s.box, p)));
+    if (hit.length > 1 || (hit.length && !within(hit[0].box, p.bbox))) return { why: "zone", z: -1 };
+    if (!hit.length && scales.some((s) => s.lost)) return { why: "badzone", z: -1 }; // có một vùng mà không đọc được nó nằm ở đâu
+    const mine = hit.length ? hit : scales.filter((s) => !s.box);
+    if (mine.length !== 1) return { why: mine.length ? "scales" : scales.length ? "outzone" : "scale", z: 0 };
+    return { ...(mine[0].ok ? { k: mine[0].k } : { why: hit.length ? "badzone" : "skew" }), z: mine[0].n || 0 };
+  }
+
+  /**
+   * Gắn tỷ lệ vào tag. `scales` là các tỷ lệ của trang nó. Trang không có vùng nào thì chỉ gắn ở tag, như trước khi có vùng.
+   * `p.was` là số vùng đã ghi trong file cùng hình đó: vùng ấy biến mất (phần mềm khác xoá) thì hình thành chưa tính, không về tỷ lệ chung.
+   */
+  function setScale(tag, scales) {
+    for (const p of tag.pts) for (const x of ["k", "z", "edge"]) delete p[x];
+    const one = (p) => { const g = scaleFor(scales, p, tag); return p.was && !g.z ? { why: "lost", z: p.was } : g; };
+    let got = scales.some((s) => s.box) || tag.pts.some((p) => p.was) ? tag.pts.map(one) : [];
+    got.forEach((g, i) => Object.assign(tag.pts[i], { k: g.k, z: g.z }, g.edge ? { edge: true } : null));
+    if (!got.length) got = [scaleFor(scales.filter((s) => !s.box), { bbox: [0, 0, 0, 0] })];
+    const bad = got.find((g) => g.why);
+    tag.k = bad ? undefined : got[0].k;
+    tag.kwhy = bad && bad.why;
+    return tag;
+  }
+
   /** Bản vẽ tham chiếu ngoài đặt tên của nó trước tên lớp: "XREF A|B1$0$KT-Tuong". Phần cuối mới là tên người vẽ biết. */
   const layerName = (s) => s.split(/[|$]/).filter(Boolean).pop() || s;
 
@@ -458,7 +542,7 @@
 
   const api = {
     FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
-    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, byLayer, snap, m3Text, m2Text, mText,
+    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, lengths, scaleOf, within, touches, scaleFor, setScale, byLayer, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

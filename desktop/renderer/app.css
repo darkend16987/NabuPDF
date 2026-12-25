@@ -1128,6 +1128,7 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 #tg-vol:empty, #tg-cal-out:empty, #tg-area-out:empty { display: none; }
 .tk-seg { position: absolute; height: 2px; margin-top: -1px; transform-origin: 0 1px; background: #c026d3; }
 .tk-seg.b { background: #0891b2; }
+.tk-zone { position: absolute; border: 2px dashed #c026d3; pointer-events: none; }
 .tk-pt { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: rgba(34, 197, 94, 0.35); border: 1px solid #16a34a; }
 .tk-pt.loose { border-color: #f97316; background: rgba(249, 115, 22, 0.35); border-radius: 50%; }
 .tk-pt.first { border-width: 2px; }

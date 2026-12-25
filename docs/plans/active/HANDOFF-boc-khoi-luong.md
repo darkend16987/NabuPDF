@@ -22,14 +22,14 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | 4a | Sàn: vẽ bao, trừ lỗ, m² và m³ (BI-154) | `70456a6` |
 | 4b | Dầm: từng nhịp thông thủy, m, m² ván khuôn, m³ (BI-155) | `1cf35a1` |
 | 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | `5118b52` |
-| 4d | Tường xây: cao trừ dầm hoặc sàn từng diện, trừ cửa, lanh tô, bổ trụ, giằng; tổng riêng (BI-157) | commit ngay sau `5118b52` |
-| 4d bổ sung | Chỉ bắt đầu nét của một lớp CAD khi vẽ (BI-158); **đổi sidecar** | commit ngay sau commit 4d |
-| **4e** | **Nhiều tỷ lệ trên một trang (§5b)** | **chưa làm; đã tụt ưu tiên, hỏi lại trước khi làm** |
+| 4d | Tường xây: cao trừ dầm hoặc sàn từng diện, trừ cửa, lanh tô, bổ trụ, giằng; tổng riêng (BI-157) | `fa89532` |
+| 4d bổ sung | Chỉ bắt đầu nét của một lớp CAD khi vẽ (BI-158); **đổi sidecar** | `393350b` |
+| 4e | Nhiều tỷ lệ trên một trang: khoanh vùng, mỗi vùng một tỷ lệ (BI-159) | commit ngay sau `393350b` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 15 commit sau BI-158. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 16 commit sau BI-159. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
-- Lần chạy cuối: `npm test` 84/84 file, `run_tests.py` 33/33 file, bảy e2e liên quan đều đạt (2026-12-25).
+- Lần chạy cuối: `npm test` 85/85 file, `run_tests.py` 33/33 file, tám e2e liên quan đều đạt (2026-12-25).
 
 ## 3. Đã chốt với chủ dự án (đừng hỏi lại)
 
@@ -65,7 +65,7 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | `desktop/renderer/takeoff-tags.js` | Thẻ "Đã lưu": sửa thuộc tính, đánh dấu điểm, đặt tỷ lệ, bảng. Mọi lần ghi đi qua `mutate(work, base)` |
 | `src/takeoff/` | `paths.py` (nét), `shapes.py` (hình khép kín, đầu nét), `labels.py`, `outline_labels.py` (nhãn dạng nét + OCR), `export.py` |
 | `api.py` | `/takeoff-scan-bin?page=&what=labels\|shapes\|ends` (một trang mỗi lần), `/takeoff-export` |
-| Test | `desktop/test/takeoff-{area,line,wall,core,volume,store}.test.js`, `test_takeoff.py`, `desktop/e2e/takeoff{,-tags,-volume,-slab,-beam,-wall}.e2e.js` |
+| Test | `desktop/test/takeoff-{area,line,wall,brick,core,volume,store,zone}.test.js`, `test_takeoff.py`, `desktop/e2e/takeoff{,-tags,-volume,-slab,-beam,-wall,-brick,-zone}.e2e.js` |
 
 ## 5. Đợt 4 — bắt đầu từ đâu
 
@@ -88,7 +88,7 @@ Nghiệm thu theo phương án: hình chuẩn sai dưới 0,01% khi đỉnh chí
 
 **Dùng lại được:** `snap()` (hai đầu nét sát nhau thì trả `"many"`, không chọn hộ) và `what=ends`; bản nháp có Ctrl+Z từng điểm như lúc đặt tỷ lệ (`tg.cal`) và đánh dấu điểm (`tg.draft`); `Takeoff.pending`/`finish()`; `parseLevels()`.
 
-**Phải sửa cho hợp:** hệ số `k` hiện gắn cho cả trang trong `Store.read()`, hai tỷ lệ trên một trang bị coi là lỗi `scales`; `scaleOf()` chỉ có một `k`, chưa có X/Y. File cũ một tỷ lệ phải ra **đúng số như trước**.
+**Tỷ lệ theo vùng (4e, xong):** `Vol.scaleFor()` chọn tỷ lệ cho từng hình, `Vol.setScale()` gắn vào tag; phép đo mới phải dùng `p.k || tag.k` (BI-159).
 
 **Quy định đã tra** (Phụ lục VI Thông tư 13/2021, bản hợp nhất 37/VBHN-BXD 2026):
 - Phần dầm, cột, vách **nằm trong tấm sàn**, cùng mác và không đúc riêng ⇒ đo vào **sàn**. Vậy không trừ cột khỏi diện tích sàn.
@@ -119,11 +119,13 @@ Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **g�
 
 **Quy ước cột và dầm phải đi thành cặp.** Cột đến đáy dầm thì dầm đo suốt qua cột; cột đến đáy sàn thì dầm đo thông thủy. Trộn hai kiểu thì thừa hoặc thiếu phần nút, khoảng 1,10 m³ ở công trình này. Tùy chọn `slab` hiện có tính cột đến **mặt** sàn, nên cộng với sàn phủ bì là tính trùng phần cột trong sàn. **Đề xuất đã đổi sau khi có quy ước công ty, xem §5c.**
 
-**Nhiều tỷ lệ một trang tụt ưu tiên.** Mọi mặt bằng cần đo trong hai bộ đều chỉ có một tỷ lệ; hai mặt bằng trên một tờ cũng cùng 1:100. Trộn tỷ lệ chỉ gặp ở tờ chi tiết (kiến trúc trang 52, 53 theo chữ ghi) và hình cắt nhỏ cạnh mặt bằng kết cấu. Khi chưa có vùng tỷ lệ, sàn/dầm/vách vẫn dùng tỷ lệ trang như cột.
+**Nhiều tỷ lệ một trang tụt ưu tiên.** Mọi mặt bằng cần đo trong hai bộ đều chỉ có một tỷ lệ; hai mặt bằng trên một tờ cũng cùng 1:100. Trộn tỷ lệ chỉ gặp ở tờ chi tiết (kiến trúc trang 52, 53 theo chữ ghi) và hình cắt nhỏ cạnh mặt bằng kết cấu. Chủ dự án bảo làm 2026-12-25, đã xong.
+
+**Nghiệm thu 4e (đạt 2026-12-25, kiến trúc trang 52):** mặt bằng 1/50 theo kích thước ghi 5500 × 3890 = 21,395 m², đo 21,364; chi tiết 1/25 cạnh nó 570 × 230 = 0,131 m², đo 0,132; cạnh 570 ra 0,570 m.
 
 **Hồ sơ mẫu chưa thấy vách bê tông** ngoài thành bể: bảng không có dòng vách, các mặt bằng kết cấu trang 16–22 không có vách. Cần một hồ sơ có vách (nhà có thang máy hoặc tầng hầm) để nghiệm thu phần đó.
 
-**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây (**xong**), lọc theo lớp CAD (**xong**) → 4e nhiều tỷ lệ, X/Y riêng.
+**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây (**xong**), lọc theo lớp CAD (**xong**) → 4e nhiều tỷ lệ (**xong**; không làm X/Y riêng: không hồ sơ mẫu nào cần, và đoạn kiểm đã phát hiện bản vẽ bị kéo méo).
 
 **Nghiệm thu 4a (đạt 2026-12-24: 73,987; 77,187; 76,248 m²):** diện tích phủ bì tầng 2/tum 73,98; tầng 3 77,19; tầng 4 76,24 m², lệch tối đa 1%; lỗ thang và lỗ kỹ thuật theo kích thước ghi trên bản vẽ; hình tự cắt, lỗ lòi ra ngoài hoặc chồng nhau bị từ chối; thiếu chiều dày thì "chưa tính".
 
@@ -202,6 +204,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Dầm: chỉ nhịp thẳng, dầm dốc ra chiều dài hình chiếu, app không tự biết dầm nào chạy suốt (BI-155).
 - Vách: đoạn thẳng, không có vách cong; ván khuôn chưa kể hai đầu vách và mép sàn trong lòng giếng thang; vách nhiều tầng có cửa để một dòng; cửa không gắn vị trí trên bản vẽ (BI-156).
 - Tường xây: không có tường cong; tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện; bê tông lanh tô, bổ trụ, giằng chưa vào tổng bê tông (BI-157).
+- Nhiều tỷ lệ: app không tự biết hình nào khác tỷ lệ, quên khoanh vùng thì ra số sai; vùng chỉ là chữ nhật; không có X/Y riêng (BI-159).
 - Một lần, khi ba app chạy cùng lúc, việc đọc đầu nét trang kết cấu chưa xong sau 60 giây; năm lượt chạy lại không gặp nữa, chưa rõ nguyên nhân.
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.

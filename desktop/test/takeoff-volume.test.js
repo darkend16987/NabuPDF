@@ -64,6 +64,43 @@ check("C2 không tính", why(2, { calc: "none" }), ["off", undefined, undefined]
 check("C3 thiếu tiết diện / thể tích / chiều cao / một cao độ", [why(1, { sec: "" })[1], why(1, { calc: "unit" })[1], why(1, {})[1], why(1, { z0: "0.000" })[1]], ["sec", "unit", "h", "z"]);
 check("C4 cao độ ngược hoặc bằng nhau", [why(1, { z0: "3.000", z1: "0.000" })[1], why(1, { z0: "3.000", z1: "3.000" })[1]], ["zorder", "zorder"]);
 check("C5 chiều cao mâu thuẫn với cao độ", why(1, { z0: "0.000", z1: "3.000", h: "2900" })[1], "clash");
+{
+  // Trang 1:56,7 (20 mm/pt) có vùng 1:28,3 (10 mm/pt) ở [100, 100, 300, 300].
+  const page = { ok: true, k: 20 };
+  const zone = { ok: true, k: 10, n: 1, box: [100, 100, 300, 300] };
+  const box = (...b) => ({ bbox: b });
+  const seg = (...s) => ({ seg: s, bbox: [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])] });
+  const bb = (r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))];
+  const ring = (r, ...holes) => ({ ring: r, holes, bbox: bb(r) });
+  const path = (closed, ...p) => ({ path: p, closed, bbox: bb(p) });
+  const sq = (a, b) => [[a, a], [b, a], [b, b], [a, b]];
+  const at = (p, list = [page, zone]) => { const r = V.scaleFor(list, p); return r.why || r.k; };
+  check("Z1 trong vùng, ngoài vùng, vắt qua ranh", [at(box(110, 110, 120, 120)), at(box(10, 10, 20, 20)), at(box(90, 110, 110, 120))], [10, 20, "zone"]);
+  check("Z2 đúng mép vùng: bên trong là trong, bên ngoài là ngoài", [at(box(100, 100, 300, 300)), at(box(99.97, 100, 200, 200)), at(box(50, 100, 100, 200)), at(seg(100, 50, 100, 350)), at(seg(50, 100, 350, 100))], [10, 10, 20, 20, 20]);
+  check("Z2b lệch vài phần trăm point do làm tròn: vẫn là chạm mép, không phải vắt; nét nằm đúng trên mép vùng thuộc về vùng", [at(seg(50, 100.03, 350, 100.03)), at(seg(100, 150, 100, 250))], [20, 10]);
+  check("Z3 đoạn xiên: khung bao chạm vùng mà nét không đi qua thì là ngoài", [at(seg(50, 140, 140, 50)), at(box(50, 50, 140, 140)), at(seg(50, 250, 250, 50)), at(seg(50, 200, 400, 200)), at(seg(150, 150, 250, 250))], [20, "zone", "zone", "zone", 10]);
+  check("Z4 sàn bao trùm vùng là vắt; khoét lỗ quanh vùng thì là ngoài; sàn chữ L ôm góc vùng là ngoài", [at(ring(sq(50, 350))), at(ring(sq(50, 350), sq(90, 310))), at(ring([[50, 50], [350, 50], [350, 90], [90, 90], [90, 350], [50, 350]])), at(ring(sq(120, 280)))], ["zone", 20, 20, 10]);
+  check("Z4b chỉ cạnh khép của hình bao cắt góc vùng: vẫn là vắt", at(ring([[90, 200], [90, 90], [310, 90]])), "zone");
+  check("Z5 vách khép kín: cạnh khép cũng tính", [at(path(false, [90, 200], [90, 90], [310, 90])), at(path(true, [90, 200], [90, 90], [310, 90])), at(path(false, [150, 150], [250, 150]))], [20, "zone", 10]);
+  check("Z6 không có tỷ lệ chung: ngoài vùng thì nói rõ; không có gì; hai tỷ lệ chung", [at(box(10, 10, 20, 20), [zone]), at(box(10, 10, 20, 20), []), at(box(10, 10, 20, 20), [page, page, zone]), at(box(110, 110, 120, 120), [page, page, zone])], ["outzone", "scale", "scales", 10]);
+  check("Z7 vùng hỏng thì hình trong đó không rơi về tỷ lệ chung", [at(box(110, 110, 120, 120), [page, { ...zone, ok: false }]), at(box(10, 10, 20, 20), [page, { ...zone, ok: false }]), at(box(10, 10, 20, 20), [page, { ...zone, box: [0, 0, 900, 900], ok: false, lost: true }]), at(box(110, 110, 120, 120), [page, zone, { box: [0, 0, 900, 900], n: 2, ok: false, lost: true }])], ["badzone", 20, "badzone", 10]);
+  const two = { ...zone, n: 2, k: 5, box: [200, 200, 400, 400] };
+  check("Z8 hai vùng chồng nhau: phần chung không đoán, phần riêng vẫn dùng được", [at(box(210, 210, 220, 220), [page, zone, two]), at(box(110, 110, 120, 120), [page, zone, two]), at(box(350, 350, 360, 360), [page, zone, two])], ["zone", 10, 5]);
+  const tag = (pts, list) => V.setScale({ calc: "shape", h: "1000", pts }, list);
+  const p1 = { ...box(110, 110, 120, 120), a: 100 };
+  const p2 = { ...box(10, 10, 20, 20), a: 100 };
+  const mix = tag([{ ...p1 }, { ...p2 }], [page, zone]);
+  check("Z9 một tag có hình ở hai tỷ lệ: mỗi hình một tỷ lệ, (100 × 10² + 100 × 20²) mm² × 1 m", [mix.pts.map((p) => [p.k, p.z]), V.quantity(mix).mm3], [[[10, 1], [20, 0]], 50000000n]);
+  const half = tag([{ ...p1 }, { ...box(90, 110, 110, 120), a: 100 }], [page, zone]);
+  check("Z10 một hình vắt qua ranh thì cả tag chưa tính, không ra số thiếu", [V.quantity(half).state, V.quantity(half).why], ["no", "zone"]);
+  const old = tag([{ ...p1 }], [page]);
+  check("Z11 trang không có vùng: chỉ gắn ở tag như cũ", [old.k, old.kwhy, Object.keys(old.pts[0])], [20, undefined, ["bbox", "a"]]);
+  const lost = (was, list) => { const x = tag([{ ...p1, was }], list); return [x.k, x.kwhy, x.pts[0].z]; };
+  check("Z13 vùng đã ghi kèm hình không còn trong file: chưa tính, không về tỷ lệ chung; khoanh lại vùng thì tính lại được", [lost(1, [page]), lost(-1, [page]), lost(1, [{ ...zone, box: [400, 400, 500, 500] }, page]), lost(1, [page, zone]), lost(7, [page, zone])],
+    [[undefined, "lost", 1], [undefined, "lost", -1], [undefined, "lost", 1], [10, undefined, 1], [10, undefined, 1]]);
+  const again = V.setScale(mix, [page]);
+  check("Z12 gắn lại tỷ lệ sau khi bỏ vùng: không giữ số cũ", V.quantity(again).mm3, 80000000n);
+}
 check("C6 chưa có tỷ lệ, nhiều tỷ lệ", [why(1, { calc: "shape", area: 9, h: "700" })[1], why(1, { calc: "shape", area: 9, h: "700", kwhy: "scales" })[1]], ["scale", "scales"]);
 check("C7 chỉ một điểm không có diện tích thì cả tag không tính", why(2, { calc: "shape", area: [9, 0], k: 1, h: "700" })[1], "area");
 check("C8 hình của tag bị dời", why(1, { calc: "shape", area: 9, k: 1, h: "700", moved: true })[1], "moved");

@@ -815,8 +815,8 @@
               "**Set the page scale** — click both ends of a line whose length you know, then both ends of a different **check line**. Use dimensions written on the drawing, not the \"1/25\" note. The app asks if the check is off by over 1% and refuses over 5%."
             ),
             T(
-              "Một trang chỉ có **một tỷ lệ**. Trang có nhiều hình vẽ khác tỷ lệ thì chỉ tính theo hình được ở phần đúng với tỷ lệ đã đặt.",
-              "A page has **one scale**. If it holds details at different scales, only shapes drawn at the scale you set can be computed by area."
+              "Trang có nhiều hình vẽ khác tỷ lệ, ví dụ chi tiết 1/25 cạnh mặt bằng 1/50: đặt tỷ lệ trang cho hình chính, rồi bấm **Đặt tỷ lệ riêng cho một vùng**, bấm hai góc đối diện khoanh trọn hình kia và đặt tỷ lệ bằng kích thước nằm trong khung. Hình vẽ trong khung tính theo tỷ lệ của khung, ngoài khung tính theo tỷ lệ trang; hình vắt qua ranh thì không tính. App **không tự biết** trang có nhiều tỷ lệ, nên hãy xem các dòng TL trước khi đo.",
+              "If a page holds drawings at different scales, such as a 1/25 detail beside a 1/50 plan: set the page scale from the main drawing, then click **Set a separate scale for an area**, click two opposite corners around the other drawing and set its scale from dimensions inside the frame. Shapes in the frame use the frame's scale, shapes outside use the page scale, and a shape crossing the edge is not computed. The app **cannot tell** that a page has several scales, so check the scale notes before measuring."
             ),
             T(
               "Cấu kiện thiếu số liệu được ghi là **chưa tính** kèm lý do, không bị coi là 0. Hãy xem dòng này trước khi dùng con số tổng.",

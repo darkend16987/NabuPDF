@@ -62,7 +62,7 @@
       draft: null, // { base, add: [{ page, bbox, src }], order: [điểm thêm | { id, k } điểm bỏ] }
       said: false, // write() đã hiện một lời báo mà lời "xong" không được đè lên
       placing: null, // null | { id: null | id bảng cần dời }
-      cal: null, // đang đặt tỷ lệ: { page, pts: [{ x, y, snap }], ends: null | [x, y, …], why }
+      cal: null, // đang đặt tỷ lệ: { page, box: null (cả trang) | [góc, góc đối diện] của vùng, pts: [{ x, y, snap }], ends: null | [x, y, …], why }
       area: null, // đang vẽ sàn hoặc dầm: { base, fixed, page, ring, regions, steps, ends, why }
       setShown: null, // cao độ tầng mà ô nhập đang nói về
       doorsShown: null, // danh mục cửa mà ô nhập đang nói về
@@ -299,7 +299,9 @@
 
     const sep = () => (window.I18N && window.I18N.getLang() === "en" ? "." : ",");
     /** Điều phải ghi dưới bảng để người đọc hiểu đúng m³. */
-    const noteOf = (d) => ({ rule: d.set.rule, dev: d.scales.map((s) => [s.page, s.dev]) });
+    const noteOf = (d) => ({ rule: d.set.rule, dev: d.scales.map((s) => [s.page, s.dev, s.n]) });
+    /** "3" hoặc "3, vùng 1": đứng sau chữ "trang". */
+    const place = (s) => Core.scaleName(s.page, s.n, tr);
 
     async function drawTable(doc, id, tb, now, trash, touch) {
       const model = Core.drawingTable(now.tags, tb.page, tb.scope, tr, { sep: sep(), note: noteOf(now) });
@@ -312,12 +314,26 @@
       touch(tb.page);
     }
 
-    async function put(doc, id, tag, trash, touch) {
+    async function put(doc, id, tag, trash, touch, scales = tg.scales) {
+      tag = rescale(tag, scales); // điểm vừa thêm, bớt hay đổi bề dày thì tỷ lệ gắn sẵn không còn đúng
       const named = tag.pts.some((p) => p.src === "shape" || p.src === "manual" || p.ring || p.seg || p.path);
       const made = await Store.writeTag(doc, id, tag, named ? await nameArt(tag) : null, trash);
       touch(tag.page);
       return made;
     }
+
+    const rescale = (t, scales) => Vol.setScale({ ...t, pts: t.pts.map((p) => ({ ...p })) }, scales.filter((s) => s.page === t.page));
+
+    /** Tag có con số đổi khi các tỷ lệ thành `next`. Thêm vùng thì chỉ kể cái đang có số; xoá vùng thì kể cả cái chưa có số bỗng ra số. */
+    function shifted(page, next, gone) {
+      const sum = (t) => t.k > 0 && t.pts.map((p) => p.k || t.k).join();
+      return tg.tags.filter((t) => {
+        if (t.page !== page || t.moved || !["shape", "len"].includes(t.calc) || !(gone || t.k > 0)) return false;
+        return sum(t) !== sum(rescale(gone ? unmark(t, gone) : t, next));
+      });
+    }
+    /** Người dùng tự xoá vùng `n`: các hình trong nó, hoặc vắt qua ranh, được tính lại từ đầu. */
+    const unmark = (t, n) => ({ ...t, pts: t.pts.map((p) => (p.was === n || p.was < 0 ? { ...p, was: 0 } : p)) });
 
     /** Ghi kế hoạch của planSave. Tag mới được chọn sẵn để người dùng gán thuộc tính ngay. */
     async function applyChanges(changes, base) {
@@ -625,7 +641,7 @@
 
     function undoPoint() {
       if (tg.area) return slab.undo();
-      if (tg.cal) return tg.cal.pts.pop(), ctx.drawAll(), ctx.sync();
+      if (tg.cal) return (tg.cal.pts.length ? tg.cal.pts : tg.cal.box || []).pop(), ctx.drawAll(), ctx.sync();
       const d = tg.draft;
       const last = d && d.order.pop();
       if (!last) return;
@@ -702,12 +718,12 @@
 
     // ---- tỷ lệ trang ------------------------------------------------------------------
 
-    /** Đặt tỷ lệ cho trang đang xem. Bốn cú bấm: hai đầu đoạn chuẩn rồi hai đầu đoạn kiểm. */
-    async function startCal() {
+    /** Đặt tỷ lệ cho trang đang xem. Bốn cú bấm: hai đầu đoạn chuẩn rồi hai đầu đoạn kiểm. `zone`: của riêng một vùng, khoanh trước bằng hai góc. */
+    async function startCal(zone) {
       if (tg.busy || !ctx.canRun()) return;
       if (!(await load()) || tg.busy) return refuse("Không đọc được tag trong file này.");
       endModes();
-      tg.cal = { page: currentPageIndex() + 1, pts: [], ends: null, why: "" };
+      tg.cal = { page: currentPageIndex() + 1, box: zone ? [] : null, pts: [], ends: null, why: "" };
       $("tg-cal-a").value = $("tg-cal-b").value = "";
       $("tg-scale").open = true;
       $("viewer").classList.add("capture-mode");
@@ -740,17 +756,43 @@
     async function calClick(page, x, y) {
       const c = tg.cal;
       if (page !== c.page) {
-        if (c.pts.length) return toast(tr("Đang đặt tỷ lệ cho trang {p}, hãy bấm trên trang đó.", { p: c.page }), "bad");
+        if (marks(c)) return toast(tr("Đang đặt tỷ lệ cho trang {p}, hãy bấm trên trang đó.", { p: c.page }), "bad");
         c.page = page; // cú bấm đầu tiên quyết định trang: "trang đang xem" có thể không phải trang người dùng nghĩ
         await loadEnds(c);
         if (tg.cal !== c || c.page !== page) return;
       }
       if (!c.ends || c.pts.length >= 4) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
+      if (c.box && c.box.length < 2) return corner(c, x, y);
       const hit = Vol.snap(c.ends, x, y, Math.min(8, 12 / state.scale), 1 / state.scale); // 2 px thì ở mức phóng tối đa 500% vẫn không tách được hai nét cách 0,57 pt
       if (hit === "many") return toast(tr("Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
-      c.pts.push(hit ? { x: hit[0], y: hit[1], snap: true } : { x, y, snap: false });
+      const q = hit ? { x: hit[0], y: hit[1], snap: true } : { x, y, snap: false };
+      const [at, others] = [{ bbox: [q.x, q.y, q.x, q.y] }, tg.scales.filter((s) => s.page === page && s.box)];
+      if (c.box && !Vol.within(frame(c.box), at.bbox)) return void refuse("Điểm này nằm ngoài vùng vừa khoanh. Đoạn chuẩn và đoạn kiểm phải nằm trong vùng.");
+      const inside = !c.box && others.find((s) => Vol.within(s.box, at.bbox));
+      if (inside) return toast(tr("Điểm này nằm trong vùng {n} đã có tỷ lệ riêng. Tỷ lệ chung của trang phải lấy từ hình nằm ngoài các vùng.", { n: inside.n }), "bad");
+      c.pts.push(q);
       if (c.pts.length === 2 && !$("tg-cal-a").value) $("tg-cal-a").focus();
       if (c.pts.length === 4 && !$("tg-cal-b").value) $("tg-cal-b").focus();
+      ctx.drawAll();
+      ctx.sync();
+    }
+
+    const marks = (c) => c.pts.length + (c.box || []).length;
+    const frame = ([p, q]) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+
+    /** Một góc của vùng. Vùng không được chồng lên vùng khác, cũng không được ôm đoạn mà tỷ lệ chung của trang lấy từ đó. */
+    function corner(c, x, y) {
+      if (c.box.length) {
+        const box = frame([c.box[0], [x, y]]);
+        const mine = tg.scales.filter((s) => s.page === c.page);
+        const foe = mine.find((s) => s.box && Vol.touches(box, { bbox: s.box }));
+        if (box[2] - box[0] < 20 || box[3] - box[1] < 20) return void refuse("Vùng quá nhỏ. Hãy bấm góc đối diện, để khung ôm trọn hình vẽ và các đường kích thước của nó.");
+        if (foe) return void toast(tr("Vùng này chồng lên vùng {n}. Hãy bấm lại góc đối diện, hoặc xoá vùng {n} trước.", { n: foe.n }), "bad");
+        const view = state.pageMetas[c.page - 1].page.getViewport({ scale: 1 });
+        const seg = (g) => ({ seg: [...view.convertToViewportPoint(g[0], g[1]), ...view.convertToViewportPoint(g[2], g[3])] });
+        if (mine.some((s) => !s.box && [s.a, s.b].some((g) => Vol.touches(box, seg(g))))) return void refuse("Vùng này chứa đoạn đã dùng để đặt tỷ lệ chung của trang. Hãy đặt lại tỷ lệ trang bằng đoạn nằm ngoài vùng trước.");
+      }
+      c.box.push([x, y]);
       ctx.drawAll();
       ctx.sync();
     }
@@ -781,6 +823,8 @@
       if (s.why) return refuse(CAL_BAD[s.why]);
       const base = tg.bytes;
       const page = tg.cal.page;
+      const box = tg.cal.box && frame(tg.cal.box);
+      const n = box ? Store.nextZone(tg.scales.filter((x) => x.page === page)) : undefined;
       const snap = tg.cal.pts.every((p) => p.snap);
       const d = Core.pctText(s.dev, sep());
       if (Math.abs(s.dev) > Vol.MAX_DEV) {
@@ -795,17 +839,34 @@
         });
         if (!go) return;
       }
+      const hit = box ? shifted(page, [...tg.scales, { page, box, n, ok: true, k: s.k }]) : [];
+      if (hit.length) {
+        const say = tr("Vùng này làm đổi số của các hình đã đo: {list}. Hình nằm gọn trong vùng tính theo tỷ lệ mới, hình vắt qua ranh thành chưa tính.", { list: hit.map(label).join(", ") });
+        if (!(await uiConfirm(say, { title: tr("Vùng này có hình đã đo"), okText: tr("Vẫn dùng"), cancelText: tr("Quay lại") }))) return;
+      }
       const ratio = ratioText(s);
       const ok = await mutate(async (doc, trash, touch) => {
-        Store.writeScale(doc, { page, a: s.a, la: s.la, b: s.b, lb: s.lb, snap }, tr("Tỷ lệ trang: khoảng {r}", { r: ratio }), trash);
-        for (const t of Store.read(doc).tags) if (Wall.is(t) && t.page === page && !t.moved) await put(doc, t.id, t, trash, touch); // thân vách tô theo tỷ lệ mới
-        touch(page);
+        const art = box && (await nameArt({ name: tr("Vùng {n}", { n }) + " · " + ratio, color: "#c026d3" }));
+        const ref = art && (await doc.embedPng(art.png)).ref;
+        Store.writeScale(doc, { page, box, a: s.a, la: s.la, b: s.b, lb: s.lb, snap }, box ? tr("Tỷ lệ vùng {n}: khoảng {r}", { n, r: ratio }) : tr("Tỷ lệ trang: khoảng {r}", { r: ratio }), trash, art && { ...art, ref });
+        await refit(doc, page, trash, touch);
       }, base);
       if (!ok) return;
       endModes();
       ctx.drawAll();
       ctx.sync();
-      done(tr("Đã ghi tỷ lệ trang {p}: khoảng {r}.", { p: page, r: ratio }));
+      done(tr("Đã ghi tỷ lệ trang {p}: khoảng {r}.", { p: place({ page, n }), r: ratio }));
+    }
+
+    /** Ghi lại các tag dựa vào tỷ lệ vừa đổi: thân vách, tường tô theo tỷ lệ, và mỗi hình ghi kèm số vùng của nó. `gone` là vùng vừa xoá. */
+    async function refit(doc, page, trash, touch, gone) {
+      const d = Store.read(doc);
+      for (const old of d.tags) {
+        if (old.page !== page || old.moved) continue;
+        const t = rescale(gone ? unmark(old, gone) : old, d.scales);
+        if (Wall.is(t) || t.pts.some((p, i) => (p.z || 0) !== (old.pts[i].was || 0))) await put(doc, t.id, t, trash, touch, d.scales);
+      }
+      touch(page);
     }
 
     const ratioText = (s) => "1:" + (Math.round(s.ratio * 10) / 10).toFixed(1).replace(".", sep());
@@ -819,10 +880,20 @@
     async function removeScale(id) {
       const s = tg.scales.find((x) => x.id === id);
       if (!s) return;
+      const base = tg.bytes;
+      // Xoá vùng thì hình trong đó đổi sang tỷ lệ chung của trang: vẫn ra số, mà là số khác. Phải hỏi.
+      const hit = s.box ? shifted(s.page, tg.scales.filter((x) => x !== s), s.n) : [];
+      const rest = tg.scales.find((x) => x.page === s.page && !x.box && x.ok);
+      if (hit.length) {
+        const list = hit.map(label).join(", ");
+        const say = rest ? tr("Các hình này sẽ tính theo tỷ lệ chung của trang ({r}): {list}", { r: ratioText(rest), list }) : tr("Các hình này sẽ thành chưa tính: {list}", { list });
+        if (!(await uiConfirm(say, { title: tr("Xoá tỷ lệ vùng {n}", { n: s.n }), okText: tr("Xoá"), cancelText: tr("Hủy") }))) return;
+      }
       await mutate(async (doc, trash, touch) => {
         if (!Store.remove(doc, id, trash)) return false;
+        if (s.box) await refit(doc, s.page, trash, touch, s.n);
         touch(s.page);
-      });
+      }, base);
     }
 
     async function saveSettings() {
@@ -932,11 +1003,13 @@
         for (const [why, all] of by) for (const [say, list] of [["Chưa tính bê tông, {why}: {list}", all.filter((t) => t.kind !== "brick")], ["Chưa tính tường xây, {why}: {list}", all.filter((t) => t.kind === "brick")]]) if (list.length) out.push(tr(say, { why: Core.whyText(why, tr), list: list.map((t) => `${label(t)} (${t.pts.length})`).join(", ") }));
       }
       for (const s of tg.scales) {
-        if (!s.ok) out.push(tr("Tỷ lệ trang {p} không còn dùng được (hình đã bị dời hoặc số liệu hỏng). Hãy đặt lại.", { p: s.page }));
-        else if (Math.abs(s.dev) > Vol.WARN_DEV) out.push(tr("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p: s.page, d: Core.pctText(s.dev, sep()) }));
+        if (!s.ok) out.push(tr("Tỷ lệ trang {p} không còn dùng được (hình đã bị dời hoặc số liệu hỏng). Hãy đặt lại.", { p: place(s) }));
+        else if (Math.abs(s.dev) > Vol.WARN_DEV) out.push(tr("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p: place(s), d: Core.pctText(s.dev, sep()) }));
       }
       if (Core.doubleSlab(tg.tags, tg.set.rule) && slabOk()) out.push(tg.tags.some((t) => t.kind === "wall") ? tr("Cột, vách tính đến mặt sàn mà sàn tính đủ diện tích: phần cột, vách trong chiều dày sàn bị tính hai lần.") : tr("Cột tính đến mặt sàn mà sàn tính đủ diện tích: phần cột trong chiều dày sàn bị tính hai lần."));
       if (Core.lostJoint(tg.tags, tg.set.rule)) out.push(tr("Cột tính đến đáy dầm thì dầm phải đo suốt qua cột. Dầm đo thông thủy là sót bê tông ở nút cột–dầm."));
+      const edge = tg.tags.filter((t) => t.k > 0 && t.pts.some((p) => p.edge));
+      if (edge.length) out.push(tr("Dầm nằm sát ranh vùng tỷ lệ, có thể đang tính nhầm tỷ lệ. Hãy xem lại vùng: {list}", { list: edge.map(label).join(", ") }));
       for (const [what, say] of Object.entries(BEAM_HINTS)) {
         // A nhắc B thì B cũng nhắc A: mỗi cặp chỉ nói một lần.
         const pairs = new Map(tg.tags.filter((t) => t.kind === "beam").flatMap((t) => t.hints.filter((h) => h.what === what).map((h) => [[t.page, ...[t.name, h.name].sort()].join("\u0001"), `${t.name} – ${h.name} ${tr("tr. {p}", { p: t.page })}`])));
@@ -984,6 +1057,8 @@
       if (tg.placing) return tr("Bấm lên bản vẽ vào chỗ đặt góc trên bên trái của bảng. Esc để thôi.");
       if (tg.cal) {
         if (!tg.cal.ends) return tr("Đang đọc nét vẽ của trang {p}…", { p: tg.cal.page });
+        const c = tg.cal;
+        if (c.box && c.box.length < 2) return [c.why, c.box.length ? tr("Bấm góc đối diện của vùng.") : tr("Trang {p}: bấm một góc của VÙNG. Khung phải ôm trọn hình vẽ cần tỷ lệ riêng, cùng các đường kích thước sẽ dùng.", { p: c.page })].filter(Boolean).join(" ");
         const say = [
           tr("Trang {p}: bấm một đầu của ĐOẠN CHUẨN, một đoạn đã biết chiều dài, càng dài càng tốt.", { p: tg.cal.page }),
           tr("Bấm đầu còn lại của đoạn chuẩn."),
@@ -1132,7 +1207,7 @@
       list.textContent = "";
       for (const s of tg.scales) {
         const row = el("div", "tk-row tg-row");
-        const go = el("button", "tg-go", tr("Trang {p}: khoảng {r}, đoạn kiểm lệch {d}%", { p: s.page, r: ratioText(s), d: Core.pctText(s.dev, sep()) }) + (s.snap ? "" : " · " + tr("có điểm bấm tay")));
+        const go = el("button", "tg-go", !s.a ? tr("Trang {p}: không đọc được", { p: place(s) }) : tr("Trang {p}: khoảng {r}, đoạn kiểm lệch {d}%", { p: place(s), r: ratioText(s), d: Core.pctText(s.dev, sep()) }) + (s.snap || !s.a ? "" : " · " + tr("có điểm bấm tay")));
         go.type = "button";
         go.dataset.go = s.id;
         const rm = el("button", "", tr("Xoá"));
@@ -1142,8 +1217,7 @@
         row.append(go, rm);
         list.appendChild(row);
       }
-      $("tg-cal-start").hidden = !!c;
-      $("tg-cal-start").disabled = lock;
+      for (const id of ["tg-cal-start", "tg-zone-start"]) [$(id).hidden, $(id).disabled] = [!!c, lock];
       $("tg-cal").hidden = !c;
       if (c) {
         const s = calNow();
@@ -1156,7 +1230,7 @@
         ].filter(Boolean).join(" ");
         out.className = "fr-note tg-wide" + (s && (s.why || Math.abs(s.dev) > Vol.WARN_DEV) ? " tg-bad" : "");
         $("tg-cal-save").disabled = tg.busy || !s || !!s.why;
-        $("tg-cal-redo").disabled = tg.busy || !c.pts.length;
+        $("tg-cal-redo").disabled = tg.busy || !marks(c);
         $("tg-cal-stop").disabled = tg.busy;
       }
       const shown = JSON.stringify(tg.set);
@@ -1197,7 +1271,7 @@
       const rows = Core.summary(sel);
       const done1 = rows.filter((r) => r.state === "ok");
       const why = [...new Set(rows.filter((r) => r.state === "no").map((r) => Core.whyText(r.why, tr)))].map((w) => tr("Chưa tính: {why}.", { why: w }));
-      const flat = sel.length === 1 && sel[0].kind === "slab" && sel[0].k > 0 && !sel[0].moved ? slab.regionText(sel[0].pts, sel[0].k) : sel.length === 1 && sel[0].kind === "beam" && !sel[0].moved ? slab.beamText(sel[0], sel[0].k) : sel.length === 1 && Wall.is(sel[0]) && !sel[0].moved ? slab.wallText(sel[0], sel[0].k) : [];
+      const flat = sel.length === 1 && sel[0].kind === "slab" && sel[0].k > 0 && !sel[0].moved ? slab.regionText(sel[0]) : sel.length === 1 && sel[0].kind === "beam" && !sel[0].moved ? slab.beamText(sel[0]) : sel.length === 1 && Wall.is(sel[0]) && !sel[0].moved ? slab.wallText(sel[0]) : [];
       return [...flat, ...done1.map((r) => (rows.length > 1 ? r.name + ": " : "") + Core.explain(r, tr, sep(), true) + " = " + Vol.m3Text(r.l, sep()) + " m³"), ...why].join("\n");
     }
 
@@ -1264,6 +1338,10 @@
       }
       if (tg.cal && tg.cal.page === p) {
         const c = tg.cal.pts;
+        if (tg.cal.box && tg.cal.box.length) {
+          const n = root.appendChild(el("div", "tk-zone"));
+          stretch(n, frame([tg.cal.box[0], tg.cal.box[1] || tg.cal.box[0]]), s);
+        }
         for (const [i, cls] of [[0, "a"], [2, "b"]]) {
           if (!c[i + 1]) continue;
           const line = el("div", "tk-seg " + cls);
@@ -1287,6 +1365,19 @@
         }
       }
     }
+
+    const stretch = (n, b, s) => (n.style.cssText = `left:${b[0] * s}px;top:${b[1] * s}px;width:${(b[2] - b[0]) * s}px;height:${(b[3] - b[1]) * s}px`);
+
+    /** Rê chuột sau khi bấm góc đầu của vùng: hiện trước khung sắp có. */
+    window.addEventListener("mousemove", (e) => {
+      const c = tg.cal;
+      const m = c && c.box && c.box.length === 1 && state.pageMetas[c.page - 1];
+      const n = m && m.wrap && m.wrap.querySelector(".tk-zone");
+      if (!n) return;
+      const r = m.canvas.getBoundingClientRect();
+      const at = [e.clientX - r.left, e.clientY - r.top].map((v, i) => Math.max(0, Math.min(v, i ? r.height : r.width)) / state.scale);
+      stretch(n, frame([c.box[0], at]), Number(n.parentElement.dataset.pscale) || state.scale);
+    });
 
     // ---- đi tới từng điểm ---------------------------------------------------------------------
 
@@ -1367,7 +1458,7 @@
           [tr("Làm tròn"), tr("Khối lượng làm tròn từng dòng đến 0,001 m³ rồi cộng.") + " " + tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")],
           [tr("Bê tông trong tường"), tr("Lanh tô, bổ trụ, giằng chỉ được trừ khỏi khối xây; chưa cộng vào tổng bê tông.")],
         ] : []),
-        ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: s.page }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
+        ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: place(s) }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
         ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.s == null ? "" : `; ${tr("sàn")} ${l.s} mm`) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
       ];
     }
@@ -1391,10 +1482,11 @@
     $("tg-apply").onclick = applyForm;
     $("tg-delete").onclick = removeSelected;
     $("tg-from-label").onclick = secFromLabels;
-    $("tg-cal-start").onclick = startCal;
+    $("tg-cal-start").onclick = () => startCal(false);
+    $("tg-zone-start").onclick = () => startCal(true);
     $("tg-cal-save").onclick = saveCal;
     $("tg-cal-stop").onclick = stopCal;
-    $("tg-cal-redo").onclick = () => tg.cal && ((tg.cal.pts = []), ctx.drawAll(), ctx.sync());
+    $("tg-cal-redo").onclick = () => tg.cal && ((tg.cal[tg.cal.pts.length ? "pts" : "box"] = []), ctx.drawAll(), ctx.sync());
     for (const id of ["tg-cal-a", "tg-cal-b"]) {
       $(id).addEventListener("input", () => tg.cal && ctx.sync());
       $(id).addEventListener("keydown", (e) => {
@@ -1413,7 +1505,7 @@
       const m = state.pageMetas[s.page - 1];
       if (!m) return;
       const at = m.page.getViewport({ scale: 1 }).convertToViewportPoint(s.a[0], s.a[1]);
-      ctx.goToPage(s.page, [...at, ...at]);
+      ctx.goToPage(s.page, s.box || [...at, ...at]);
     };
     $("tg-points").onclick = () => selected().length === 1 && startDraft({ ...selected()[0], sched: null });
     $("tg-more").onclick = $("tg-more-seg").onclick = $("tg-more-wall").onclick = () => selected().length === 1 && slab.start(selected()[0], selected()[0].page);
@@ -1482,7 +1574,7 @@
       escape: () => (tg.area ? slab.escape() : finish()),
       /** Đang đặt tỷ lệ và đã bấm điểm: Ctrl+Z lùi một điểm. */
       get measuring() {
-        return !!(tg.cal && tg.cal.pts.length);
+        return !!(tg.cal && marks(tg.cal));
       },
       get busy() {
         return tg.busy;

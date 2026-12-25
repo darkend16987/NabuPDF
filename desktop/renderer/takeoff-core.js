@@ -767,6 +767,10 @@
       case "clash": return t("chiều cao không khớp với hai cao độ");
       case "scale": return t("trang chưa có tỷ lệ");
       case "scales": return t("trang có nhiều tỷ lệ");
+      case "zone": return t("có hình vắt qua ranh vùng tỷ lệ");
+      case "badzone": return t("vùng tỷ lệ của hình không còn dùng được, hãy xoá rồi khoanh lại");
+      case "lost": return t("vùng tỷ lệ của hình không còn trong file, hãy khoanh lại vùng");
+      case "outzone": return t("có hình nằm ngoài các vùng tỷ lệ, mà trang chưa có tỷ lệ chung");
       case "skew": return t("tỷ lệ của trang không còn dùng được");
       case "floor": return t("nằm đè lên một sàn khác mà một bên chưa khai tầng");
       case "cross": return t("vùng sàn chồng lên vùng khác cùng tầng");
@@ -856,6 +860,9 @@
   /** Cột dừng ở đáy dầm thì phần nút thuộc về dầm; dầm đo thông thủy thì không ai tính phần đó. */
   const lostJoint = (tags, rule) => rule === "beam" && tags.some((x) => x.kind === "beam" && Vol.quantity(x).state === "ok") && tags.some((x) => !x.kind && x.z0 && x.z1 && Vol.quantity(x).state === "ok");
 
+  /** "3", hoặc "3, vùng 1" khi tỷ lệ là của một vùng: đứng sau chữ "trang". */
+  const scaleName = (page, n, t) => (n ? t("{p}, vùng {n}", { p: page, n }) : page); // giữ nguyên kiểu số: nó nằm trong chữ ký của bảng đã đặt
+
   /** Quy tắc chiều cao và các trang có đoạn kiểm lệch, chỉ kể những trang mà số m³ dựa vào. */
   function noteText(tags, note, t, sep) {
     const out = [];
@@ -881,9 +888,9 @@
       const bare = [...done.filter((x) => !two.includes(x)).map(([x]) => x), ...typed];
       if (bare.length) out.push(t("{n} cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm.", { n: tagTotal(bare) }));
     }
-    const used = new Set([...tags, ...slabs, ...beams, ...walls, ...bricks].filter((x) => x.calc === "shape" || x.calc === "len").map((x) => x.page));
-    for (const [p, dev] of note.dev || []) {
-      if (used.has(p) && Math.abs(dev) > Vol.WARN_DEV) out.push(t("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p, d: pctText(dev, sep) }));
+    const used = new Set([...tags, ...slabs, ...beams, ...walls, ...bricks].filter((x) => x.calc === "shape" || x.calc === "len").flatMap((x) => x.pts.map((p) => x.page + ":" + (p.z || 0))));
+    for (const [p, dev, n] of note.dev || []) {
+      if (used.has(p + ":" + (n || 0)) && Math.abs(dev) > Vol.WARN_DEV) out.push(t("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p: scaleName(p, n, t), d: pctText(dev, sep) }));
     }
     return out;
   }
@@ -913,10 +920,11 @@
     const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), ...(all ? [r.kind === "brick" ? null : m(r.l)] : []), ...(mas ? [r.kind === "brick" ? m(r.l) : null] : []), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? (r.kind === "brick" ? t("không tính") : all ? t("không tính bê tông") : "") : ""];
     const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched, ...(ask ? vol(r) : [])]);
     const detail = [];
+    const zones = all && tags.some((g) => g.pts.some((p) => p.z > 0));
     for (const g of tags) {
       for (const p of g.pts) {
         const [x, y] = centre(p.bbox);
-        detail.push([g.name, normSize(g.size), text(g.floor), g.page, g.kind === "brick" ? t("Vẽ tường") : SRC[p.src] || p.src, mm(x), mm(y), ...(all ? [p.a > 0 && g.k > 0 && !g.moved ? m2(Vol.pointArea(p, g.k)) : null] : [])]);
+        detail.push([g.name, normSize(g.size), text(g.floor), g.page, g.kind === "brick" ? t("Vẽ tường") : SRC[p.src] || p.src, mm(x), mm(y), ...(all ? [p.a > 0 && g.k > 0 && !g.moved ? m2(Vol.pointArea(p, p.k || g.k)) : null] : []), ...(zones ? [p.z > 0 ? p.z : null] : [])]);
       }
     }
     const size = t("Kích thước");
@@ -929,7 +937,7 @@
         ],
         rows: sum, sum_col: 8, ...(ask ? { sum_cols: all && mas ? [8, 16, 17] : [8, 16] } : null), sum_label: t("Tổng"),
       },
-      { name: t("Chi tiết"), header: [t("Mã"), size, t("Tầng"), t("Trang"), t("Nguồn"), t("X trên giấy (mm)"), t("Y trên giấy (mm)"), ...(all ? [t("Diện tích hình (m²)")] : [])], rows: detail },
+      { name: t("Chi tiết"), header: [t("Mã"), size, t("Tầng"), t("Trang"), t("Nguồn"), t("X trên giấy (mm)"), t("Y trên giấy (mm)"), ...(all ? [t("Diện tích hình (m²)")] : []), ...(zones ? [t("Vùng tỷ lệ (trống: tỷ lệ trang)")] : [])], rows: detail },
     ];
     const slab = slabRows(tags, t);
     if (slab.length) {
@@ -994,12 +1002,13 @@
     for (const g of tags) {
       if (g.kind !== "slab") continue;
       const ok = g.k > 0 && !g.moved && !g.cross; // chưa có tỷ lệ, hoặc không rõ bê tông thuộc về ai: để trống
-      const row = (what, ring, mm2, sign) => out.push([g.name, text(g.floor), g.page, what, ok ? (sign * mm2) / 1e6 : null, ok ? Math.round(Area.perimeter(ring) * g.k) / 1000 : null, g.h ? Number(g.h) : null]);
+      const row = (k, what, ring, mm2, sign) => out.push([g.name, text(g.floor), g.page, what, ok ? (sign * mm2) / 1e6 : null, ok ? Math.round(Area.perimeter(ring) * k) / 1000 : null, g.h ? Number(g.h) : null]);
       for (const p of g.pts) {
-        const a = Area.parts(p, g.k || 0);
-        row(t("Đường bao"), p.ring, a.out, 1);
-        p.holes.forEach((h, i) => row(t("Trừ lỗ {n}", { n: i + 1 }), h, a.holes[i], -1));
-        (p.subs || []).forEach((h, i) => row(t("Trừ sàn khác nằm trong"), h, a.subs[i], -1));
+        const k = p.k || g.k || 0;
+        const a = Area.parts(p, k);
+        row(k, t("Đường bao"), p.ring, a.out, 1);
+        p.holes.forEach((h, i) => row(k, t("Trừ lỗ {n}", { n: i + 1 }), h, a.holes[i], -1));
+        (p.subs || []).forEach((h, i) => row(k, t("Trừ sàn khác nằm trong"), h, a.subs[i], -1));
       }
     }
     return out;
@@ -1017,7 +1026,7 @@
   }
 
   /** Chiều dài từng đoạn của một tag dầm hoặc vách, "5,040". */
-  const spans = (g, sep) => g.pts.map((p) => Vol.m3Text(p.path ? Wall.mm(p, g.th / g.k, g.k) : Line.mm(p.seg, g.k), sep));
+  const spans = (g, sep) => (g.th ? Vol.lengths(g) : g.pts.map((p) => Line.mm(p.seg, p.k || g.k))).map((v) => Vol.m3Text(v, sep));
 
   /** Mỗi diện vách một dòng: dài, dày, cao, trừ cửa, như cách người bóc ghi. */
   function wallRows(tags, t, sep) {
@@ -1100,7 +1109,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, thinBeams, oddOver, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

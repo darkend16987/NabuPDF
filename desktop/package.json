@@ -61,7 +61,7 @@
     "test:menu": "node test/menu-guard.test.js",
     "test:bytes": "node test/state-bytes-writers.test.js",
     "test:edition": "node test/edition.test.js",
-    "test:takeoff": "node test/takeoff-area.test.js && node test/takeoff-line.test.js && node test/takeoff-wall.test.js && node test/takeoff-brick.test.js && node test/takeoff-volume.test.js && node test/takeoff-core.test.js && node test/takeoff-store.test.js",
+    "test:takeoff": "node test/takeoff-area.test.js && node test/takeoff-line.test.js && node test/takeoff-wall.test.js && node test/takeoff-brick.test.js && node test/takeoff-volume.test.js && node test/takeoff-core.test.js && node test/takeoff-store.test.js && node test/takeoff-zone.test.js",
     "test:sidecar": "node test/sidecar-lifecycle.test.js",
     "test:confirm": "node test/confirm-dialog.test.js",
     "test:streamlen": "node test/pdflib-stream-length.test.js",

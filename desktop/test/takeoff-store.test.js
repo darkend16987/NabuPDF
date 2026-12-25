@@ -290,6 +290,93 @@ async function blank(n = 1, size = [600, 400]) {
     for (const p of await out.copyPages(await reload(doc), [1])) out.addPage(p);
     check("I12 tách trang: tỷ lệ đi theo, m³ còn đúng", C.concrete(S.read(await reload(out)).tags).l, 2450);
   }
+  for (const rot of [0, 90, 180, 270]) {
+    // Trang chung 27 mm/pt; vùng [40, 50, 100, 130] quanh hình thứ nhất, 13,5 mm/pt.
+    let doc = await blank();
+    doc.getPages()[0].setRotation(degrees(rot));
+    doc.getPages()[0].setCropBox(30, 20, 520, 340);
+    await S.writeTag(doc, null, CAP(1), ART, new Map());
+    S.writeScale(doc, SC(1), "trang", new Map());
+    const k1 = S.read(doc).scales[0].k;
+    const zone = { page: 1, box: [40, 50, 110, 140], a: [45, 55, 105, 55], la: 60 * k1 / 2, b: [45, 55, 45, 135], lb: 80 * k1 / 2, snap: true };
+    S.writeScale(doc, zone, "vùng 1", new Map());
+    doc = await reload(doc);
+    let r = S.read(doc);
+    check(`Z1 vùng và tỷ lệ trang cùng sống, khung đọc lại đúng chỗ, xoay ${rot}`, [r.scales.map((s) => [s.n || 0, s.ok, Math.round(s.k * 10) / 10]), r.scales[1].box.map(Math.round), r.unread], [[[0, true, 27], [1, true, 13.5]], [40, 50, 110, 140], []]);
+    check(`Z2 hình thứ nhất theo vùng, hình thứ hai theo trang, xoay ${rot}`, [r.tags[0].pts.map((p) => [Math.round(p.k * 10) / 10, p.z]), C.concrete(r.tags).l], [[[13.5, 1], [27, 0]], 1531]); // (2400 × 13,5² + 2400,125 × 27²) × 0,7
+    const trash = new Map();
+    S.writeScale(doc, SC(1, { la: 2 * SC(1).la, lb: 2 * SC(1).lb }), "đặt lại trang", trash);
+    r = S.read(doc);
+    check(`Z3 đặt lại tỷ lệ trang không đụng vùng, xoay ${rot}`, r.scales.map((s) => [s.n || 0, Math.round(s.k * 10) / 10]).sort(), [[0, 54], [1, 13.5]]);
+    S.writeScale(doc, { ...zone, box: [140, 50, 210, 140], a: [145, 55, 205, 55], b: [145, 55, 145, 135] }, "vùng 2", trash);
+    r = S.read(doc);
+    check(`Z4 vùng thứ hai có số mới, hai hình hai vùng, xoay ${rot}`, [r.scales.map((s) => s.n || 0).sort(), r.tags[0].pts.map((p) => p.z)], [[0, 1, 2], [1, 2]]);
+    S.remove(doc, r.scales.find((s) => s.n === 1).id, trash);
+    r = S.read(doc);
+    check(`Z5 bỏ vùng 1 thì số của vùng 2 giữ nguyên, hình thứ nhất về tỷ lệ trang, xoay ${rot}`, [r.tags[0].pts.map((p) => p.z), S.nextZone(r.scales)], [[0, 2], 3]);
+    const out = await PDFDocument.create();
+    for (const p of await out.copyPages(await reload(doc), [0])) out.addPage(p);
+    check(`Z6 tách trang: vùng đi theo, xoay ${rot}`, C.concrete(S.read(await reload(out)).tags).l, C.concrete(r.tags).l);
+    const mark = doc.getPages()[0].node.Annots().asArray().map((x) => doc.context.lookup(x)).find((x) => x.lookup(S.KEY).decodeText().includes('"n":2'));
+    const edit = (f) => { const d = JSON.parse(mark.lookup(S.KEY).decodeText()); f(d); const was = mark.get(S.KEY); mark.set(S.KEY, PDFHexString.fromText(JSON.stringify(d))); const x = S.read(doc); mark.set(S.KEY, was); return [x.unread, x.tags[0].kwhy, x.scales.length]; };
+    check(`Z7 vùng hỏng kiểu nào thì hình trong đó cũng chưa tính, không rơi về tỷ lệ trang, xoay ${rot}`, [edit((d) => (d.v = 2)), edit((d) => delete d.a), edit((d) => (d.box = [1, 2, 300, 300, 5])), edit((d) => (d.box = [1, 2, 3])), edit((d) => (d.box[2] = d.box[0])), edit((d) => (d.n = 0)), edit((d) => (d.la = 1))], Array(7).fill([[], "badzone", 2]));
+    {
+      const d = JSON.parse(mark.lookup(S.KEY).decodeText());
+      const r = mark.lookup(PDFName.of("Rect")).asArray().map((x) => x.asNumber());
+      check(`Z7b khung chú thích ôm trọn vùng, để thấy hết nét đứt, xoay ${rot}`, [r[0] < d.box[0], r[1] < d.box[1], r[2] > d.box[2], r[3] > d.box[3]], [true, true, true, true]);
+    }
+    mark.set(PDFName.of("Rect"), doc.context.obj([0, 0, 50, 50]));
+    check(`Z8 vùng bị phần mềm khác dời: hình trong vùng chưa tính, không rơi về tỷ lệ trang, xoay ${rot}`, S.read(doc).tags[0].kwhy, "badzone");
+  }
+  {
+    // Mỗi hình ghi kèm số vùng. Phần mềm khác xoá hẳn vùng thì hình thành chưa tính.
+    let doc = await blank();
+    S.writeScale(doc, SC(1), "trang", new Map());
+    const raw = async (d) => (await reload(d)).getPages()[0].node.Annots().asArray().map((x) => x).length;
+    const tagData = (d) => { const a = d.getPages()[0].node.Annots(); return JSON.parse(a.lookup(a.size() - 1).lookup(S.KEY).decodeText()); };
+    const V2 = require("../renderer/takeoff-volume.js");
+    const write = async (id) => S.writeTag(doc, id, V2.setScale(id ? S.read(doc).tags[0] : CAP(1), S.read(doc).scales), ART, new Map());
+    let id = await write(null);
+    check("Z11 trang không có vùng: file không có khóa z, như bản trước", ["z" in tagData(doc), await raw(doc)], [false, 2]);
+    S.remove(doc, id, new Map());
+    S.writeScale(doc, { page: 1, box: [40, 50, 110, 140], a: [45, 55, 105, 55], la: 600, b: [45, 55, 45, 135], lb: 800, snap: true }, "vùng", new Map());
+    id = await write(null);
+    check("Z12 có vùng thì ghi số vùng từng hình", tagData(doc).z, [1, 0]);
+    S.remove(doc, S.read(doc).scales.find((s) => s.n).id, new Map());
+    let r = S.read(await reload(doc));
+    check("Z13 vùng bị xoá khỏi file: chưa tính, nói đúng lý do", [r.tags[0].k, r.tags[0].kwhy, r.scales.length], [undefined, "lost", 1]);
+    await write(S.read(doc).tags[0].id);
+    r = S.read(await reload(doc));
+    check("Z14 sửa tag lúc đó rồi ghi lại cũng không làm mất dấu", [r.tags[0].kwhy, r.tags[0].pts.map((p) => p.was || 0)], ["lost", [1, 0]]);
+    const mark = doc.getPages()[0].node.Annots();
+    const dict = mark.lookup(mark.size() - 1);
+    const good = tagData(doc);
+    const bad = (z) => { dict.set(S.KEY, PDFHexString.fromText(JSON.stringify({ ...good, z }))); const x = S.read(doc); return [x.tags.length, x.unread]; };
+    check("Z15 số vùng hỏng thì cả tag là không đọc được", [bad([1]), bad("1"), bad([1, 0.5]), bad([1, 0])], [[0, [1]], [0, [1]], [0, [1]], [1, []]]);
+  }
+  {
+    // Tên vùng là một ảnh: nét vẽ gọi đúng tên mà resources có.
+    const doc = await blank();
+    const ref = (await doc.embedPng(ART.png)).ref;
+    S.writeScale(doc, { page: 1, box: [40, 50, 110, 140], a: [45, 55, 105, 55], la: 600, b: [45, 55, 45, 135], lb: 800, snap: true }, "vùng", new Map(), { ref, w: 90, h: 9 });
+    const r = doc.getPages()[0].node.Annots().lookup(0).lookup(PDFName.of("Rect")).asArray().map((x) => x.asNumber());
+    check("Z9b tên vùng dài hơn khung thì khung chú thích rộng theo, không cắt chữ", r[2] - r[0] >= 93, true);
+    const look = async (d, i) => { const n = (await reload(d)).getPages()[0].node.Annots().lookup(i).lookup(PDFName.of("AP")).lookup(PDFName.of("N")); return [Buffer.from(PDFLib.decodePDFRawStream(n).decode()).toString("latin1"), n.dict.lookup(PDFName.of("Resources")).lookup(PDFName.of("XObject"))]; };
+    const [ops, xo] = await look(doc, 0);
+    check("Z9 ảnh tên vùng có trong resources, khung vẽ nét đứt", [/\/(\w+) Do/.exec(ops)[1], xo.keys().map(String), /\[6 3\] 0 d/.test(ops)], ["Im0", ["/Im0"], true]);
+    // Vách 200 mm trong vùng 10 mm/pt dày 20 pt trên giấy; ngoài vùng không có tỷ lệ chung nên không vẽ thân.
+    const Wall = require("../renderer/takeoff-wall.js");
+    const v = (pts) => ({ ...T(1, "V1", pts.map((p) => Wall.wall(p, false, 1))), size: "", kind: "wall", cat: "Vách", calc: "len", th: "200", h: "3000" });
+    const both = v([[[50, 70], [90, 70]], [[200, 70], [240, 70]]]);
+    S.writeScale(doc, SC(1), "trang", new Map());
+    const V2 = require("../renderer/takeoff-volume.js");
+    V2.setScale(both, S.read(doc).scales);
+    await S.writeTag(doc, null, both, ART, new Map());
+    const [body] = await look(doc, 2);
+    const span = (y) => Math.round((Math.max(...y) - Math.min(...y)) * 10) / 10;
+    const paths = body.split(/ h\b/).map((s) => [...s.matchAll(/[-\d.]+ ([-\d.]+) [ml]\b/g)].map((m) => Number(m[1]))).filter((y) => y.length === 4);
+    check("Z10 thân vách trong file dày theo tỷ lệ của từng đoạn: 200/10 và 200/27 point", paths.slice(0, 2).map(span), [20, 7.4]);
+  }
   {
     let doc = await blank();
     check("I13 file chưa có gì thì tính đến đáy sàn", S.read(doc).set, { levels: [], rule: "under", locked: false });
