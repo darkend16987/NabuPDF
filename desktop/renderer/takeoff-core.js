@@ -369,6 +369,8 @@
   // kind = "" là tag đếm; "slab" là sàn (BI-154): mỗi điểm là một vùng vẽ tay { …, src: "region", ring, holes, subs }.
   // "beam" là dầm (BI-155): mỗi điểm là một đoạn thông thủy { …, src: "line", seg: [x0, y0, x1, y1] }.
   // "wall" là vách (BI-156): mỗi điểm là một đoạn vách { …, src: "wall", path, closed, side }; tag có thêm th (dày) và doors (cửa).
+  // "brick" là tường xây (BI-157): điểm như vách; thêm s (dầm hoặc sàn phía trên) và conc (bê tông trong tường); mat là loại gạch. Khối lượng của
+  // nó là KHỐI XÂY: mọi chỗ cộng bê tông phải bỏ nó ra.
   // calc…z1 là các ô bê tông (takeoff-volume.js), a là diện tích hình trên giấy (pt²).
   // Thuộc tính nằm ở từng tag chứ không ở một danh mục chung: cùng mã C-1 nhưng trang 16 là tầng 1, trang 17 là
   // tầng 2; và danh mục cấp tài liệu bị mất khi ghép hoặc tách file. Số lượng LUÔN là pts.length, không lưu riêng.
@@ -386,11 +388,12 @@
   const normSize = (s) => clean(s).replace(/(\d)\s*[xX×*]\s*(?=\d)/g, "$1x");
 
   /** Sàn S1 với nhãn "S1" đếm được là hai thứ. Hai sàn, hai dầm cùng tên mà khác tầng hay khác kích thước cũng là hai tag. */
-  const MEASURED = { slab: ["h"], beam: ["sec", "s"], wall: ["th", "h", "z0", "z1"] };
+  const MEASURED = { slab: ["h"], beam: ["sec", "s"], wall: ["th", "h", "z0", "z1"], brick: ["th", "h", "z0", "z1", "s"] };
   const sameTag = (a, b) =>
     a.page === b.page && (a.kind || "") === (b.kind || "") && tagKey(a.name) === tagKey(b.name) && normSize(a.size) === normSize(b.size) &&
     (!MEASURED[a.kind] || (text(a.floor).toUpperCase() === text(b.floor).toUpperCase() && MEASURED[a.kind].every((f) => (a[f] || "") === (b[f] || "")))) &&
-    (a.kind !== "wall" || text(a.zone).toUpperCase() === text(b.zone).toUpperCase()); // hai diện vách ở hai trục có cửa riêng
+    (!Wall.is(a) || text(a.zone).toUpperCase() === text(b.zone).toUpperCase()) && // hai diện vách ở hai trục có cửa riêng
+    (a.kind !== "brick" || text(a.mat).toUpperCase() === text(b.mat).toUpperCase()); // hai loại gạch là hai đầu mục
 
   const srcClass = (src) => (["shape", "manual", "region", "line", "wall"].includes(src) ? src : "label");
 
@@ -633,11 +636,14 @@
     // Mỗi loại chỉ nhận ô của mình. Chọn chung cột với sàn rồi ghi tiết diện, cao độ: phần đó không dành cho sàn, mà ô của nó thì ẩn khi chọn
     // riêng sàn nên người dùng không xóa được.
     const OWN = {
-      "": { not: ["s", "th", "doors"], calc: (v) => v !== "len" },
-      slab: { not: ["sec", "unit", "z0", "z1", "s", "th", "doors"], calc: (v) => v === "shape" || v === "none" },
-      beam: { not: ["unit", "h", "z0", "z1", "sched", "th", "doors"], calc: (v) => v === "len" || v === "none" },
-      wall: { not: ["sec", "unit", "s", "sched"], calc: (v) => v === "len" || v === "none" },
+      "": { not: ["s", "th", "doors", "conc"], calc: (v) => v !== "len" },
+      slab: { not: ["sec", "unit", "z0", "z1", "s", "th", "doors", "conc"], calc: (v) => v === "shape" || v === "none" },
+      beam: { not: ["unit", "h", "z0", "z1", "sched", "th", "doors", "conc"], calc: (v) => v === "len" || v === "none" },
+      wall: { not: ["sec", "unit", "s", "sched", "conc"], calc: (v) => v === "len" || v === "none" },
+      brick: { not: ["sec", "unit", "sched"], calc: (v) => v === "len" || v === "none" },
     };
+    // Của dầm là chiều dày sàn, của tường là dầm hoặc sàn phía trên: chọn lẫn hai loại thì không biết số gõ vào dành cho loại nào.
+    if (["beam", "brick"].every((k) => tags.some((t) => pick.has(t.id) && t.kind === k))) for (const k of ["beam", "brick"]) OWN[k].not.push("s");
     // Tiết diện gõ cho cả cột lẫn dầm là gõ cho cột: ô của dầm chỉ nhận khi mọi tag đang chọn là dầm.
     if (tags.some((t) => pick.has(t.id) && t.kind !== "beam")) OWN.beam.not.push("sec");
     const mine = (kind) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => !OWN[kind].not.includes(k) && !(k === "calc" && !OWN[kind].calc(v))));
@@ -659,14 +665,16 @@
       // Ô mà tag giữ lại để trống thì lấy của tag bị nhập, không đánh rơi thông tin nào người dùng đã gõ.
       for (const f of FIELDS) {
         if (t[f] == null || t[f] === "" || t[f] === twin[f]) continue;
-        if (f === "doors") continue;
+        if (f === "doors" || f === "conc") continue;
         if (twin[f] == null || twin[f] === "") twin[f] = t[f];
         else if (f === "note") twin.note += "; " + t.note;
         else if (f !== "name" && f !== "size") lost.add(f === "calc" ? "calc:" + t.calc : String(t[f]));
       }
       // Cửa của hai diện thì CỘNG: hai bên cùng ghi "D1 x1" là hai cửa. Trùng hết hình thì là MỘT diện ghi hai lần: không cộng.
-      if (t.doors && (!twin.doors || twin.pts.length > had)) twin.doors = Wall.addDoors(twin.doors, t.doors);
-      else if (t.doors && t.doors !== twin.doors) lost.add(t.doors);
+      for (const f of ["doors", "conc"]) {
+        if (t[f] && (!twin[f] || twin.pts.length > had)) twin[f] = Wall.addDoors(twin[f], t[f]);
+        else if (t[f] && t[f] !== twin[f]) lost.add(t[f]);
+      }
       changed.add(twin);
       changed.delete(t);
       removed.push(tags.find((x) => x.id === t.id));
@@ -686,15 +694,16 @@
    */
   function summary(tags) {
     const rows = new Map();
-    const ask = Vol.asked(tags);
+    const need = Vol.needs(tags);
     for (const t of tags) {
+      const ask = need(t);
       const q = ask ? Vol.quantity(t) : { state: "off" };
       const how = ask ? [q.state, q.why, ...Vol.FIELDS.map((f) => text(t[f]))] : [];
       const k = [t.kind || "", tagKey(t.name), normSize(t.size), ...["cat", "floor", "zone", "mat", "note"].map((f) => text(t[f])), ...how].join("\u0001");
       if (!rows.has(k)) {
         rows.set(k, {
           kind: t.kind || "", key: tagKey(t.name), name: t.name, size: normSize(t.size), cat: text(t.cat), floor: text(t.floor), zone: text(t.zone), mat: text(t.mat), note: text(t.note),
-          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", th: t.th || "", len: 0, holes: 0, h: q.h, cut: q.cut, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
+          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", th: t.th || "", len: 0, holes: 0, conc: 0, face: 0, h: q.h, cut: q.cut, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
         });
       }
       const r = rows.get(k);
@@ -705,6 +714,8 @@
         r.mm3 += q.mm3;
         r.len += q.len || 0;
         r.holes += q.holes || 0;
+        r.conc += q.conc || 0;
+        r.face += q.face || 0;
         if (q.area != null) r.area += q.area;
       }
       if (dash(t.name) > dash(r.name)) r.name = t.name;
@@ -716,10 +727,24 @@
 
   /** Tổng bê tông = tổng các dòng đã làm tròn. done + left + off = tổng số cấu kiện. null nếu chưa tag nào được yêu cầu tính. */
   function concrete(tags) {
+    tags = tags.filter((t) => t.kind !== "brick");
     if (!Vol.asked(tags)) return null;
     const out = { l: 0, done: 0, left: 0, off: 0 };
     for (const r of summary(tags)) {
       out.l += r.l || 0;
+      out[r.state === "ok" ? "done" : r.state === "no" ? "left" : "off"] += r.count;
+    }
+    return out;
+  }
+
+  /** Tổng tường xây: { l: phần nghìn m³, face: mm² một mặt, done, left, off } theo số đoạn tường. null nếu không có tường nào cần tính. */
+  function masonry(tags) {
+    tags = tags.filter((t) => t.kind === "brick");
+    if (!Vol.asked(tags)) return null;
+    const out = { l: 0, face: 0, done: 0, left: 0, off: 0 };
+    for (const r of summary(tags)) {
+      out.l += r.l || 0;
+      out.face += r.face;
       out[r.state === "ok" ? "done" : r.state === "no" ? "left" : "off"] += r.count;
     }
     return out;
@@ -747,11 +772,17 @@
       case "cross": return t("vùng sàn chồng lên vùng khác cùng tầng");
       case "line": return t("đoạn dầm chồng lên đoạn khác cùng tầng");
       case "lfloor": return t("đoạn dầm chồng lên dầm khác mà một bên chưa khai tầng");
-      case "th": return t("chưa nhập bề dày vách");
+      case "th": return t("chưa nhập bề dày");
       case "wall": return t("vách đè lên vách khác cùng chỗ");
       case "wfloor": return t("vách đè lên vách khác mà một bên chưa khai tầng");
       case "wbody": return t("bề dày vách không vừa với đường đã vẽ");
       case "dbig": return t("có cửa cao hơn hoặc rộng hơn vách, hoặc quá nhiều cửa cho diện vách này");
+      case "xwall": return t("tường đè lên tường khác cùng chỗ");
+      case "xfloor": return t("tường đè lên tường khác mà một bên chưa khai tầng");
+      case "xbody": return t("bề dày tường không vừa với đường đã vẽ");
+      case "over": return t("chưa nhập dầm hoặc sàn phía trên tường");
+      case "under": return t("dầm hoặc sàn phía trên không thấp hơn chiều cao tường");
+      case "xbig": return t("có cửa hoặc bê tông trong tường cao hơn hay rộng hơn tường, hoặc quá nhiều cho diện tường này");
       case "bsec": return t("tiết diện dầm phải là rộng x cao, ví dụ 220x450");
       case "s": return t("chưa nhập chiều dày sàn");
       case "thin": return t("chiều dày sàn không nhỏ hơn chiều cao dầm");
@@ -768,7 +799,8 @@
     const times = n ? r.count + " × " : "";
     if (r.calc === "unit") return times + r.unit.replace(".", sep) + " m³";
     const h = (r.cut ? `(${Vol.mText(r.h + r.cut, sep)} − ${Vol.mText(r.cut, sep)})` : Vol.mText(r.h, sep)) + " m";
-    if (r.kind === "wall") return `(${t("tổng dài {s} m", { s: Vol.m3Text(r.len, sep) })} × ${h}${r.holes ? " − " + t("cửa {s} m²", { s: Vol.m2Text(r.holes, sep) }) : ""}) × ${Vol.mText(+r.th, sep)} m`;
+    const less = (v, say) => (v ? " − " + t(say, { s: Vol.m2Text(v, sep) }) : "");
+    if (Wall.is(r)) return `(${t("tổng dài {s} m", { s: Vol.m3Text(r.len, sep) })} × ${h}${less(r.holes, "cửa {s} m²")}${less(r.conc, "bê tông trong tường {s} m²")}) × ${Vol.mText(+r.th, sep)} m`;
     if (r.calc === "len") return t("tổng dài {s} m", { s: Vol.m3Text(r.len, sep) }) + " × " + Vol.mText(+r.sec.split("x")[0], sep) + " m × " + h;
     if (r.calc === "shape") return t("tổng {s} m²", { s: Vol.m2Text(r.area, sep) }) + " × " + h;
     return times + (/m2$/.test(r.sec) ? r.sec.replace("m2", " m²").replace(".", sep) : r.sec + " mm") + " × " + h;
@@ -783,6 +815,7 @@
     const mine = scope === "page" ? tags.filter((x) => x.page === page) : tags;
     const rows = summary(mine);
     const sum = concrete(mine);
+    const mas = masonry(mine);
     const cols = [
       ["name", t("Mã")],
       ["cat", t("Hạng mục")],
@@ -793,18 +826,23 @@
       ["note", t("Ghi chú")],
     ].filter(([f]) => f === "name" || rows.some((r) => r[f]));
     const pages = [...new Set(mine.map((x) => x.page))].sort((a, b) => a - b);
-    const vol = (r) => (r.state === "ok" ? [explain(r, t, sep), Vol.m3Text(r.l, sep)] : ["", r.state === "off" ? "–" : t("chưa tính")]);
+    // Bê tông và khối xây là hai cột, hai tổng: không có ô nào cộng chung.
+    const cell = (r, own) => (!own ? "" : r.state === "ok" ? Vol.m3Text(r.l, sep) : r.state === "off" ? "–" : t("chưa tính"));
+    const vol = (r) => [explain(r, t, sep), ...(sum ? [cell(r, r.kind !== "brick")] : []), ...(mas ? [cell(r, r.kind === "brick")] : [])];
+    const ask = sum || mas;
+    const foot = (s) => (s.done ? Vol.m3Text(s.l, sep) : t("chưa tính"));
     const notes = [];
-    if (sum) {
-      if (sum.left) notes.push(t("Chưa tính bê tông cho {n} cấu kiện.", { n: sum.left }));
-      notes.push(t("Bê tông làm tròn từng dòng đến 0,001 m³ rồi cộng."));
+    if (ask) {
+      if (sum && sum.left) notes.push(t("Chưa tính bê tông cho {n} cấu kiện.", { n: sum.left }));
+      if (mas && mas.left) notes.push(t("Chưa tính khối xây cho {n} đoạn tường.", { n: mas.left }));
+      notes.push(mas ? t("Khối lượng làm tròn từng dòng đến 0,001 m³ rồi cộng.") : t("Bê tông làm tròn từng dòng đến 0,001 m³ rồi cộng."));
       notes.push(...noteText(mine, note, t, sep));
     }
     return {
-      header: [t("STT"), ...cols.map((c) => c[1]), t("Số lượng"), ...(sum ? [t("Cách tính"), t("Bê tông (m³)")] : [])],
-      rows: rows.map((r, i) => [String(i + 1), ...cols.map(([f]) => r[f]), String(r.count), ...(sum ? vol(r) : [])]),
-      foot: ["", t("Tổng"), ...cols.slice(1).map(() => ""), String(tagTotal(mine)), ...(sum ? ["", sum.done ? Vol.m3Text(sum.l, sep) : t("chưa tính")] : [])],
-      right: [0, cols.length + 1, ...(sum ? [cols.length + 3] : [])],
+      header: [t("STT"), ...cols.map((c) => c[1]), t("Số lượng"), ...(ask ? [t("Cách tính")] : []), ...(sum ? [t("Bê tông (m³)")] : []), ...(mas ? [t("Khối xây (m³)")] : [])],
+      rows: rows.map((r, i) => [String(i + 1), ...cols.map(([f]) => r[f]), String(r.count), ...(ask ? vol(r) : [])]),
+      foot: ["", t("Tổng"), ...cols.slice(1).map(() => ""), String(tagTotal(mine)), ...(ask ? [""] : []), ...(sum ? [foot(sum)] : []), ...(mas ? [foot(mas)] : [])],
+      right: [0, cols.length + 1, ...(ask ? [cols.length + 3] : []), ...(sum && mas ? [cols.length + 4] : [])],
       total: tagTotal(mine),
       notes,
       pages,
@@ -829,11 +867,13 @@
     const walls = tags.filter((x) => x.kind === "wall" && Vol.quantity(x).state === "ok");
     if (walls.length) out.push(t("Vách: (tổng dài theo tim × cao − diện tích cửa) × dày; số lượng là số đoạn vách."));
     if (walls.some((x) => x.z0 && x.z1)) out.push(note.rule === "slab" ? t("Bê tông vách tính đến mặt sàn.") : t("Bê tông vách tính đến đáy sàn: đã trừ chiều dày sàn ở từng tầng."));
+    const bricks = tags.filter((x) => x.kind === "brick" && Vol.quantity(x).state === "ok");
+    if (bricks.length) out.push(t("Tường xây: (tổng dài theo tim × cao đến đáy dầm hoặc sàn phía trên − cửa − lanh tô, bổ trụ, giằng) × dày; không cộng vào bê tông. Số lượng là số đoạn tường."));
     if (lostJoint(tags, note.rule)) out.push(t("Cột tính đến đáy dầm thì dầm phải đo suốt qua cột. Dầm đo thông thủy là sót bê tông ở nút cột–dầm."));
     if (slabs.length && doubleSlab(tags, note.rule)) out.push(walls.length ? t("Cột, vách tính đến mặt sàn mà sàn tính đủ diện tích: phần cột, vách trong chiều dày sàn bị tính hai lần.") : t("Cột tính đến mặt sàn mà sàn tính đủ diện tích: phần cột trong chiều dày sàn bị tính hai lần."));
     const typed = walls.filter((x) => !(x.z0 && x.z1));
     tags = tags.filter((x) => !x.kind);
-    if (note.rule === "slab" && (tags.length || !walls.length)) out.push(t("Bê tông cột tính đến mặt sàn, gồm cả phần nằm trong dầm."));
+    if (note.rule === "slab" && (tags.length || (!walls.length && !bricks.length))) out.push(t("Bê tông cột tính đến mặt sàn, gồm cả phần nằm trong dầm."));
     if (note.rule !== "slab") {
       const done = tags.map((x) => [x, Vol.quantity(x)]).filter(([, q]) => q.state === "ok" && q.h != null);
       const two = done.filter(([x]) => x.z0 && x.z1);
@@ -841,7 +881,7 @@
       const bare = [...done.filter((x) => !two.includes(x)).map(([x]) => x), ...typed];
       if (bare.length) out.push(t("{n} cấu kiện nhập thẳng chiều cao: tính đúng số đã gõ, không trừ sàn, dầm.", { n: tagTotal(bare) }));
     }
-    const used = new Set([...tags, ...slabs, ...beams, ...walls].filter((x) => x.calc === "shape" || x.calc === "len").map((x) => x.page));
+    const used = new Set([...tags, ...slabs, ...beams, ...walls, ...bricks].filter((x) => x.calc === "shape" || x.calc === "len").map((x) => x.page));
     for (const [p, dev] of note.dev || []) {
       if (used.has(p) && Math.abs(dev) > Vol.WARN_DEV) out.push(t("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p, d: pctText(dev, sep) }));
     }
@@ -855,7 +895,7 @@
     const mine = scope === "page" ? tags.filter((x) => x.page === page) : tags;
     const ask = Vol.asked(mine);
     const vol = (r) => (ask ? [r.state === "ok" ? r.l : r.state, explain(r, (s, p) => s + JSON.stringify(p || ""), ".")] : []);
-    const rows = summary(mine).map((r) => [r.name, r.size, r.cat, r.floor, r.zone, r.mat, r.note, r.pages, r.count, ...vol(r)]);
+    const rows = summary(mine).map((r) => [r.name, r.size, r.cat, r.floor, r.zone, r.mat, r.note, r.pages, r.count, ...vol(r), ...(r.kind === "brick" ? [r.kind] : [])]);
     return JSON.stringify(ask ? [...rows, noteText(mine, note, (s, p) => s + JSON.stringify(p || ""), ".")] : rows);
   }
 
@@ -866,15 +906,17 @@
     const SRC = { text: t("Chữ trong PDF"), shx: t("Chữ SHX của AutoCAD"), outline: t("OCR"), shape: t("Hình"), manual: t("Đặt tay"), region: t("Vẽ vùng"), line: t("Vẽ đoạn"), wall: t("Vẽ vách") };
     const mm = (v) => Math.round(v * PT_TO_MM * 10) / 10;
     const all = concrete(tags);
+    const mas = masonry(tags);
+    const ask = all || mas;
     const m = (v) => (v == null ? null : v / 1000);
     const m2 = (v) => (v == null ? null : Number(v) / 1e6);
-    const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), m(r.l), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? t("không tính bê tông") : ""];
-    const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched, ...(all ? vol(r) : [])]);
+    const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), ...(all ? [r.kind === "brick" ? null : m(r.l)] : []), ...(mas ? [r.kind === "brick" ? m(r.l) : null] : []), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? (r.kind === "brick" ? t("không tính") : all ? t("không tính bê tông") : "") : ""];
+    const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched, ...(ask ? vol(r) : [])]);
     const detail = [];
     for (const g of tags) {
       for (const p of g.pts) {
         const [x, y] = centre(p.bbox);
-        detail.push([g.name, normSize(g.size), text(g.floor), g.page, SRC[p.src] || p.src, mm(x), mm(y), ...(all ? [p.a > 0 && g.k > 0 && !g.moved ? m2(Vol.pointArea(p, g.k)) : null] : [])]);
+        detail.push([g.name, normSize(g.size), text(g.floor), g.page, g.kind === "brick" ? t("Vẽ tường") : SRC[p.src] || p.src, mm(x), mm(y), ...(all ? [p.a > 0 && g.k > 0 && !g.moved ? m2(Vol.pointArea(p, g.k)) : null] : [])]);
       }
     }
     const size = t("Kích thước");
@@ -883,9 +925,9 @@
         name: t("Tổng hợp"),
         header: [
           t("Mã"), t("Hạng mục"), size, t("Tầng"), t("Khu vực"), t("Vật liệu"), t("Ghi chú"), t("Trang"), t("Số lượng"), t("Theo bảng thống kê"), t("Lệch"),
-          ...(all ? [t("Cách tính"), t("Tổng diện tích (m²)"), t("Từ cao độ (m)"), t("Đến cao độ (m)"), t("Chiều cao (m)"), t("Bê tông (m³)"), t("Chưa tính vì")] : []),
+          ...(ask ? [t("Cách tính"), t("Tổng diện tích (m²)"), t("Từ cao độ (m)"), t("Đến cao độ (m)"), t("Chiều cao (m)"), ...(all ? [t("Bê tông (m³)")] : []), ...(mas ? [t("Khối xây (m³)")] : []), t("Chưa tính vì")] : []),
         ],
-        rows: sum, sum_col: 8, ...(all ? { sum_cols: [8, 16] } : null), sum_label: t("Tổng"),
+        rows: sum, sum_col: 8, ...(ask ? { sum_cols: all && mas ? [8, 16, 17] : [8, 16] } : null), sum_label: t("Tổng"),
       },
       { name: t("Chi tiết"), header: [t("Mã"), size, t("Tầng"), t("Trang"), t("Nguồn"), t("X trên giấy (mm)"), t("Y trên giấy (mm)"), ...(all ? [t("Diện tích hình (m²)")] : [])], rows: detail },
     ];
@@ -913,12 +955,26 @@
         rows: wall, sum_cols: [6, 9, 10, 11, 12, 13, 14], sum_label: t("Tổng"),
       });
     }
+    const brick = brickRows(tags, t, o.sep || ".");
+    if (brick.length) {
+      out.push({
+        name: t("Tường xây"),
+        header: [t("Mã"), t("Loại gạch"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Số đoạn"), t("Dài theo tim từng đoạn (m)"), t("Tổng dài (m)"), t("Dày (m)"), t("Cao đến đáy dầm, sàn (m)"), t("Một mặt chưa trừ (m²)"), t("Trừ cửa (m²)"), t("Trừ bê tông trong tường (m²)"), t("Một mặt (m²)"), t("Hai mặt (m²)"), t("Khối xây (m³)"), t("Bê tông trong tường (m³)"), t("Chưa tính vì")],
+        rows: brick, sum_cols: [7, 10, 11, 12, 13, 14, 15, 16], sum_label: t("Tổng"),
+      });
+      out.push({
+        name: t("Tường theo loại"),
+        header: [t("Loại gạch"), t("Dày (m)"), t("Tầng"), t("Tổng dài (m)"), t("Một mặt (m²)"), t("Khối xây (m³)")],
+        rows: brickKinds(brick, o.levels || []), sum_cols: [3, 4, 5], sum_label: t("Tổng"),
+      });
+    }
     const door = doorRows(tags, o.doors);
+    const mixed = tags.some((x) => x.kind === "brick" && Wall.doorsOf(x).length);
     if (door.length) {
       out.push({
         name: t("Cửa"),
-        header: [t("Mã cửa"), t("Rộng (mm)"), t("Cao (mm)"), t("Mã vách"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Số cửa"), t("Diện tích trừ (m²)"), t("Bê tông trừ (m³)")],
-        rows: door, sum_cols: [7, 8, 9], sum_label: t("Tổng"),
+        header: [t("Mã cửa"), t("Rộng (mm)"), t("Cao (mm)"), mixed ? t("Mã vách, tường") : t("Mã vách"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Số cửa"), t("Diện tích trừ (m²)"), t("Bê tông trừ (m³)"), ...(mixed ? [t("Khối xây trừ (m³)")] : [])],
+        rows: mixed ? door : door.map((r) => r.slice(0, 10)), sum_cols: mixed ? [7, 8, 9, 10] : [7, 8, 9], sum_label: t("Tổng"),
       });
     }
     if (all && all.done) {
@@ -974,14 +1030,40 @@
     });
   }
 
-  /** Mỗi loại cửa trên mỗi diện vách một dòng. Loại đã khai ở danh mục mà chưa trừ ở vách nào thì vẫn có dòng, số lượng 0: để dò với bảng thống
+  /** Mỗi diện tường xây một dòng, như bảng bóc tay: dài, dày, cao, trừ cửa, trừ lanh tô, bổ trụ, giằng. */
+  function brickRows(tags, t, sep) {
+    const m2 = (v) => Math.round(v / 1000) / 1000;
+    return tags.filter((g) => g.kind === "brick").map((g) => {
+      const q = Vol.quantity(g);
+      const head = [g.name, text(g.mat), text(g.zone), text(g.floor), g.page, g.pts.length];
+      if (q.state !== "ok") return [...head, "", ...Array(10).fill(null), q.state === "no" ? whyText(q.why, t) : t("không tính")];
+      return [...head, spans(g, sep).join(" + "), q.len / 1000, g.th / 1000, q.h / 1000, m2(q.gross), m2(q.holes), m2(q.conc), m2(q.face), m2(2 * q.face), Vol.litres(q.mm3) / 1000, Vol.litres(BigInt(q.conc) * BigInt(g.th)) / 1000, ""];
+    });
+  }
+
+  /** Cộng các dòng của brickRows() theo loại gạch, bề dày, tầng: đúng cách tách đầu mục dự toán. Cộng số ĐÃ làm tròn nên khớp với trang kia. */
+  function brickKinds(rows, levels) {
+    const by = new Map();
+    for (const r of rows) {
+      if (r[15] == null) continue;
+      const at = levels.findIndex((l) => text(l.name).toUpperCase() === r[3].toUpperCase());
+      const k = [r[1].toUpperCase(), r[8], r[3].toUpperCase()].join("\u0001");
+      if (!by.has(k)) by.set(k, { at: at < 0 ? levels.length : at, row: [r[1], r[8], r[3], 0, 0, 0] });
+      const o = by.get(k).row;
+      [7, 13, 15].forEach((c, i) => (o[3 + i] = Math.round((o[3 + i] + r[c]) * 1000) / 1000));
+    }
+    return [...by.values()].sort((a, b) => byCode(a.row[0], b.row[0]) || a.row[1] - b.row[1] || a.at - b.at || byCode(a.row[2], b.row[2])).map((x) => x.row);
+  }
+
+  /** Mỗi loại cửa trên mỗi diện vách, tường một dòng; cột cuối là khối xây, chỉ có số ở dòng của tường. Loại đã khai ở danh mục mà chưa trừ ở vách nào thì vẫn có dòng, số lượng 0: để dò với bảng thống
    *  kê cửa. Vách chưa tính được thì chưa trừ gì cả: diện tích và bê tông để trống. */
   function doorRows(tags, declared) {
     return Wall.catalogue(tags, declared).flatMap((c) => (c.at.length ? c.at : [null]).map((a) => {
-      if (!a) return [c.name, c.w, c.h, "", "", "", null, 0, null, null];
+      if (!a) return [c.name, c.w, c.h, "", "", "", null, 0, null, null, null];
       const ok = Vol.quantity(a.tag).state === "ok";
+      const isBrick = a.tag.kind === "brick";
       const mm2 = a.w * a.h * a.n;
-      return [c.name, a.w, a.h, a.tag.name, text(a.tag.zone), text(a.tag.floor), a.tag.page, a.n, ok ? mm2 / 1e6 : null, ok ? Vol.litres(BigInt(mm2) * BigInt(a.tag.th)) / 1000 : null];
+      return [c.name, a.w, a.h, a.tag.name, text(a.tag.zone), text(a.tag.floor), a.tag.page, a.n, ok ? mm2 / 1e6 : null, ...[!isBrick, isBrick].map((own) => (ok && own ? Vol.litres(BigInt(mm2) * BigInt(a.tag.th)) / 1000 : null))];
     }));
   }
 
@@ -992,6 +1074,15 @@
     if (near.length) return !near.some((x) => x.h === b.s);
     const l = b.floor && (levels || []).find((v) => Area.floorOf({ floor: v.name }) === Area.floorOf(b));
     return !!l && l.s != null && String(l.s) !== b.s;
+  });
+
+  /** Tường khai dầm hoặc sàn phía trên khác cả hai số đã khai ở cao độ tầng ngay đỉnh tường, và cũng không phải chiều cao dầm nào đã vẽ. */
+  const oddOver = (tags, levels) => tags.filter((b) => {
+    if (b.kind !== "brick" || !Number(b.s)) return false;
+    const at = Wall.span(b);
+    const l = at && (levels || []).find((v) => v.z === at[1]);
+    if (!l || l.s == null || l.d == null || [l.s, l.d].includes(Number(b.s))) return false;
+    return !tags.some((x) => x.kind === "beam" && (Line.size(x.sec) || {}).h === Number(b.s));
   });
 
   const floorText = (r, t) => (r.below ? t("Dưới {name}", { name: r.floor }) : r.floor || t("Chưa gán tầng"));
@@ -1009,7 +1100,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, thinBeams, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, thinBeams, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

@@ -94,7 +94,7 @@
   const okWall = (g) => !!g && Array.isArray(g.p) && finite(g.p, Math.max(4, g.p.length)) && g.p.length % 2 === 0 && g.p.every((v) => Math.abs(v) < 1e6) && (g.c === 0 || (g.c === 1 && g.p.length >= 6)) && (g.s === 1 || g.s === -1) &&
     pairs(g.p).every((q, i, a) => (i ? Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > 0.1 : !g.c || Math.hypot(q[0] - a[a.length - 1][0], q[1] - a[a.length - 1][1]) > 0.1));
   /** Mỗi loại tag chỉ chứa đúng loại điểm của nó. Loại lạ (do bản Nabu mới hơn ghi) thì không đoán: thành "không đọc được". */
-  const OK_POINT = { "": (p) => !["r", "l", "w"].includes(p[4]), slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]), wall: (p) => p[4] === "w" && okWall(p[5]) };
+  const OK_POINT = { "": (p) => !["r", "l", "w"].includes(p[4]), slab: (p) => p[4] === "r" && okRegion(p[5]), beam: (p) => p[4] === "l" && okSeg(p[5]), wall: (p) => p[4] === "w" && okWall(p[5]), brick: (p) => p[4] === "w" && okWall(p[5]) };
 
   const finite = (a, n) => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => typeof v === "number" && isFinite(v));
 
@@ -140,14 +140,14 @@
       const rect = nums(doc, doc.context.lookup(e.dict.get(N("Rect"))));
       // Phần mềm khác dời hay co giãn chú thích: hình đã đi chỗ khác mà điểm thì chưa.
       const moved = !!d && finite(d.rect, 4) && finite(rect, 4) && d.rect.some((v, k) => Math.abs(v - rect[k]) > 1);
-      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p))) {
+      if (d && d.v === VERSION && d.t === "count" && str(d.name) && Array.isArray(d.pts) && Object.hasOwn(OK_POINT, d.kind || "") && d.pts.every((p) => finite(p, 4) && OK_POINT[d.kind || ""](p)) && Vol.FIELDS.every((k) => d[k] == null || typeof d[k] === "string")) {
         const map = pageMap(e.node);
         const ring = (a) => pairs(a).map((q) => map.toView(q[0], q[1]));
-        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : d.kind === "wall" ? d.pts.map((p) => Wall.wall(ring(p[5].p), p[5].c, p[5].s)) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
+        const pts = d.kind === "slab" ? d.pts.map((p) => Area.region(ring(p[5].o), p[5].h.map(ring))) : d.kind === "beam" ? d.pts.map((p) => Line.segment(ring(p[5]).flat())) : Wall.is(d) ? d.pts.map((p) => Wall.wall(ring(p[5].p), p[5].c, p[5].s)) : d.pts.map((p) => ({ bbox: map.boxToView(p), src: SRC_BACK[p[4]] || "manual", ...(typeof p[5] === "number" && isFinite(p[5]) && p[5] > 0 ? { a: p[5] } : null) }));
         tags.push({
           id: e.id, page: e.page, kind: d.kind || "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
-          ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], k === "doors" ? 100000 : 30)])),
+          ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], k === "doors" || k === "conc" ? 100000 : 30)])),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
           outside: pts.filter((p) => { const [x, y] = Core.centre(p.bbox); return x < 0 || y < 0 || x > map.width || y > map.height; }).length,
         });

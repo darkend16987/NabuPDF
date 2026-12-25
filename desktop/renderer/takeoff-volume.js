@@ -3,7 +3,7 @@
 /**
  * Nabu PDF — KHỐI LƯỢNG BÊ TÔNG của cấu kiện đã đếm (thuần, không DOM). BI-153.
  *
- * Chỗ DUY NHẤT trong app tạo ra một con số m³. Bảng trên màn hình, bảng vẽ lên PDF và file Excel đều lấy từ đây.
+ * Chỗ DUY NHẤT trong app tạo ra một con số m³, kể cả khối xây của tường (BI-157), là số KHÔNG BAO GIỜ được cộng vào bê tông. Bảng trên màn hình, bảng vẽ lên PDF và file Excel đều lấy từ đây.
  *
  * SỐ NGUYÊN, KHÔNG SỐ THỰC. Mọi độ dài là số nguyên mm, diện tích là mm², thể tích là mm³ (BigInt). Diện tích đo từ
  * hình trên bản vẽ được làm tròn tới mm² MỘT lần, ngay lúc đổi từ point; từ đó trở đi phép nhân là chính xác, nên
@@ -21,7 +21,7 @@
   const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
   const Wall = (typeof window !== "undefined" && window.TakeoffWall) || (typeof require === "function" ? require("./takeoff-wall.js") : null);
   const PT_MM = 25.4 / 72;
-  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s", "th", "doors"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn; th, doors: bề dày và cửa của vách
+  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s", "th", "doors", "conc"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn; th, doors: bề dày và cửa của vách, tường. Tường xây: s là chiều cao dầm hoặc chiều dày sàn ngay trên tường, conc là lanh tô, bổ trụ, giằng trong tường
   const CALCS = ["", "none", "sec", "shape", "unit", "len"];
   const WARN_DEV = 0.01; // đoạn kiểm lệch quá mức này thì cảnh báo và ghi vào bảng xuất
   const MAX_DEV = 0.05; // quá mức này thì hai đoạn không cùng một tỷ lệ: không nhận
@@ -65,8 +65,8 @@
   }
 
   /** Danh sách cửa của một diện vách, dạng chuẩn "D1 900x2200 x2; S1 1200x1400 x1". */
-  function parseDoors(text) {
-    const got = Wall.parseDoors(text);
+  function parseDoors(text, min) {
+    const got = Wall.parseDoors(text, null, min);
     return got.bad ? undefined : Wall.doorText(got.list);
   }
 
@@ -102,7 +102,7 @@
     return v && v <= 1e10 ? unscale(v, 6, 0) : undefined;
   }
 
-  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, th: parseThick, doors: parseDoors, calc: (v) => (CALCS.includes(v) ? v : undefined) };
+  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, th: parseThick, doors: (v) => parseDoors(v), conc: (v) => parseDoors(v, Wall.THIN), calc: (v) => (CALCS.includes(v) ? v : undefined) };
 
   /**
    * Tiết diện mm gợi ý từ kích thước ghi trên nhãn: "22x40" là cm, "300x500" là mm. Một số nhỏ một số lớn ("22x400"),
@@ -223,7 +223,39 @@
   }
 
   /**
-   * Bê tông của một tag. Trả { state, why, mm3, area, h, z0, z1, n, cut, zones }:
+   * Tường xây (BI-157): (tổng dài theo tim × cao − cửa − bê tông trong tường) × dày. Cao trừ dầm HOẶC sàn ngay trên diện tường đó, người dùng nhập
+   * theo từng diện: cùng một tầng mà tường dưới dầm 450 và tường dưới sàn 120 là hai số. Khai bằng hai cao độ thì bắt buộc nhập; gõ thẳng chiều
+   * cao thì ô này trống nghĩa là số đã gõ là chiều cao xây. Trả thêm mm²: gross (một mặt chưa trừ), holes (cửa), conc (bê tông trong tường), face
+   * (một mặt còn lại).
+   */
+  function brick(tag, no) {
+    if (tag.calc !== "len") return no("calc");
+    if (!tag.th) return no("th");
+    const H = height(tag);
+    if (H.why) return no(H.why);
+    if (!tag.s && tag.z0 && tag.z1) return no("over");
+    const cut = Number(tag.s || 0);
+    const h = H.h - cut;
+    if (h <= 0) return no("under");
+    if (tag.moved) return no("moved");
+    if (!(tag.k > 0)) return no(tag.kwhy || "scale");
+    if (tag.cross) return no(tag.cross);
+    const th = Number(tag.th);
+    const each = tag.pts.map((p) => Wall.mm(p, th / tag.k, tag.k));
+    const len = each.reduce((s, v) => s + v, 0);
+    const [doors, rc] = [Wall.doorsOf(tag), Wall.concOf(tag)];
+    const sum = (list) => list.reduce((s, d) => s + d.w * d.h * d.n, 0);
+    const [gross, holes, conc] = [len * h, sum(doors), sum(rc)];
+    const face = gross - holes - conc;
+    // Như vách, nhưng cho dư 20 mm: cửa kính, giằng thường dài đúng bằng khoảng giữa hai cột, mà khoảng đó đo bằng chuột nên hụt vài mm.
+    const all = [...doors, ...rc];
+    const row = all.reduce((s, d) => s + (d.h * 2 > h ? d.w * d.n : 0), 0);
+    if (all.some((d) => d.h > h || d.w > Math.max(...each) + 20) || row > len + 20 || face <= 0) return no("xbig");
+    return { state: "ok", n: tag.pts.length, area: null, len, ...H, h, cut, zones: [], gross, holes, conc, face, mm3: BigInt(face) * BigInt(th) };
+  }
+
+  /**
+   * Bê tông của một tag (của tường xây là khối xây). Trả { state, why, mm3, area, h, z0, z1, n, cut, zones }:
    *   state  "ok" | "no" (đáng lẽ phải có số mà chưa tính được, xem `why`) | "off" (người dùng nói không tính)
    *   area   tổng diện tích của cả tag, mm² (null khi nhập thẳng thể tích)
    *   h      chiều cao đem nhân, ĐÃ trừ sàn hoặc dầm; cut là tổng phần đã trừ (0 nếu không trừ), zones là các đoạn đã trừ
@@ -240,6 +272,7 @@
     if (FIELDS.some((f) => tag[f] && PARSE[f](tag[f]) !== tag[f])) return no("bad");
     if (tag.kind === "beam") return beam(tag, no);
     if (tag.kind === "wall") return wall(tag, no);
+    if (tag.kind === "brick") return brick(tag, no);
     if (calc === "len") return no("calc");
     if (calc === "unit") return tag.unit ? { state: "ok", n, area: null, h: null, z0: null, z1: null, mm3: BigInt(scaled(tag.unit, 6)) * 1000n * BigInt(n) } : no("unit");
     let area;
@@ -267,6 +300,12 @@
   }
 
   const asked = (tags) => tags.some((t) => t.calc && t.calc !== "none");
+  /** Hỏi riêng cho bê tông và khối xây: vẽ một tường xây không có nghĩa là các cột đang chỉ đếm cũng phải có m³. */
+  function needs(tags) {
+    const isBrick = (t) => t.kind === "brick";
+    const [brick, rest] = [asked(tags.filter(isBrick)), asked(tags.filter((t) => !isBrick(t)))];
+    return (t) => (isBrick(t) ? brick : rest);
+  }
 
   /** mm³ → phần nghìn m³, 5 lên. Đây là lần làm tròn duy nhất của khối lượng. */
   const litres = (mm3) => Number((mm3 + 500000n) / 1000000n);
@@ -290,7 +329,7 @@
     };
     for (const t of tags) {
       const q = quantity(t);
-      if (q.state !== "ok") continue;
+      if (q.state !== "ok" || t.kind === "brick") continue; // khối xây không phải bê tông
       if (q.z0 == null || !levels.length) {
         const at = levels.findIndex((l) => same(l.name) === same(t.floor || ""));
         put(at >= 0 ? at : t.floor ? levels.length : levels.length + 1, at >= 0 ? levels[at].name : t.floor || "", false, t, q.n, q.mm3);
@@ -402,7 +441,7 @@
 
   const api = {
     FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
-    quantity, asked, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
+    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

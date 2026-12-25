@@ -21,13 +21,14 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | 3 bổ sung | Cột đến đáy sàn làm mặc định (BI-153) | `9a32f0a` |
 | 4a | Sàn: vẽ bao, trừ lỗ, m² và m³ (BI-154) | `70456a6` |
 | 4b | Dầm: từng nhịp thông thủy, m, m² ván khuôn, m³ (BI-155) | `1cf35a1` |
-| 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | commit ngay sau `1cf35a1` |
-| **4d, 4e** | **Tường xây → nhiều tỷ lệ (§5b)** | **chưa làm, bắt đầu từ tường xây** |
+| 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | `5118b52` |
+| 4d | Tường xây: cao trừ dầm hoặc sàn từng diện, trừ cửa, lanh tô, bổ trụ, giằng; tổng riêng (BI-157) | commit ngay sau `5118b52` |
+| **4e** | **Nhiều tỷ lệ trên một trang (§5b)** | **chưa làm; đã tụt ưu tiên, hỏi lại trước khi làm** |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 13 commit sau 4c. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 15 commit sau 4d. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
-- Lần chạy cuối: `npm test` 83/83 file, `run_tests.py` 33/33 file, sáu e2e liên quan đều đạt (2026-12-25).
+- Lần chạy cuối: `npm test` 84/84 file, `run_tests.py` 33/33 file, bảy e2e liên quan đều đạt (2026-12-25).
 
 ## 3. Đã chốt với chủ dự án (đừng hỏi lại)
 
@@ -121,7 +122,7 @@ Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **g�
 
 **Hồ sơ mẫu chưa thấy vách bê tông** ngoài thành bể: bảng không có dòng vách, các mặt bằng kết cấu trang 16–22 không có vách. Cần một hồ sơ có vách (nhà có thang máy hoặc tầng hầm) để nghiệm thu phần đó.
 
-**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây, lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
+**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây (**xong**), lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
 
 **Nghiệm thu 4a (đạt 2026-12-24: 73,987; 77,187; 76,248 m²):** diện tích phủ bì tầng 2/tum 73,98; tầng 3 77,19; tầng 4 76,24 m², lệch tối đa 1%; lỗ thang và lỗ kỹ thuật theo kích thước ghi trên bản vẽ; hình tự cắt, lỗ lòi ra ngoài hoặc chồng nhau bị từ chối; thiếu chiều dày thì "chưa tính".
 
@@ -145,6 +146,12 @@ Các dòng lệch đều là app đo đúng khoảng giữa hai mặt trên bả
 | Nét thật trong bộ kiến trúc (tường 110 thay cho vách): hộp kỹ thuật tim 1,415 m; đoạn thẳng 3,530 m | 1,414; 3,530 |
 
 **Trước khi phát hành phần vách vẫn cần một hồ sơ có vách** (thang máy hoặc tầng hầm) kèm bảng bóc tay.
+
+**Nghiệm thu 4d (2026-12-25).** Phép tính khớp bảng tay ở các dòng đã thử bằng số nhập; đo chuột trên mặt bằng tường xây thật (kiến trúc trang 20):
+
+| Diện tường | Bảng tay | App |
+|---|---|---|
+| Tầng 1 trục D, dày 220, cao 3,6 − 0,45, trừ một cửa đi và một cửa sổ | dài 5,04 m; 2,721 m³ | 5,042 m; 2,722 m³ |
 
 ## 5c. Quy ước bóc tách của công ty (nhận 2026-12-24)
 
@@ -175,7 +182,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 
 **Nghiệm thu vách khi chưa có hồ sơ:** hình tự dựng có đáp án tính tay (đoạn thẳng, chữ L, lõi kín có hai cửa) và thành bể ở bảng bóc tay (7,8 × 0,2 × 1,85 = 2,886 m³). Vẫn cần một hồ sơ thật trước khi phát hành phần vách.
 
-**Tường xây (4d) dùng lại được từ vách:** `takeoff-wall.js` (dài theo tim, đè nhau), cách vẽ, ô cửa và danh mục cửa. **Phải thêm:** chiều cao trừ dầm hoặc sàn phía trên từng diện, trừ lanh tô, bổ trụ, giằng; m² trát một hoặc hai mặt; tường gác vào cột, vách thì trừ hay nhắc; lọc nét theo lớp CAD.
+**Tường xây (4d)** dùng lại cách vẽ, phép soi đè nhau và danh mục cửa của vách; chi tiết ở BI-157. Trát chưa thành đầu mục riêng: app chỉ ra m² một mặt và hai mặt, chưa kể má cửa và phần trát trên trần.
 
 ## 6. Đợt 5, 6
 
@@ -192,6 +199,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Sàn: chưa bắt giao điểm hai nét, chưa sửa được từng đỉnh, chưa so chiều dày sàn vẽ với chiều dày khai ở cao độ tầng (BI-154).
 - Dầm: chỉ nhịp thẳng, dầm dốc ra chiều dài hình chiếu, app không tự biết dầm nào chạy suốt (BI-155).
 - Vách: đoạn thẳng, không có vách cong; ván khuôn chưa kể hai đầu vách và mép sàn trong lòng giếng thang; vách nhiều tầng có cửa để một dòng; cửa không gắn vị trí trên bản vẽ (BI-156).
+- Tường xây: không có tường cong; tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện; bê tông lanh tô, bổ trụ, giằng chưa vào tổng bê tông (BI-157).
 - Một lần, khi ba app chạy cùng lúc, việc đọc đầu nét trang kết cấu chưa xong sau 60 giây; năm lượt chạy lại không gặp nữa, chưa rõ nguyên nhân.
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.

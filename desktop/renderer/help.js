@@ -878,6 +878,28 @@
         },
         {
           p: T(
+            "**Đo tường xây** (thẻ Đã lưu): vẽ y như vách, nhưng ra khối xây. Mở mục **Đo tường xây**, gõ mã, bề dày, loại gạch, trục, cao độ, **dầm hoặc sàn phía trên**, rồi bấm **Vẽ tường**.",
+            "**Measure masonry walls** (Saved tab): drawn exactly like concrete walls, but the result is masonry. Open **Measure masonry walls**, type the mark, thickness, brick type, grid, levels and the **beam or slab above**, then click **Draw masonry wall**."
+          ),
+        },
+        {
+          ul: [
+            T(
+              "**Dầm hoặc sàn phía trên** là phần không xây ở đỉnh diện tường đó: dưới dầm cao 450 thì gõ `450`, chỉ có sàn dày 120 thì gõ `120`, không chạm gì thì gõ `0`. Cùng một tầng, tường dưới dầm và tường dưới sàn cao khác nhau nên vẽ thành hai diện. Tường lan can, tường lửng thì gõ thẳng chiều cao xây và để trống ô này.",
+              "**Beam or slab above** is the part not built at the top of that wall: type `450` under a 450 deep beam, `120` under a 120 slab only, `0` if it touches neither. On one floor, a wall under a beam and a wall under a slab have different heights, so draw them as two walls. For parapets and low walls type the built height directly and leave this box empty."
+            ),
+            T(
+              "Cửa nhập như ở vách, dùng chung danh mục cửa. Lanh tô, bổ trụ, giằng nhập ở ô **Bê tông trong tường**: mã, rộng x cao nhìn trên mặt tường, số lượng, ví dụ `LT1 1300x100 x2; GT 5040x70 x1`. Phần này trừ khỏi khối xây, không tự cộng vào tổng bê tông.",
+              "Openings are entered as for concrete walls and share the same list. Enter lintels, piers and ties in **Concrete in the wall**: mark, width x height as seen on the wall face, count, for example `LT1 1300x100 x2; GT 5040x70 x1`. They are deducted from the masonry and are not added to total concrete."
+            ),
+            T(
+              "App ra chiều dài theo tim, diện tích một mặt và hai mặt, m³ khối xây; Excel có thêm trang cộng theo loại gạch, bề dày và tầng. Khối xây luôn là một tổng riêng, không cộng vào bê tông. Hai mặt chưa kể má cửa và chưa kể phần trát lên trên trần.",
+              "You get centreline length, one-face and two-face area, and masonry m³; Excel adds a sheet totalled by brick type, thickness and floor. Masonry is always its own total, never added to concrete. Two-face area does not include opening reveals or plaster above the ceiling line."
+            ),
+          ],
+        },
+        {
+          p: T(
             "**Đo sàn** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo sàn**, gõ mã, chiều dày, tầng rồi bấm **Vẽ bao sàn**.",
             "**Measure slabs** (Saved tab): set the page scale, open **Measure slabs**, type the mark, thickness and floor, then click **Draw slab outline**."
           ),

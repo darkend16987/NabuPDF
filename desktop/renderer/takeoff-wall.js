@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nabu PDF — hình học của VÁCH vẽ tay và danh sách CỬA của từng diện vách (thuần, không DOM). BI-156.
+ * Nabu PDF — hình học của VÁCH bê tông, TƯỜNG xây vẽ tay và danh sách CỬA của từng diện (thuần, không DOM). BI-156, BI-157.
  *
  * Một đoạn vách = { path: [[x, y], …], closed, side } theo point trên trang đang hiển thị: đường bấm dọc MỘT mép vách, và thân vách nằm
  * bên nào của đường đó. Khác với dầm (takeoff-line.js), ở đây app biết đúng thân vách nằm đâu, nên:
@@ -14,6 +14,9 @@
  * CỬA ghi trọn trong tag ("D1 900x2200 x2; S1 1200x1400 x1"), không trỏ sang danh mục: ghép file hay tách trang thì cửa đi theo vách, và D1
  * của hồ sơ khác không bao giờ âm thầm thế chỗ D1 của hồ sơ này.
  *
+ * TƯỜNG XÂY (kind "brick") vẽ y như vách. Lanh tô, bổ trụ, giằng nằm trong tường ghi ở `conc`, cùng cách viết với cửa: mỗi thứ là một hình chữ
+ * nhật nhìn trên mặt tường. Tường đè lên tường là sai; tường lấn vào vách bê tông thì vách vẫn đúng, nên chỉ nhắc ở tường.
+ *
  * Nạp sau takeoff-line.js, trước takeoff-volume.js; chỉ công bố window.TakeoffWall (BI-14).
  */
 (function () {
@@ -22,6 +25,7 @@
 
   const SLACK = 10; // mm: mỗi vách co vào chừng này trước khi so, nên hai vách chạm nhau hay lấn 20 mm vì nét vẽ lệch vẫn là chạm
 
+  const is = (t) => t.kind === "wall" || t.kind === "brick";
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const segs = (path, closed) => path.map((p, i) => [p, path[(i + 1) % path.length]]).slice(0, closed ? path.length : -1);
   const unit = ([a, b]) => { const l = dist(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -171,20 +175,23 @@
   }
 
   /**
-   * Soi các tag vách của cả file, `levels` là bảng cao độ tầng. Gắn vào từng tag vách:
+   * Soi các tag vách và tường của cả file, `levels` là bảng cao độ tầng. Gắn vào từng tag:
    *   cross  "" | "wbody" (bề dày không vừa với đường đã vẽ) | "wall" (đè lên vách khác) | "wfloor" (đè nhau mà đúng một bên khai tầng):
-   *          không ra số
-   *   hints  [{ what: "column" | "beam", name }]: vẫn ra số, nhưng phải nhắc. Cột chỉ xét cái đếm theo hình, có tính bê tông.
+   *          không ra số. Của tường xây là "xbody" | "xwall" | "xfloor"
+   *   hints  [{ what: "column" | "beam" | "rc" | "floor", name }]: vẫn ra số, nhưng phải nhắc. Cột chỉ xét cái đếm theo hình, có tính bê tông;
+   *          "rc" là tường lấn vào vách bê tông, "floor" là tường chạy qua cao độ của một tầng ở giữa (dầm, sàn ở đó không bị trừ).
    */
   function check(tags, levels) {
-    const walls = tags.filter((t) => t.kind === "wall");
+    const hint = (t, what, name) => t.hints.some((h) => h.what === what && h.name === name) || t.hints.push({ what, name });
     const all = [];
-    for (const t of walls) {
+    for (const t of tags.filter(is)) {
       t.cross = "";
       t.hints = [];
+      const s = t.kind === "brick" && span(t);
+      if (s) for (const l of levels || []) if (l.z > s[0] && l.z < s[1]) hint(t, "floor", l.name);
       if (!(t.k > 0) || !(Number(t.th) > 0)) continue;
       const bodies = t.pts.map((p) => body(p, t.th / t.k));
-      if (bodies.includes(null)) t.cross = "wbody";
+      if (bodies.includes(null)) t.cross = t.kind === "wall" ? "wbody" : "xbody";
       else t.pts.forEach((p, i) => all.push({ t, p, th: Number(t.th), box: bbox(bodies[i].ring) }));
     }
     const apart = (a, b) => a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3];
@@ -194,14 +201,19 @@
         if (x.t.page !== y.t.page || apart(x.box, y.box)) continue;
         const how = stacked(x.t, y.t, levels);
         if (how === "no" || !overlaps(x.p, x.th, y.p, y.th, x.t.k)) continue;
-        for (const o of [x, y]) o.t.cross = how === "yes" || o.t.cross === "wall" ? "wall" : "wfloor";
+        if (x.t.kind !== y.t.kind) {
+          const [b, w] = x.t.kind === "brick" ? [x, y] : [y, x];
+          hint(b.t, "rc", w.t.name);
+          continue;
+        }
+        const [sure, half] = x.t.kind === "wall" ? ["wall", "wfloor"] : ["xwall", "xfloor"];
+        for (const o of [x, y]) o.t.cross = how === "yes" || o.t.cross === sure ? sure : half;
       }
     }
-    const hint = (t, what, name) => t.hints.some((h) => h.what === what && h.name === name) || t.hints.push({ what, name });
     for (const o of tags) {
       for (const x of all) {
         if (x.t.page !== o.page) continue;
-        if (o.kind === "beam" && holdsBeam(x.t, o, levels) && o.pts.some((p) => inside(p.seg, x.p, x.th, x.t.k) > 50)) hint(x.t, "beam", o.name);
+        if (o.kind === "beam" && x.t.kind === "wall" && holdsBeam(x.t, o, levels) && o.pts.some((p) => inside(p.seg, x.p, x.th, x.t.k) > 50)) hint(x.t, "beam", o.name);
         if (!o.kind && ["sec", "shape"].includes(o.calc) && stacked(x.t, o, levels) !== "no" && o.pts.some((p) => p.src === "shape" && onColumn(x.p, x.th, p.bbox, x.t.k))) hint(x.t, "column", o.name);
       }
     }
@@ -211,7 +223,8 @@
   // ---- cửa --------------------------------------------------------------------------------------------
 
   const tidy = (s) => String(s == null ? "" : s).normalize("NFC").replace(/[‐-―−]/g, "-").replace(/\s+/g, " ").trim().toUpperCase().replace(/[×*]/g, "X");
-  const okSide = (v) => v >= 100 && v <= 20000;
+  const THIN = 50; // lanh tô, giằng mỏng hơn cửa nhiều: giằng cao 70 là chuyện thường
+  const okSide = (v, min) => v >= min && v <= 20000;
   // Dấu X của số lượng phải đứng sau khoảng trắng hoặc chữ số: "D1x2" là 2 cửa D1, còn "CX1" là mã cửa.
   const DOOR = /^([^\s=:;,]+?)(?:[ =:]+(\d{1,5}) ?X ?(\d{1,5}))?(?:(?: |(?<=\d))X ?(\d{1,4}))?$/;
 
@@ -221,9 +234,9 @@
   /**
    * "D1 900x2200 x2; S1 x1" (cách nhau bằng dấu chấm phẩy, dấu phẩy hoặc xuống dòng; không ghi số lượng là 1). `known(mã)` trả { w, h, soft } của
    * cửa đã khai; soft là kích thước đang có ở chính vách này, gõ số khác thì lấy số mới. Trả { list: [{ name, w, h, n }] } hoặc { bad: phần gõ sai, why }:
-   *   "text" không hiểu | "size" chưa biết kích thước | "cm" cạnh dưới 100 mm | "clash" khác kích thước đã khai (kèm `was`)
+   *   "text" không hiểu | "size" chưa biết kích thước | "cm" cạnh dưới `min` mm (cửa 100) | "clash" khác kích thước đã khai (kèm `was`)
    */
-  function parseDoors(text, known) {
+  function parseDoors(text, known, min = 100) {
     const list = [];
     for (const raw of String(text || "").split(/[;,\r\n]+/)) {
       const s = tidy(raw);
@@ -235,7 +248,7 @@
       const was = had && !had.soft ? had : (known && list.find((d) => d.name === m[1])) || had; // vừa gõ cỡ nào thì dùng cỡ đó
       if (!m[2] && !was) return { bad: m[1], why: "size" };
       const [w, h] = m[2] ? [+m[2], +m[3]] : [was.w, was.h];
-      if (!okSide(w) || !okSide(h)) return { bad: raw.trim(), why: "cm" };
+      if (!okSide(w, min) || !okSide(h, min)) return { bad: raw.trim(), why: "cm" };
       if (was && !was.soft && (was.w !== w || was.h !== h)) return { bad: m[1], why: "clash", was: was.w + "x" + was.h };
       list.push({ name: m[1], w, h, n });
     }
@@ -254,8 +267,21 @@
   }
 
   const doorText = (list) => list.map((d) => `${d.name} ${d.w}x${d.h} x${d.n}`).join("; ");
-  const doorsOf = (t) => (t.kind === "wall" && t.doors && parseDoors(t.doors).list) || [];
-  const addDoors = (a, b) => doorText(join([...(parseDoors(a).list || []), ...(parseDoors(b).list || [])]));
+  const doorsOf = (t) => (is(t) && t.doors && parseDoors(t.doors).list) || [];
+  /** Lanh tô, bổ trụ, giằng trong một diện tường xây. */
+  const concOf = (t) => (t.kind === "brick" && t.conc && parseDoors(t.conc, null, THIN).list) || [];
+  /**
+   * Kích thước của lanh tô, bổ trụ đã gõ mà người dùng chỉ gõ lại mã: lấy của các tường đang sửa, không có thì của tường khác. Bổ trụ cùng mã
+   * cao theo từng diện là chuyện thường, nên có hơn một cỡ thì không chọn hộ.
+   */
+  const concKnown = (mine, all) => (name) => {
+    for (const list of [mine, all]) {
+      const got = [...new Map(list.flatMap(concOf).filter((c) => c.name === name).map((c) => [c.w + "x" + c.h, c])).values()];
+      if (got.length) return got.length === 1 ? { w: got[0].w, h: got[0].h, soft: true } : undefined;
+    }
+    return undefined;
+  };
+  const addDoors = (a, b) => doorText(join([a, b].flatMap((s) => parseDoors(s, null, THIN).list || [])));
 
   /** Mọi loại cửa của file: khai ở danh mục trước, rồi tới cửa chỉ có ở vách. [{ name, w, h, n, at: [{ tag, w, h, n }], sizes }], `sizes` là mọi kích
    *  thước đang dùng cho mã đó: nhiều hơn một là có chỗ sai. */
@@ -288,7 +314,7 @@
   const okCatalogue = (list) => Array.isArray(list) && list.every((d) => d && typeof d.name === "string" && Number.isInteger(d.w) && Number.isInteger(d.h)) &&
     JSON.stringify(parseCatalogue(list.map((d) => `${d.name} ${d.w}x${d.h}`).join("\n")).list) === JSON.stringify(list.map(({ name, w, h }) => ({ name, w, h })));
 
-  const api = { offset, body, mm, wall, sideOf, overlaps, onColumn, inside, check, parseDoors, doorText, doorsOf, addDoors, catalogue, parseCatalogue, okCatalogue };
+  const api = { THIN, is, span, concOf, concKnown, offset, body, mm, wall, sideOf, overlaps, onColumn, inside, check, parseDoors, doorText, doorsOf, addDoors, catalogue, parseCatalogue, okCatalogue };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffWall = api;
 })();

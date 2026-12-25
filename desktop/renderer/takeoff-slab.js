@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Nabu PDF — vẽ bao sàn, đoạn dầm và vách bằng chuột trong thẻ "Đã lưu" (nửa DOM). BI-154, BI-155, BI-156.
+ * Nabu PDF — vẽ bao sàn, đoạn dầm, vách và tường xây bằng chuột trong thẻ "Đã lưu" (nửa DOM). BI-154, BI-155, BI-156, BI-157.
  *
  * Khai mã, tầng, chiều dày TRƯỚC rồi mới vẽ. Bấm từng góc, bấm lại góc đầu (hoặc Enter) để khép. Hình khép nằm trong sàn đang vẽ
  * là một LỖ, nằm ngoài là một vùng nữa. Mọi thứ là bản nháp cho tới khi bấm Xong: cả lượt vẽ là một lần ghi, một bước Ctrl+Z.
@@ -12,6 +12,8 @@
  *
  * VÁCH (`base.kind === "wall"`): bấm từng điểm dọc một mép vách; bấm lại điểm cuối là hết đoạn, bấm lại điểm đầu là vách khép kín
  * (`shut`); cú bấm sau đó, vào mép bên kia, nói thân vách nằm bên nào. Biết thân vách rồi thì vách đè lên vách khác là từ chối ngay.
+ *
+ * TƯỜNG XÂY (`base.kind === "brick"`) vẽ y như vách, chỉ khác những gì phải khai trước; mọi nhánh isWall() ở đây là của cả hai.
  *
  * Trạng thái là `tg.area` của takeoff-tags.js, để endModes(), khóa nút và Lưu file nhìn thấy nó như mọi bản nháp khác.
  * Hình học ở takeoff-area.js, takeoff-line.js và takeoff-wall.js. Nạp trước takeoff-tags.js; chỉ công bố window.TakeoffSlab (BI-14).
@@ -25,7 +27,7 @@
   const $ = (id) => document.getElementById(id);
   const tr = (vi, params) => (window.t ? window.t(vi, params) : vi);
   const NS = "http://www.w3.org/2000/svg";
-  const WALL_IDS = ["tg-w-name", "tg-w-th", "tg-w-floor", "tg-w-zone", "tg-w-z0", "tg-w-z1", "tg-w-h"];
+  const WALL_IDS = ["name", "th", "floor", "zone", "z0", "z1", "h"].flatMap((f) => ["tg-w-" + f, "tg-x-" + f]).concat("tg-x-mat", "tg-x-s");
 
   function svg(name, attrs, title) {
     const n = document.createElementNS(NS, name);
@@ -47,10 +49,12 @@
     const redraw = () => (ctx.drawAll(), ctx.sync());
 
     const isBeam = (a) => a.base.kind === "beam";
-    const isWall = (a) => a.base.kind === "wall";
+    const isWall = (a) => Wall.is(a.base);
+    const what = (a) => tr(a.base.kind === "brick" ? "tường" : "vách");
+    const deny = (vi, params) => (toast(tr(vi, params), "bad"), false);
     /** Dầm, vách phải biết bề rộng thật mới soi được cú bấm lệch mép và chỗ đè nhau, nên cần tỷ lệ trước khi vẽ. */
     const noScale = (a, page) => (isBeam(a) || isWall(a)) && !scale({ page });
-    const askScale = (p) => toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm, vách.", { p }), "bad");
+    const askScale = (p) => toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm, vách, tường.", { p }), "bad");
     /** Tag đang vẽ tiếp: cùng mã, tầng, kích thước trên trang này. */
     const origin = (a) => tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t)) || null;
 
@@ -71,7 +75,7 @@
         return false;
       }
       if (base.kind === "beam" && !Line.size(base.sec)) return refuse("Dầm này chưa có tiết diện dạng rộng x cao. Hãy nhập tiết diện rồi vẽ thêm nhịp.");
-      if (base.kind === "wall" && !base.th) return refuse("Vách này chưa có bề dày. Hãy nhập bề dày rồi vẽ thêm đoạn.");
+      if (Wall.is(base) && !base.th) return refuse("Chưa có bề dày. Hãy nhập bề dày rồi vẽ thêm đoạn.");
       host.endModes();
       const a = (tg.area = { base, fixed: !!page, page: 0, ring: [], shut: "", regions: [], steps: [], ends: null, why: "" });
       toPage(a, at);
@@ -126,29 +130,56 @@
 
     // Hai cao độ do app điền theo tầng: đổi tầng thì điền lại, gõ tay ô nào thì từ đó để yên. Gõ thẳng chiều cao thì bỏ số app đã điền. Lúc bấm
     // Vẽ cũng điền lại: bảng cao độ tầng, hay cả tài liệu, có thể đã đổi từ lần điền trước.
-    let zs = "";
-    const zNow = () => $("tg-w-z0").value.trim() + "|" + $("tg-w-z1").value.trim();
-    const zFill = (v) => ([$("tg-w-z0").value, $("tg-w-z1").value] = v, (zs = zNow()));
-    const zAuto = () => !$("tg-w-h").value.trim() && (zNow() === "|" || zNow() === zs) && zFill(spanOf($("tg-w-floor").value));
+    function autoLevels(pre) {
+      const [z0, z1, h, floor] = ["z0", "z1", "h", "floor"].map((f) => $(pre + f));
+      let zs = "";
+      const now = () => z0.value.trim() + "|" + z1.value.trim();
+      const fill = (v) => ([z0.value, z1.value] = v, (zs = now()));
+      const auto = () => !h.value.trim() && (now() === "|" || now() === zs) && fill(spanOf(floor.value));
+      floor.addEventListener("change", auto);
+      h.addEventListener("input", () => now() === zs && fill(["", ""]));
+      return auto;
+    }
+    const zAuto = { "tg-w-": autoLevels("tg-w-"), "tg-x-": autoLevels("tg-x-") };
 
-    function startWall() {
-      zAuto();
-      const at = (id, vi) => ($(id).focus(), refuse(vi));
-      const name = $("tg-w-name").value.trim();
-      const th = Vol.PARSE.th($("tg-w-th").value);
-      const [z0, z1] = ["tg-w-z0", "tg-w-z1"].map((id) => Vol.parseLevel($(id).value));
-      const h = Vol.parseLen($("tg-w-h").value);
-      if (!name) return at("tg-w-name", "Gõ mã vách trước đã, ví dụ V1.");
-      if (!th) return at("tg-w-th", "Bề dày vách tính bằng mm, từ 50 đến 3000, ví dụ 200.");
-      if (z0 === undefined || z1 === undefined) return at(z0 === undefined ? "tg-w-z0" : "tg-w-z1", "Cao độ tính bằng mét, tối đa 3 số lẻ, ví dụ -0,700 hoặc +3,600. Từ 100 m trở lên phải ghi đủ số lẻ, ví dụ 125,000.");
-      if (h === undefined) return at("tg-w-h", "Chiều cao tính bằng mm, số nguyên, ví dụ 700.");
+    /** Dầm, sàn đã khai cho tầng ngay trên: chỉ là gợi ý để chọn. App không biết tường này nằm dưới dầm hay dưới sàn nên không tự điền. */
+    function hintOver() {
+      const key = Area.floorOf({ floor: $("tg-x-floor").value });
+      const i = key ? tg.set.levels.findIndex((x) => Area.floorOf({ floor: x.name }) === key) : -1;
+      const up = (i >= 0 && tg.set.levels[i + 1]) || {};
+      $("tg-x-over").textContent = "";
+      for (const [v, say] of [[up.d, "dầm"], [up.s, "sàn"]]) {
+        if (v == null) continue;
+        const o = document.createElement("option");
+        o.value = v;
+        o.label = tr(say) + " " + v;
+        $("tg-x-over").appendChild(o);
+      }
+    }
+
+    function startWall(kind) {
+      const brick = kind === "brick";
+      const pre = brick ? "tg-x-" : "tg-w-";
+      zAuto[pre]();
+      const val = (f) => $(pre + f).value.trim();
+      const at = (f, vi) => ($(pre + f).focus(), refuse(vi));
+      const name = val("name");
+      const th = Vol.PARSE.th(val("th"));
+      const [z0, z1] = ["z0", "z1"].map((f) => Vol.parseLevel(val(f)));
+      const h = Vol.parseLen(val("h"));
+      if (!name) return at("name", brick ? "Gõ mã tường trước đã, ví dụ T220." : "Gõ mã vách trước đã, ví dụ V1.");
+      if (!th) return at("th", "Bề dày tính bằng mm, từ 50 đến 3000, ví dụ 200.");
+      if (z0 === undefined || z1 === undefined) return at(z0 === undefined ? "z0" : "z1", "Cao độ tính bằng mét, tối đa 3 số lẻ, ví dụ -0,700 hoặc +3,600. Từ 100 m trở lên phải ghi đủ số lẻ, ví dụ 125,000.");
+      if (h === undefined) return at("h", "Chiều cao tính bằng mm, số nguyên, ví dụ 700.");
       const got = Vol.height({ h, z0, z1 });
       if (got.why) {
-        $("tg-w-z0").focus();
-        toast(tr("Chưa rõ vách cao bao nhiêu: {why}.", { why: Core.whyText(got.why, tr) }), "bad");
-        return false;
+        $(pre + "z0").focus();
+        return deny("Chưa rõ {what} cao bao nhiêu: {why}.", { what: tr(brick ? "tường" : "vách"), why: Core.whyText(got.why, tr) });
       }
-      return start({ kind: "wall", name, size: "", cat: tr("Vách"), floor: $("tg-w-floor").value.trim(), zone: $("tg-w-zone").value.trim(), mat: "", note: "", sched: null, calc: "len", sec: "", unit: "", h, z0, z1, s: "", th, doors: "" });
+      const s = brick ? Vol.parseSlab(val("s")) : "";
+      if (s === undefined || (brick && !s && z0 && z1)) return at("s", "Gõ chiều cao dầm hoặc chiều dày sàn ngay trên tường, tính bằng mm, từ 50 đến 3000, ví dụ 450 hoặc 120. Tường không chạm dầm, sàn thì gõ 0.");
+      if (Number(s) >= got.h) return at("s", "Dầm hoặc sàn phía trên phải thấp hơn chiều cao tường.");
+      return start({ kind, name, size: "", cat: tr(brick ? "Tường xây" : "Vách"), floor: val("floor"), zone: val("zone"), mat: brick ? val("mat") : "", note: "", sched: null, calc: "len", sec: "", unit: "", h, z0, z1, s, th, doors: "", ...(brick ? { conc: "" } : null) });
     }
 
     const keep = (a) => a.steps.push({ ring: a.ring, regions: a.regions, shut: a.shut });
@@ -222,8 +253,8 @@
 
     function wallClick(a, to) {
       if (a.shut) return plant(a, to.side, !to.loose);
-      if (to.skew) return refuse("Điểm này lệch khỏi mép đang đi chưa tới một bề dày vách, có thể là mép bên kia. Hãy bấm đúng mép đang đi; vách xiên hoặc giật bậc thật thì giữ Shift khi bấm.");
-      if (to.stub) return refuse("Hai điểm quá gần nhau so với bề dày vách nên không rõ hướng. Hãy phóng to và bấm vào đầu nét, hoặc giữ Shift khi bấm.");
+      if (to.skew) return refuse("Điểm này lệch khỏi mép đang đi chưa tới một bề dày, có thể là mép bên kia. Hãy bấm đúng mép đang đi; chỗ xiên hoặc giật bậc thật thì giữ Shift khi bấm.");
+      if (to.stub) return refuse("Hai điểm quá gần nhau so với bề dày nên không rõ hướng. Hãy phóng to và bấm vào đầu nét, hoặc giữ Shift khi bấm.");
       if (to.close || to.end) return to.end && a.ring.length < 2 ? false : shut(a, to.close ? "closed" : "open");
       const last = a.ring[a.ring.length - 1];
       if (last && Line.mm([...last.slice(0, 2), ...to.at.slice(0, 2)], scale(a)) < 20) return false;
@@ -236,7 +267,7 @@
     /** Hết đường đã bấm; còn thiếu thân vách nằm bên nào. */
     function shut(a, how) {
       if (tg.busy || a.shut) return false;
-      if (a.ring.length < (how === "closed" ? 3 : 2)) return refuse(how === "closed" ? "Cần ít nhất ba góc." : "Đoạn vách cần ít nhất hai điểm.");
+      if (a.ring.length < (how === "closed" ? 3 : 2)) return refuse(how === "closed" ? "Cần ít nhất ba góc." : "Mỗi đoạn cần ít nhất hai điểm.");
       keep(a);
       a.shut = how;
       redraw();
@@ -248,17 +279,17 @@
       const k = scale(a);
       const th = Number(a.base.th);
       const w = { path: a.ring.map((p) => [p[0], p[1]]), closed: a.shut === "closed", side: by.side };
-      if (!Wall.body(w, th / k)) return refuse("Bề dày đã khai không vừa với đường này: có đoạn ngắn hơn bề dày ở góc, hoặc vách tự đè lên mình. Hãy bấm mép bên kia, hoặc lùi lại (Ctrl+Z) để vẽ lại.");
+      if (!Wall.body(w, th / k)) return refuse("Bề dày đã khai không vừa với đường này: có đoạn ngắn hơn bề dày ở góc, hoặc nó tự đè lên mình. Hãy bấm mép bên kia, hoặc lùi lại (Ctrl+Z) để vẽ lại.");
       const own = origin(a);
       const mine = (regions) => ({ ...asTag(a, regions), k, levels: tg.set.levels });
       const others = tg.tags.filter((t) => t !== own);
-      const lies = (tags) => ["wall", "wfloor"].includes(Wall.check(tags, tg.set.levels).pop().cross); // "wbody" là lỗi của đoạn cũ, không phải đoạn này
-      const foe = others.find((t) => t.kind === "wall" && lies([{ ...t }, mine([w])])) || (lies([mine([...a.regions, w])]) ? a.base : null);
+      const lies = (tags) => ["wall", "wfloor", "xwall", "xfloor"].includes(Wall.check(tags, tg.set.levels).pop().cross); // "wbody", "xbody" là lỗi của đoạn cũ, không phải đoạn này
+      const foe = others.find((t) => t.kind === a.base.kind && lies([{ ...t }, mine([w])])) || (lies([mine([...a.regions, w])]) ? a.base : null);
       if (foe) {
-        toast(tr("Đoạn này đè lên vách {name} đã vẽ. Vách gác vào vách khác thì dừng ở mặt vách đó; góc vách thì vẽ liền một đường.", { name: foe.name }), "bad");
-        return false;
+        return deny("Đoạn này đè lên {what} {name} đã vẽ. Chỗ {what} này gác vào {what} kia thì dừng ở mặt; ở góc thì vẽ liền một đường.", { what: what(a), name: foe.name });
       }
-      const near = Wall.check([...others.map((t) => ({ ...t })), mine([w])], tg.set.levels).pop().hints[0];
+      const hints = Wall.check([...others.map((t) => ({ ...t })), mine([w])], tg.set.levels).pop().hints;
+      const near = hints.find((h) => h.what !== "floor") || hints[0]; // lấn vào nhau là lỗi ngay ở đoạn này; danh sách lưu ý vẫn nói đủ
       const loose = a.ring.some((p) => p[2]);
       keep(a);
       a.ring = [];
@@ -268,8 +299,8 @@
       // Bấm trúng đầu nét của mép kia mà khoảng cách khác bề dày đã khai: gõ nhầm bề dày, hoặc nhầm vách.
       const d = Math.round(by.d * k);
       const thick = snapped && d > 0.3 * th && d < 3 * th && Math.abs(d - th) > Math.max(10, 0.03 * th);
-      const got = tr("Đoạn vách {v} theo tim.", { v: Vol.m3Text(Wall.mm(w, th / k, k), sep()) + " m" });
-      const say = near ? tr(NEAR[near.what], { name: near.name }) : thick ? tr("Đã nhận, nhưng trên bản vẽ hai mép cách nhau {d} mm, khác bề dày đã khai {th} mm.", { d, th }) : "";
+      const got = tr("Đoạn {what} {v} theo tim.", { what: what(a), v: Vol.m3Text(Wall.mm(w, th / k, k), sep()) + " m" });
+      const say = near ? tr(NEAR[near.what === "column" ? "post" : near.what], { name: near.name, what: what(a) }) : thick ? tr("Đã nhận, nhưng trên bản vẽ hai mép cách nhau {d} mm, khác bề dày đã khai {th} mm.", { d, th }) : "";
       toast(say ? say + " " + got : got, say ? "bad" : "good");
       return true;
     }
@@ -323,7 +354,9 @@
     const NEAR = {
       beside: "Đã nhận, nhưng đoạn này nằm sát song song với dầm {name}. Nếu đó là hai mép của cùng một dầm thì hãy lùi lại (Ctrl+Z).",
       through: "Đã nhận, nhưng đoạn này lấn vào dầm {name}. Dầm gác thì dừng ở mặt gần của dầm kia. Hai dầm cắt nhau thì dầm cao hơn chạy suốt, dầm kia vẽ thành hai đoạn.",
-      column: "Đã nhận, nhưng vách lấn vào cột {name} đã đếm: phần chung bị tính hai lần. Vách thì dừng ở mặt cột.",
+      post: "Đã nhận, nhưng {what} lấn vào cột {name} đã đếm: phần chung bị tính hai lần. Hãy dừng ở mặt cột.",
+      rc: "Đã nhận, nhưng tường lấn vào vách bê tông {name}: phần chung bị tính hai lần. Tường thì dừng ở mặt vách.",
+      floor: "Đã nhận, nhưng tường chạy qua cao độ {name}: app chỉ trừ dầm, sàn ở đỉnh tường. Tường cao nhiều tầng thì vẽ từng tầng.",
       beam: "Đã nhận, nhưng dầm {name} chạy vào trong thân vách này: phần chung bị tính hai lần. Dầm thì dừng ở mặt vách.",
     };
 
@@ -383,8 +416,8 @@
       const a = tg.area;
       if (!a.ring.length && a.regions === a.first) return stop(), true; // chưa vẽ gì, hoặc đã bỏ hết
       if (a.ring.length && isBeam(a)) return close();
-      if (a.shut) return refuse("Còn thiếu một cú bấm vào mép bên kia của vách. Bấm nốt, hoặc Ctrl+Z để lùi.");
-      if (a.ring.length && isWall(a)) return refuse("Đoạn vách đang vẽ chưa xong. Bấm lại điểm cuối để kết thúc, hoặc Ctrl+Z để lùi.");
+      if (a.shut) return deny("Còn thiếu một cú bấm vào mép bên kia của {what}. Bấm nốt, hoặc Ctrl+Z để lùi.", { what: what(a) });
+      if (a.ring.length && isWall(a)) return deny("Đoạn {what} đang vẽ chưa xong. Bấm lại điểm cuối để kết thúc, hoặc Ctrl+Z để lùi.", { what: what(a) });
       if (a.ring.length) return refuse("Hình đang vẽ chưa khép. Bấm vào góc đầu tiên để khép, hoặc Ctrl+Z để lùi.");
       const own = origin(a);
       const tag = own ? { ...own, pts: asTag(a, a.regions).pts } : { color: Core.pickColor(a.base.name, tg.tags), k: scale(a), ...asTag(a, a.regions) }; // k: để tô đúng thân vách
@@ -396,7 +429,7 @@
       tg.sel = new Set([id]);
       tg.form = "";
       stop();
-      host.done(tr(isWall(a) ? "Đã ghi vách {name}. Có cửa thì nhập ở ô Cửa. Nhớ lưu file PDF (Ctrl+S)." : isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name }));
+      host.done(tr(isWall(a) ? "Đã ghi {what} {name}. Có cửa thì nhập ở ô Cửa. Nhớ lưu file PDF (Ctrl+S)." : isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name, what: what(a) }));
       return true;
     }
 
@@ -429,10 +462,11 @@
       if (!a.ends) return tr("Đang đọc nét vẽ của trang {p}…", { p: a.page });
       const n = a.ring.length;
       if (isWall(a)) {
-        const say = a.shut ? tr("Bấm vào mép bên kia của vách, để biết thân vách nằm bên nào.")
-          : n > 1 ? tr("Bấm góc kế tiếp trên cùng mép. Bấm lại điểm cuối để hết đoạn, bấm lại điểm đầu nếu vách khép kín.")
-          : n ? tr("Bấm điểm kế tiếp dọc theo cùng một mép vách, đi liền qua ô cửa.")
-          : a.regions.length ? tr("Bấm đoạn kế tiếp của vách {name}. Hết thì bấm Xong.", { name: a.base.name }) : tr("Trang {p}: bấm điểm đầu của vách {name}, trên một mép vách.", { p: a.page, name: a.base.name });
+        const p = { p: a.page, name: a.base.name, what: what(a) };
+        const say = a.shut ? tr("Bấm vào mép bên kia của {what}, để biết thân {what} nằm bên nào.", p)
+          : n > 1 ? tr("Bấm góc kế tiếp trên cùng mép. Bấm lại điểm cuối để hết đoạn, bấm lại điểm đầu nếu {what} khép kín.", p)
+          : n ? tr("Bấm điểm kế tiếp dọc theo cùng một mép {what}, đi liền qua ô cửa.", p)
+          : a.regions.length ? tr("Bấm đoạn kế tiếp của {what} {name}. Hết thì bấm Xong.", p) : tr("Trang {p}: bấm điểm đầu của {what} {name}, trên một mép {what}.", p);
         return [a.why, say].filter(Boolean).join(" ");
       }
       if (isBeam(a)) {
@@ -452,7 +486,7 @@
         if (n > 1) out.push(tr("Cạnh vừa vẽ: {v}", { v: metres(a, Math.hypot(a.ring[n - 1][0] - a.ring[n - 2][0], a.ring[n - 1][1] - a.ring[n - 2][1])) }));
         const loose = a.ring.filter((p) => p[2]).length;
         const rough = a.regions.filter((r) => r.loose).length;
-        return [...out, ...wallText({ ...(origin(a) || a.base), ...asTag(a, a.regions), doors: (origin(a) || a.base).doors, levels: tg.set.rule === "slab" ? undefined : tg.set.levels }, scale(a)), loose && tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }), rough && tr("{n} đoạn có điểm không bắt được vào nét vẽ.", { n: rough })].filter(Boolean).join("\n");
+        return [...out, ...wallText({ ...(origin(a) || a.base), ...asTag(a, a.regions), doors: (origin(a) || a.base).doors, conc: (origin(a) || a.base).conc, levels: tg.set.rule === "slab" ? undefined : tg.set.levels }, scale(a)), loose && tr("{n} điểm không bắt được vào nét vẽ (màu cam).", { n: loose }), rough && tr("{n} đoạn có điểm không bắt được vào nét vẽ.", { n: rough })].filter(Boolean).join("\n");
       }
       if (isBeam(a)) {
         const loose = a.regions.filter((r) => r.loose).length;
@@ -482,7 +516,7 @@
       ];
     }
 
-    /** Chiều dài từng đoạn, diện tích một mặt, cửa đã trừ và ván khuôn của một tag vách. */
+    /** Chiều dài từng đoạn, diện tích một mặt, cửa đã trừ của một tag vách, tường; vách thì thêm ván khuôn. */
     function wallText(t, k) {
       if (!t.pts.length || !(k > 0) || !t.th || t.pts.some((p) => !Wall.body(p, t.th / k))) return [];
       const g = { ...t, k };
@@ -491,7 +525,9 @@
       const q = Vol.quantity({ ...g, moved: false, cross: "" });
       const out = [tr("{n} đoạn, dài theo tim: {list} m", { n: each.length, list: each.join(" + ") + (each.length > 1 ? " = " + Vol.m3Text(total, sep()) : "") })];
       if (q.state !== "ok") return out;
-      out.push(tr("Một mặt: {a} m²", { a: m2(q.gross) }) + (q.holes ? " − " + tr("cửa {s} m²", { s: m2(q.holes) }) + " = " + m2(q.gross - q.holes) + " m²" : ""));
+      const less = [q.holes && tr("cửa {s} m²", { s: m2(q.holes) }), q.conc && tr("bê tông trong tường {s} m²", { s: m2(q.conc) })].filter(Boolean);
+      out.push(tr("Một mặt: {a} m²", { a: m2(q.gross) }) + less.map((s) => " − " + s).join("") + (less.length ? " = " + m2(q.gross - q.holes - (q.conc || 0)) + " m²" : ""));
+      if (t.kind === "brick") return [...out, tr("Hai mặt: {a} m², chưa kể má cửa", { a: m2(2 * q.face) })];
       out.push(tr("Ván khuôn: hai mặt {a} m²", { a: m2(q.form) }) + (q.reveal ? ", " + tr("má cửa và lanh tô {b} m²", { b: m2(q.reveal) }) : "") + "; " + tr("chưa kể hai đầu vách"));
       return out;
     }
@@ -509,9 +545,9 @@
     function render(lock) {
       const a = tg.area;
       $("tg-area").hidden = !a;
-      $("tg-slab").hidden = $("tg-beam").hidden = $("tg-wall").hidden = !!a || !!tg.draft;
-      for (const id of [...WALL_IDS, "tg-w-go", "tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor", "tg-b-go", "tg-s-name", "tg-s-floor", "tg-s-h", "tg-s-go"]) $(id).disabled = lock;
-      if (!a) return;
+      $("tg-slab").hidden = $("tg-beam").hidden = $("tg-wall").hidden = $("tg-brick").hidden = !!a || !!tg.draft;
+      for (const id of [...WALL_IDS, "tg-w-go", "tg-x-go", "tg-b-name", "tg-b-sec", "tg-b-s", "tg-b-floor", "tg-b-go", "tg-s-name", "tg-s-floor", "tg-s-h", "tg-s-go"]) $(id).disabled = lock;
+      if (!a) return hintOver();
       $("tg-area-title").textContent = [a.base.name, a.base.floor, a.base.zone, isBeam(a) ? a.base.sec : tr("dày {h} mm", { h: (isWall(a) ? a.base.th : a.base.h) || "?" }), tr("tr. {p}", { p: a.page })].filter(Boolean).join(" · ");
       $("tg-area-out").textContent = numbers(a);
       $("tg-area-close").hidden = isBeam(a);
@@ -598,9 +634,9 @@
 
     $("tg-s-go").onclick = startNew;
     $("tg-b-go").onclick = startBeam;
-    $("tg-w-go").onclick = startWall;
-    $("tg-w-floor").addEventListener("change", zAuto);
-    $("tg-w-h").addEventListener("input", () => zNow() === zs && zFill(["", ""]));
+    $("tg-w-go").onclick = () => startWall("wall");
+    $("tg-x-go").onclick = () => startWall("brick");
+    $("tg-x-floor").addEventListener("change", hintOver);
     let filled = ""; // số do app điền: đổi tầng thì phải điền lại, số người dùng tự gõ thì để yên
     $("tg-b-s").addEventListener("input", () => (filled = ""));
     $("tg-b-floor").addEventListener("change", () => {
@@ -612,8 +648,8 @@
         if (e.key !== "Enter") return;
         e.preventDefault();
         e.stopPropagation();
-        if (id === "tg-b-floor" || id === "tg-w-floor") e.target.dispatchEvent(new Event("change"));
-        id.startsWith("tg-w") ? startWall() : id.startsWith("tg-b") ? startBeam() : startNew();
+        if (id === "tg-b-floor" || id === "tg-w-floor" || id === "tg-x-floor") e.target.dispatchEvent(new Event("change"));
+        id.startsWith("tg-w") ? startWall("wall") : id.startsWith("tg-x") ? startWall("brick") : id.startsWith("tg-b") ? startBeam() : startNew();
       });
     }
     $("tg-area-close").onclick = () => tg.area && close();

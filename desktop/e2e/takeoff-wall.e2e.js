@@ -295,7 +295,7 @@ async function fixture() {
     await page.click("#tg-drop-wall");
     await quiet();
     const left = await total();
-    expect(/V2 vẫn đang trừ cửa: D1 900x2200 x1; S1 1000x1000 x1/.test(await toast()), "W6 bỏ đoạn vách thì nhắc cửa vẫn còn trừ");
+    expect(/V2 vẫn đang trừ: D1 900x2200 x1; S1 1000x1000 x1/.test(await toast()), "W6 bỏ đoạn vách thì nhắc cửa vẫn còn trừ");
     expect(left === 4637 + 5807 || left === 4637 + 2884, `W6 bỏ một đoạn vách: ${left}`);
     await ctrlZ();
     await quiet();

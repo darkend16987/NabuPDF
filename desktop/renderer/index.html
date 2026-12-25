@@ -787,6 +787,7 @@
         <div class="tk-list tg-list" id="tg-rows"></div>
         <p class="tk-total" id="tg-total" hidden></p>
         <p class="tk-total tg-concrete" id="tg-concrete" hidden></p>
+        <p class="tk-total tg-concrete" id="tg-masonry" hidden></p>
         <details class="tk-review tg-box" id="tg-floors" hidden>
           <summary id="tg-floors-title"></summary>
           <div class="tk-list" id="tg-floors-list"></div>
@@ -798,7 +799,7 @@
           <button id="tg-drop">Bỏ điểm này</button>
           <button id="tg-drop-area" hidden>Bỏ vùng này</button>
           <button id="tg-drop-seg" hidden>Bỏ nhịp này</button>
-          <button id="tg-drop-wall" hidden>Bỏ đoạn vách này</button>
+          <button id="tg-drop-wall" hidden>Bỏ đoạn này</button>
           <button id="tg-unhole" hidden>Bỏ lỗ cuối</button>
         </div>
         <div class="tk-regions" id="tg-newbar">
@@ -846,12 +847,30 @@
           </div>
           <p class="fr-note">Bấm dọc theo một mép vách, đi liền qua ô cửa. Bấm lại điểm cuối để hết đoạn, hoặc điểm đầu nếu vách khép kín, rồi bấm vào mép bên kia để app biết thân vách nằm bên nào. Cửa nhập ở ô Cửa sau khi vẽ xong.</p>
         </details>
+        <!-- Vẽ tường xây (takeoff-slab.js, BI-157): vẽ như vách, khai khác. -->
+        <details class="tk-review tg-box" id="tg-brick">
+          <summary>Đo tường xây</summary>
+          <div class="tg-grid">
+            <label>Mã tường <input type="text" id="tg-x-name" maxlength="60" placeholder="T220" autocomplete="off" spellcheck="false" /></label>
+            <label>Bề dày (mm) <input type="text" id="tg-x-th" inputmode="numeric" maxlength="12" placeholder="220" autocomplete="off" /></label>
+            <label title="Mỗi loại gạch là một đầu mục riêng">Loại gạch <input type="text" id="tg-x-mat" list="tg-list-mat" maxlength="60" placeholder="Gạch đặc" autocomplete="off" /></label>
+            <label>Tầng <input type="text" id="tg-x-floor" list="tg-list-floor" maxlength="60" placeholder="Tầng 2" autocomplete="off" /></label>
+            <label title="Mỗi diện tường ở một trục là một dòng riêng, có cửa riêng">Trục, vị trí <input type="text" id="tg-x-zone" list="tg-list-zone" maxlength="60" placeholder="Trục A, 1-3" autocomplete="off" /></label>
+            <label title="Chiều cao dầm hoặc chiều dày sàn ngay trên diện tường này. Tường không chạm dầm, sàn thì gõ 0">Dầm hoặc sàn phía trên (mm) <input type="text" id="tg-x-s" list="tg-x-over" inputmode="numeric" maxlength="12" placeholder="450" autocomplete="off" /></label>
+            <label>Từ cao độ (m) <input type="text" id="tg-x-z0" maxlength="12" placeholder="0,000" autocomplete="off" /></label>
+            <label>Đến cao độ (m) <input type="text" id="tg-x-z1" maxlength="12" placeholder="+3,600" autocomplete="off" /></label>
+            <label title="Dùng khi không có cao độ, ví dụ tường lan can. Đã là chiều cao xây thì để trống ô dầm hoặc sàn phía trên">Hoặc chiều cao (mm) <input type="text" id="tg-x-h" inputmode="numeric" maxlength="12" placeholder="1200" autocomplete="off" /></label>
+            <button id="tg-x-go" title="Bấm từng điểm dọc theo một mép tường, bấm lại điểm cuối, rồi bấm vào mép bên kia">Vẽ tường</button>
+          </div>
+          <datalist id="tg-x-over"></datalist>
+          <p class="fr-note">Vẽ như vách: bấm dọc một mép, đi liền qua ô cửa, dừng ở mặt cột. Tường dưới dầm và tường dưới sàn là hai diện, vẽ riêng. Cửa, lanh tô, bổ trụ, giằng nhập sau khi vẽ xong.</p>
+        </details>
         <details class="tk-review tg-box" id="tg-doors">
           <summary id="tg-doors-title"></summary>
           <label>Mỗi dòng một loại cửa, rộng x cao (mm) <textarea id="tg-door-list" rows="4" placeholder="D1 = 900x2200" autocomplete="off" spellcheck="false"></textarea></label>
           <button id="tg-doors-save">Ghi danh mục cửa</button>
           <div class="tk-list" id="tg-door-use"></div>
-          <p class="fr-note">Sửa kích thước ở đây thì mọi vách có cửa đó được tính lại.</p>
+          <p class="fr-note">Sửa kích thước ở đây thì mọi vách, tường có cửa đó được tính lại.</p>
         </details>
         <div class="tg-form" id="tg-form" hidden>
           <p class="tg-form-title" id="tg-form-title"></p>
@@ -864,7 +883,7 @@
           <label id="tg-l-sched" title="Số lượng ghi trong bảng thống kê của hồ sơ; khác với số đã đếm thì app báo lệch">Số theo bảng thống kê <input type="text" id="tg-sched" inputmode="numeric" maxlength="6" autocomplete="off" /></label>
           <label>Ghi chú <input type="text" id="tg-note" maxlength="200" autocomplete="off" /></label>
           <details class="tg-wide tg-box" id="tg-vol-box">
-            <summary>Bê tông</summary>
+            <summary><span id="tg-of-conc">Bê tông</span><span id="tg-of-brick" hidden>Khối xây</span></summary>
             <div class="tg-grid">
               <label class="tg-wide">Cách tính <select id="tg-calc">
                 <option value="">Chưa chọn</option>
@@ -872,18 +891,19 @@
                 <option value="shape">Diện tích hình trên bản vẽ × chiều cao</option>
                 <option value="unit">Nhập thể tích một cái</option>
                 <option value="len">Chiều dài × rộng × cao</option>
-                <option value="none">Không tính bê tông</option>
+                <option value="none">Không tính khối lượng</option>
                 <option value="*" hidden>(nhiều giá trị)</option>
               </select></label>
               <label id="tg-l-sec">Tiết diện (mm) <input type="text" id="tg-sec" maxlength="30" autocomplete="off" spellcheck="false" /></label>
               <button id="tg-from-label" title="Đổi kích thước ghi trên nhãn, như 22x40, thành tiết diện mm; hỏi lại trước khi ghi">Lấy từ nhãn</button>
               <label id="tg-l-unit">Thể tích một cái (m³) <input type="text" id="tg-unit" inputmode="decimal" maxlength="20" autocomplete="off" /></label>
               <label id="tg-l-h" title="Chiều cao cột hoặc chiều dày đài. Bỏ trống nếu đã nhập hai cao độ. Nhập thẳng chiều cao thì không trừ sàn, dầm">Chiều cao / dày (mm) <input type="text" id="tg-h" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
-              <label id="tg-l-s" title="Phần dầm nằm trong chiều dày sàn đã tính ở sàn. Dầm không nằm dưới sàn thì gõ 0">Sàn trên dầm dày (mm) <input type="text" id="tg-sl" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
-              <label id="tg-l-th">Bề dày vách (mm) <input type="text" id="tg-th" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-s"><span id="tg-s-beam" title="Phần dầm nằm trong chiều dày sàn đã tính ở sàn. Dầm không nằm dưới sàn thì gõ 0">Sàn trên dầm dày (mm)</span><span id="tg-s-brick" hidden title="Chiều cao dầm hoặc chiều dày sàn ngay trên diện tường này. Tường không chạm dầm, sàn thì gõ 0">Dầm hoặc sàn phía trên (mm)</span> <input type="text" id="tg-sl" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
+              <label id="tg-l-th">Bề dày (mm) <input type="text" id="tg-th" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z0">Từ cao độ (m) <input type="text" id="tg-z0" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
-              <label id="tg-l-dr" class="tg-wide" title="Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng">Cửa trên vách này <input type="text" id="tg-dr" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
+              <label id="tg-l-dr" class="tg-wide" title="Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng"><span id="tg-dr-wall">Cửa trên vách này</span><span id="tg-dr-brick" hidden>Cửa trên tường này</span> <input type="text" id="tg-dr" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
+              <label id="tg-l-cn" class="tg-wide" title="Lanh tô, bổ trụ, giằng: mã, rộng x cao nhìn trên mặt tường và số lượng. Phần này trừ khỏi khối xây, không cộng vào tổng bê tông">Bê tông trong tường <input type="text" id="tg-cn" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
             </div>
             <p class="fr-note" id="tg-vol"></p>
           </details>
@@ -893,7 +913,7 @@
             <button id="tg-points" title="Bấm lên bản vẽ để thêm điểm bị sót hoặc bỏ điểm thừa">Thêm / bỏ điểm</button>
             <button id="tg-more" title="Bấm từng góc của sàn trên bản vẽ; vẽ thêm một hình bên trong để trừ lỗ">Vẽ thêm vùng hoặc lỗ</button>
             <button id="tg-more-seg" title="Bấm hai đầu từng nhịp trên bản vẽ, dọc theo một mép dầm">Vẽ thêm nhịp</button>
-            <button id="tg-more-wall" title="Bấm từng điểm dọc theo một mép vách, bấm lại điểm cuối, rồi bấm vào mép bên kia">Vẽ thêm đoạn vách</button>
+            <button id="tg-more-wall" title="Bấm từng điểm dọc theo một mép, bấm lại điểm cuối, rồi bấm vào mép bên kia">Vẽ thêm đoạn</button>
             <button id="tg-delete">Xoá tag</button>
           </div>
         </div>
