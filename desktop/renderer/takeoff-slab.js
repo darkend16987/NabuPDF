@@ -55,6 +55,12 @@
     /** Dầm, vách phải biết bề rộng thật mới soi được cú bấm lệch mép và chỗ đè nhau, nên cần tỷ lệ trước khi vẽ. */
     const noScale = (a, page) => (isBeam(a) || isWall(a)) && !scale({ page });
     const askScale = (p) => toast(tr("Trang {p} chưa có tỷ lệ. Hãy đặt tỷ lệ trang trước khi đo dầm, vách, tường.", { p }), "bad");
+    /** Lớp nét CAD người dùng chọn cho từng loại, nhớ trong phiên. Trang không có lớp đó thì bắt mọi nét như cũ. Đo trên mặt bằng kiến trúc
+     *  thật, bấm lệch tới 3 px ở mức 300%: bắt mọi nét thì 44–47% trúng góc tường, 10–11% bắt nhầm điểm cách hơn 20 mm; chỉ lớp tường thì
+     *  95–98% và dưới 1% (đầu nét gạch chéo nằm dày trên mép tường). */
+    const chosen = {};
+    const picked = (a) => (a.layers || []).find((l) => l.name === chosen[a.base.kind]) || null;
+    const endsOf = (a) => (picked(a) || a).ends;
     /** Tag đang vẽ tiếp: cùng mã, tầng, kích thước trên trang này. */
     const origin = (a) => tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t)) || null;
 
@@ -210,7 +216,7 @@
       if (a.ring.length >= 3 && Math.hypot(a.ring[0][0] - x, a.ring[0][1] - y) <= Math.min(8, 6 / s)) return { at: a.ring[0], close: true };
       const r = Math.min(8, 12 / s);
       const rings = drawn(a);
-      const hit = Vol.snap([...a.ends, ...[...rings, a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, r, 1 / s);
+      const hit = Vol.snap([...endsOf(a), ...[...rings, a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, r, 1 / s);
       if (hit === "many") return { at: [x, y], many: true };
       // Với dầm thì không bắt vào giữa cạnh sàn: điểm đó nằm đúng trên mép dầm nhưng ở chỗ bất kỳ dọc theo nhịp.
       const at = hit || (isBeam(a) ? null : Area.onEdge(rings, x, y, r));
@@ -228,7 +234,7 @@
     function aimWall(a, x, y, raw) {
       const s = state.scale;
       const k = scale(a);
-      const hit = Vol.snap([...a.ends, ...[...drawn(a), a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, Math.min(8, 12 / s), 1 / s);
+      const hit = Vol.snap([...endsOf(a), ...[...drawn(a), a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, Math.min(8, 12 / s), 1 / s);
       if (a.shut) {
         const at = Array.isArray(hit) ? hit : [x, y];
         return { at, loose: at !== hit, side: Wall.sideOf(a.ring, a.shut === "closed", at[0], at[1]) };
@@ -339,7 +345,7 @@
       }
       if (!a.ends) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       const to = aim(a, x, y, shift);
-      if (to.many) return toast(tr("Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      if (to.many) return toast(tr(a.layers.length && !picked(a) ? "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp." : "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
       if (isWall(a)) return wallClick(a, to);
       if (to.close) return close();
       const last = a.ring[a.ring.length - 1];
@@ -467,7 +473,8 @@
           : n > 1 ? tr("Bấm góc kế tiếp trên cùng mép. Bấm lại điểm cuối để hết đoạn, bấm lại điểm đầu nếu {what} khép kín.", p)
           : n ? tr("Bấm điểm kế tiếp dọc theo cùng một mép {what}, đi liền qua ô cửa.", p)
           : a.regions.length ? tr("Bấm đoạn kế tiếp của {what} {name}. Hết thì bấm Xong.", p) : tr("Trang {p}: bấm điểm đầu của {what} {name}, trên một mép {what}.", p);
-        return [a.why, say].filter(Boolean).join(" ");
+        const tip = !a.steps.length && a.layers.length && !picked(a) && tr("Bản vẽ có lớp CAD: chọn lớp nét của {what} ở ô bên dưới để không bắt nhầm nét khác.", p);
+        return [a.why, say, tip].filter(Boolean).join(" ");
       }
       if (isBeam(a)) {
         const say = n ? tr("Bấm đầu còn lại của nhịp, trên cùng một mép dầm.") : a.regions.length ? tr("Bấm nhịp kế tiếp của dầm {name}. Hết thì bấm Xong.", { name: a.base.name }) : tr("Trang {p}: bấm hai đầu từng nhịp của dầm {name}, từ mặt cột tới mặt cột.", { p: a.page, name: a.base.name });
@@ -550,6 +557,17 @@
       if (!a) return hintOver();
       $("tg-area-title").textContent = [a.base.name, a.base.floor, a.base.zone, isBeam(a) ? a.base.sec : tr("dày {h} mm", { h: (isWall(a) ? a.base.th : a.base.h) || "?" }), tr("tr. {p}", { p: a.page })].filter(Boolean).join(" · ");
       $("tg-area-out").textContent = numbers(a);
+      const pick = $("tg-layer");
+      const list = a.layers || [];
+      $("tg-l-layer").hidden = !list.length;
+      pick.textContent = "";
+      for (const [v, say] of [["", tr("Tất cả nét vẽ")], ...list.map((l) => [l.name, l.name])]) {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = say;
+        pick.appendChild(o);
+      }
+      pick.value = (picked(a) || { name: "" }).name;
       $("tg-area-close").hidden = isBeam(a);
       $("tg-area-close").disabled = tg.busy || a.ring.length < 3 || !!a.shut;
       $("tg-area-end").hidden = !isWall(a);
@@ -637,6 +655,12 @@
     $("tg-w-go").onclick = () => startWall("wall");
     $("tg-x-go").onclick = () => startWall("brick");
     $("tg-x-floor").addEventListener("change", hintOver);
+    $("tg-layer").onchange = (e) => {
+      if (!tg.area) return;
+      chosen[tg.area.base.kind] = e.target.value;
+      e.target.blur(); // phím Enter, Ctrl+Z sau đó là của bản vẽ
+      redraw();
+    };
     let filled = ""; // số do app điền: đổi tầng thì phải điền lại, số người dùng tự gõ thì để yên
     $("tg-b-s").addEventListener("input", () => (filled = ""));
     $("tg-b-floor").addEventListener("change", () => {

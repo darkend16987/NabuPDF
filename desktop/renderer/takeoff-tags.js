@@ -718,18 +718,22 @@
     async function loadEnds(cal) {
       const { page } = cal; // bản đặt tỷ lệ, hoặc bản vẽ sàn: cùng có page, ends, why
       cal.ends = null;
+      cal.layers = [];
       cal.why = "";
       ctx.sync();
       let ends = [];
+      let layers = [];
       try {
         const got = await ctx.ends(page);
         ends = got.ends;
+        layers = Vol.byLayer(ends, got.layers);
         if (got.capped) cal.why = tr("Trang có quá nhiều nét nên chỉ đọc được một phần. Hãy phóng to và xem dấu bắt điểm có nằm đúng đầu nét không.");
       } catch (err) {
         cal.why = tr("Không đọc được nét vẽ nên không bắt điểm được ({msg}). Hãy phóng to rồi bấm thật sát.", { msg: err.message });
       }
       if ((tg.cal !== cal && tg.area !== cal) || cal.page !== page) return;
       cal.ends = ends;
+      cal.layers = layers;
       ctx.sync();
     }
 

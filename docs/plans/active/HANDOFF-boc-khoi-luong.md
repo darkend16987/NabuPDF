@@ -23,10 +23,11 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | 4b | Dầm: từng nhịp thông thủy, m, m² ván khuôn, m³ (BI-155) | `1cf35a1` |
 | 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | `5118b52` |
 | 4d | Tường xây: cao trừ dầm hoặc sàn từng diện, trừ cửa, lanh tô, bổ trụ, giằng; tổng riêng (BI-157) | commit ngay sau `5118b52` |
+| 4d bổ sung | Chỉ bắt đầu nét của một lớp CAD khi vẽ (BI-158); **đổi sidecar** | commit ngay sau commit 4d |
 | **4e** | **Nhiều tỷ lệ trên một trang (§5b)** | **chưa làm; đã tụt ưu tiên, hỏi lại trước khi làm** |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 15 commit sau 4d. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 15 commit sau BI-158. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
 - Lần chạy cuối: `npm test` 84/84 file, `run_tests.py` 33/33 file, bảy e2e liên quan đều đạt (2026-12-25).
 
@@ -122,7 +123,7 @@ Bảng dự toán của đúng công trình mẫu. Chủ dự án nói số **g�
 
 **Hồ sơ mẫu chưa thấy vách bê tông** ngoài thành bể: bảng không có dòng vách, các mặt bằng kết cấu trang 16–22 không có vách. Cần một hồ sơ có vách (nhà có thang máy hoặc tầng hầm) để nghiệm thu phần đó.
 
-**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây (**xong**), lọc theo lớp CAD → 4e nhiều tỷ lệ, X/Y riêng.
+**Thứ tự (đã duyệt 2026-12-24):** 4a sàn (**xong**) → 4b dầm (**xong**) → 4c vách bê tông, kèm danh mục cửa (**xong**) → 4d tường xây (**xong**), lọc theo lớp CAD (**xong**) → 4e nhiều tỷ lệ, X/Y riêng.
 
 **Nghiệm thu 4a (đạt 2026-12-24: 73,987; 77,187; 76,248 m²):** diện tích phủ bì tầng 2/tum 73,98; tầng 3 77,19; tầng 4 76,24 m², lệch tối đa 1%; lỗ thang và lỗ kỹ thuật theo kích thước ghi trên bản vẽ; hình tự cắt, lỗ lòi ra ngoài hoặc chồng nhau bị từ chối; thiếu chiều dày thì "chưa tính".
 
@@ -152,6 +153,7 @@ Các dòng lệch đều là app đo đúng khoảng giữa hai mặt trên bả
 | Diện tường | Bảng tay | App |
 |---|---|---|
 | Tầng 1 trục D, dày 220, cao 3,6 − 0,45, trừ một cửa đi và một cửa sổ | dài 5,04 m; 2,721 m³ | 5,042 m; 2,722 m³ |
+| Tầng 2 trục C, dày 110, cao 3,3 − 0,45, trừ một cửa; phải chọn lớp tường mới bấm được | dài 5,04 m; 1,362 m³ | 5,063 m; 1,369 m³ (nét tường trên bản vẽ lấn 21 mm vào tường biên) |
 
 ## 5c. Quy ước bóc tách của công ty (nhận 2026-12-24)
 
@@ -204,7 +206,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.
 
-**Trước khi phát hành:** build lại sidecar (Python đã đổi ở đợt 1–3); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở file bằng Acrobat/Foxit; mở CSV bằng Excel trên Windows vùng Việt Nam; file đã ký có tag; mở file có tag bằng bản Nabu đã phát hành.
+**Trước khi phát hành:** build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở file bằng Acrobat/Foxit; mở CSV bằng Excel trên Windows vùng Việt Nam; file đã ký có tag; mở file có tag bằng bản Nabu đã phát hành.
 
 ## 8. Cách kiểm
 

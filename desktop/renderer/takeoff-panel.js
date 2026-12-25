@@ -55,7 +55,7 @@
       tk.bytes = now;
       for (const b of [was, now]) tk.alike.add(mark(b)); // Ctrl+Z / Ctrl+Y giữa hai bản này không làm kết quả đếm sai đi
     },
-    ends: (page) => ask(page, "ends", state.bytes), // { ends, capped }
+    ends: (page) => ask(page, "ends", state.bytes), // { ends, capped, layers }
     drawAll: () => drawAll(),
     sync: () => render(),
     goToPage: (p, bbox) => showSpot(p, bbox),

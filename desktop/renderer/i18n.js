@@ -427,6 +427,11 @@
     "Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng": "Each type has a mark, width x height and count, separated by semicolons. For a listed opening the mark and count are enough",
     "Hết đoạn": "End run",
     "Bỏ đoạn này": "Remove this run",
+    "Chỉ bắt nét của lớp": "Snap only to layer",
+    "Chỉ các đầu nét của lớp này mới hút con trỏ, nên không bắt nhầm nét gạch chéo hay đường kích thước": "Only line ends on this layer attract the pointer, so hatching and dimension lines are not picked by mistake",
+    "Tất cả nét vẽ": "All lines",
+    "Bản vẽ có lớp CAD: chọn lớp nét của {what} ở ô bên dưới để không bắt nhầm nét khác.": "This drawing has CAD layers: choose the {what} layer below so other lines are not picked by mistake.",
+    "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp.": "Several line ends are close together here. Zoom in and click again, or choose the right layer in Snap only to layer.",
     "vách": "wall",
     "tường": "masonry wall",
     "Tường xây": "Masonry wall",
@@ -1690,7 +1695,7 @@
     // …và thẻ "Đã lưu" (BI-152); các ô thuộc tính mang dữ liệu của người dùng.
     "tg-status", "tg-warn", "tg-rows", "tg-total", "tg-pos", "tg-all", "tg-done", "tg-form-title", "tg-tables",
     "tg-concrete", "tg-masonry", "tg-x-over", "tg-floors-title", "tg-floors-list", "tg-scale-title", "tg-scale-list", "tg-cal-out", "tg-cal-say", "tg-vol", "tg-levels",
-    "tg-area-title", "tg-area-out", "tg-doors-title", "tg-door-list", "tg-door-use",
+    "tg-area-title", "tg-area-out", "tg-layer", "tg-doors-title", "tg-door-list", "tg-door-use",
     "tg-list-cat", "tg-list-floor", "tg-list-zone", "tg-list-mat",
     "tk-review-title", "tk-review-list",
     // uiConfirm's optional third button: label AND visibility are set per call (e.g.

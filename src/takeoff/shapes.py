@@ -79,19 +79,29 @@ def scan_shapes(drawings, matrix, page_w: float, page_h: float) -> tuple[list[di
     return _clean(found), False
 
 
-def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[float], bool]:
-    """Đầu mút các đoạn thẳng, để bắt điểm khi đặt tỷ lệ. Trả ``([x0, y0, x1, y1, …], chạm_trần)`` ở hệ đang hiển thị.
+def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[float], bool, dict[str, list[int]]]:
+    """Đầu mút các đoạn thẳng, để bắt điểm khi đo. Trả ``([x0, y0, x1, y1, …], chạm_trần, lớp)`` ở hệ đang hiển thị.
+
+    ``lớp`` là {tên lớp CAD: [thứ tự điểm]}: góc tường trùng đầu nét gạch chéo thì điểm đó thuộc CẢ HAI lớp. Bản vẽ in không
+    kèm lớp thì rỗng.
 
     Không dùng ``subpaths()``: nó bỏ đường chỉ có hai điểm, mà đường kích thước chính là loại đó.
     """
-    seen: dict[tuple[int, int], tuple[float, float]] = {}
+    seen: dict[tuple[int, int], tuple[int, float, float]] = {}
+    layers: dict[str, dict[int, None]] = {}
 
     def add(pts) -> None:
         for x, y in to_view(pts, matrix):
             if 0 <= x <= page_w and 0 <= y <= page_h:
-                seen.setdefault((round(x * 50), round(y * 50)), (round(x, 3), round(y, 3)))
+                i = seen.setdefault((round(x * 50), round(y * 50)), (len(seen), round(x, 3), round(y, 3)))[0]
+                if layer:
+                    layers.setdefault(layer, {})[i] = None
+
+    def result(capped: bool):
+        return [v for p in seen.values() for v in p[1:]], capped, {k: list(v) for k, v in layers.items()}
 
     for d in drawings:
+        layer = d.get("layer") or ""
         for it in d.get("items", ()):
             if it[0] == "l" and math.dist(it[1], it[2]) >= MIN_END:
                 add([tuple(it[1]), tuple(it[2])])
@@ -101,8 +111,8 @@ def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[floa
             elif it[0] == "qu":
                 add([tuple(p) for p in it[1]])
             if len(seen) >= MAX_ENDS:
-                return [v for p in seen.values() for v in p], True
-    return [v for p in seen.values() for v in p], False
+                return result(True)
+    return result(False)
 
 
 def _clean(found: list[dict]) -> list[dict]:

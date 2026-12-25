@@ -893,6 +893,10 @@
               "Openings are entered as for concrete walls and share the same list. Enter lintels, piers and ties in **Concrete in the wall**: mark, width x height as seen on the wall face, count, for example `LT1 1300x100 x2; GT 5040x70 x1`. They are deducted from the masonry and are not added to total concrete."
             ),
             T(
+              "Bản vẽ còn lớp CAD thì lúc vẽ có ô **Chỉ bắt nét của lớp**: chọn lớp tường (ví dụ `KT-Tuong`) để con trỏ không bắt nhầm nét gạch chéo hay đường kích thước. Mỗi loại cấu kiện nhớ lớp đã chọn lần trước. Bản vẽ không còn lớp thì không có ô này.",
+              "If the drawing still has CAD layers, a **Snap only to layer** box appears while drawing: choose the wall layer (for example `KT-Tuong`) so the pointer does not pick hatching or dimension lines. Each element type remembers the last layer chosen. Drawings without layers do not show the box."
+            ),
+            T(
               "App ra chiều dài theo tim, diện tích một mặt và hai mặt, m³ khối xây; Excel có thêm trang cộng theo loại gạch, bề dày và tầng. Khối xây luôn là một tổng riêng, không cộng vào bê tông. Hai mặt chưa kể má cửa và chưa kể phần trát lên trên trần.",
               "You get centreline length, one-face and two-face area, and masonry m³; Excel adds a sheet totalled by brick type, thickness and floor. Masonry is always its own total, never added to concrete. Two-face area does not include opening reveals or plaster above the ceiling line."
             ),

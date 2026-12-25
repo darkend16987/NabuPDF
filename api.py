@@ -2960,7 +2960,8 @@ async def takeoff_scan_bin(request: Request, page: int = 1, what: str = "labels"
         `outline` nói phần chữ-thành-nét ra sao: none | read | lite | failed | capped. Giao diện PHẢI nói
         ra khi khác none/read — nếu không, "0 cột" trông như bản vẽ không có cột.
     what=shapes: hình khép kín kèm hai cạnh, diện tích, chu vi (point).
-    what=ends: đầu mút các đoạn thẳng, để bắt điểm khi đặt tỷ lệ trang.
+    what=ends: đầu mút các đoạn thẳng, để bắt điểm khi đặt tỷ lệ trang, đo sàn, dầm, vách, tường; `layers` là
+        {tên lớp CAD: [thứ tự điểm]}, rỗng khi bản vẽ không còn lớp.
     """
     if what not in ("labels", "shapes", "ends"):
         raise HTTPException(status_code=400, detail="what phải là labels | shapes | ends")
@@ -2984,7 +2985,7 @@ async def takeoff_scan_bin(request: Request, page: int = 1, what: str = "labels"
         }
         if what == "ends":
             pg = _takeoff_paths.strip_annots(pg)
-            out["ends"], out["capped"] = _takeoff_shapes.scan_ends(
+            out["ends"], out["capped"], out["layers"] = _takeoff_shapes.scan_ends(
                 pg.get_cdrawings(), mat, pg.rect.width, pg.rect.height
             )
             return out

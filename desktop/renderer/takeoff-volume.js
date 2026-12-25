@@ -408,6 +408,23 @@
     return { k, dev: (dist(b) * k) / lb - 1, ratio: k / PT_MM };
   }
 
+  /** Bản vẽ tham chiếu ngoài đặt tên của nó trước tên lớp: "XREF A|B1$0$KT-Tuong". Phần cuối mới là tên người vẽ biết. */
+  const layerName = (s) => s.split(/[|$]/).filter(Boolean).pop() || s;
+
+  /** { tên lớp CAD: [thứ tự điểm] } của sidecar → [{ name, ends }], gộp theo tên ngắn (AutoCAD không phân biệt hoa thường). */
+  function byLayer(ends, layers) {
+    const by = new Map();
+    for (const [full, at] of Object.entries(layers || {})) {
+      const name = layerName(full);
+      const k = name.toUpperCase();
+      if (!by.has(k)) by.set(k, { name, at: new Set() });
+      for (const i of at) by.get(k).at.add(i);
+    }
+    return [...by.values()]
+      .map(({ name, at }) => ({ name, ends: [...at].flatMap((i) => [ends[2 * i], ends[2 * i + 1]]) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+  }
+
   /**
    * Điểm bắt gần (x, y) nhất trong bán kính r, hoặc null. ends = [x0, y0, x1, y1, …].
    * `gap`: còn một đầu nét KHÁC chỉ xa hơn chừng đó thì trả "many", không chọn hộ. Đo trên hồ sơ thật: góc đài có hai đầu nét
@@ -441,7 +458,7 @@
 
   const api = {
     FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
-    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, snap, m3Text, m2Text, mText,
+    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, scaleOf, byLayer, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

@@ -14,6 +14,7 @@
 //   X3  hai tổng riêng: thêm tường thì tổng bê tông không đổi
 //   X4  đè tường khác thì từ chối; lấn vách bê tông thì nhận và nhắc
 //   X5  đổi "phía trên", gõ sai thì nói đúng câu của tường; vẽ thêm đoạn; trang xoay
+//   X7  trang có lớp CAD: gạch chéo chạm dày trên mép tường; chọn lớp tường thì bắt trúng góc, mặc định vẫn bắt mọi nét
 //   X6  bảng trên PDF, Excel, lưu, mở lại; tiếng Anh sạch
 //
 // Chạy:  cd desktop ; node e2e/takeoff-brick.e2e.js     (hoặc: npm run e2e -- takeoff-brick)
@@ -22,7 +23,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { PDFDocument, degrees, rgb } = require("pdf-lib");
+const { PDFDocument, PDFName, PDFOperator, PDFString, degrees, rgb } = require("pdf-lib");
 const { launch } = require("./lib/app-driver");
 const Store = require("../renderer/takeoff-store.js");
 const Core = require("../renderer/takeoff-core.js");
@@ -47,6 +48,21 @@ async function fixture() {
     line(100, 450, 460, 450); // 7200 mm
     line(560, 400, 560, 200); // 4000 mm
   }
+  // Trang 3: cùng tường T220, mỗi nét nằm ở lớp của nó. Gạch chéo cách nhau 2 pt, đầu nét rơi đúng trên hai mép tường.
+  const p = doc.addPage([700, 500]);
+  const line = (x0, y0, x1, y1) => p.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.5 });
+  const refs = ["A3|KT-Tuong", "A3|KT-Hatch"].map((n) => doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFString.of(n) })));
+  doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: refs, D: { Order: refs, ON: refs } }));
+  p.node.normalizedEntries().Resources.set(PDFName.of("Properties"), doc.context.obj({ L0: refs[0], L1: refs[1] }));
+  const on = (i, draw) => {
+    p.pushOperators(PDFOperator.of("BDC", [PDFName.of("OC"), PDFName.of("L" + i)]));
+    draw();
+    p.pushOperators(PDFOperator.of("EMC"));
+  };
+  on(0, () => { const [x0, y0, x1, y1] = BOXES[0]; (line(x0, y0, x1, y0), line(x1, y0, x1, y1), line(x1, y1, x0, y1), line(x0, y1, x0, y0)); });
+  on(1, () => { for (let x = 101; x + 11 < 352; x += 2) line(x, 100, x + 11, 111); });
+  line(100, 450, 460, 450);
+  line(560, 400, 560, 200);
   return Buffer.from(await doc.save());
 }
 
@@ -102,7 +118,7 @@ async function fixture() {
 
     await page.click("#tk-mode-tags");
     await quiet();
-    for (const i of [0, 1]) {
+    for (const i of [0, 1, 2]) {
       await page.eval(`(scrollToPage(${i}), document.getElementById("tg-scale").open = true)`);
       await sleep(400);
       await page.click("#tg-cal-start");
@@ -236,6 +252,43 @@ async function fixture() {
     await ctrlZ();
     await quiet();
     expect((await mas()) === 2447 + 2534, "X5 Ctrl+Z bỏ đoạn vừa thêm");
+
+    // ---- X7
+    await page.eval(`(scrollToPage(2), true)`);
+    await sleep(500);
+    await page.clearToast();
+    await brick({ name: "T222", floor: "Tầng 2", s: "120" });
+    await clickAt(2, 100, 100, 0.6, 0); // cú bấm đầu quyết định trang
+    expect(/chọn đúng lớp ở ô Chỉ bắt nét của lớp/.test(await toast()) && (await page.eval(`document.querySelectorAll(".tk-pt:not(.aim)").length`)) === 0, "X7 chưa chọn lớp: góc tường sát đầu gạch chéo thì hỏi, và chỉ ra ô chọn lớp");
+    const layers = await page.eval(`[...document.getElementById("tg-layer").options].map(o => o.textContent)`);
+    expect(J(layers) === J(["Tất cả nét vẽ", "KT-Hatch", "KT-Tuong"]) && !(await page.eval(`document.getElementById("tg-l-layer").hidden`)) && /chọn lớp nét của tường/.test(await text("tg-status")), `X7 trang có lớp: hiện ô chọn, tên ngắn: ${J(layers)}`);
+    const choose = (v) => page.eval(`(() => { const s = document.getElementById("tg-layer"); s.focus(); s.value = ${J(v)}; s.dispatchEvent(new Event("change")); return document.activeElement === s; })()`);
+    expect((await choose("KT-Tuong")) === false && !/chọn lớp nét/.test(await text("tg-status")), "X7 chọn xong thì trả bàn phím về bản vẽ");
+    await run(2, [[100, 100, 0.6, 0], [352, 100, -0.6, 0]], [100, 111]);
+    expect(/5,040 m theo tim/.test(await toast()), `X7 bấm lệch 0,6 pt vẫn trúng góc tường: ${await out3()}`);
+    if (shot) await page.screenshot(path.join(shot, "brick-layer.png"));
+    await choose("");
+    await page.clearToast();
+    await clickAt(2, 100, 100, 0.6, 0);
+    expect(/chọn đúng lớp/.test(await toast()), "X7 trả về Tất cả nét vẽ thì bắt mọi nét như cũ");
+    await choose("KT-Tuong");
+    await page.click("#tg-area-cancel");
+    await asking();
+    await page.click("#confirm-ok");
+    await quiet();
+    await brick({ name: "T222", floor: "Tầng 2", s: "120" });
+    await clickAt(2, 100, 100, 0.6, 0);
+    expect((await page.eval(`document.getElementById("tg-layer").value`)) === "KT-Tuong" && !(await toast()), "X7 lần vẽ sau nhớ lớp đã chọn");
+    await page.click("#tg-area-cancel");
+    await sleep(200);
+    if (!(await page.eval(`document.getElementById("confirm-modal").hidden`))) await page.click("#confirm-ok");
+    await quiet();
+    await page.eval(`(scrollToPage(0), true)`);
+    await sleep(400);
+    await begin("tg-w-", { name: "V7", floor: "Tầng 2" });
+    expect(await page.eval(`document.getElementById("tg-l-layer").hidden`), "X7 trang không có lớp thì không có ô chọn");
+    await page.click("#tg-area-cancel");
+    await quiet();
 
     // ---- X6
     const xlsx = path.join(out, "kl.xlsx");

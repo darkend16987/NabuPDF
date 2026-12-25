@@ -1111,11 +1111,11 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tg-concrete { border-top: 0; padding-top: 0; }
 .tg-box > summary, .tk-review.tg-box > summary { font-size: 12px; cursor: pointer; color: var(--fg); }
 .tg-box > *:not(summary) { margin-top: 6px; }
-.tg-box textarea, .tg-box select {
+.tg-box textarea, .tg-box select, .tg-form select {
   width: 100%; min-width: 0; box-sizing: border-box; font: inherit; padding: 6px 8px; border-radius: 8px;
   border: 1px solid var(--line); background: var(--bg-3); color: var(--fg);
 }
-.tg-box textarea:disabled, .tg-box select:disabled { opacity: 0.55; }
+.tg-box textarea:disabled, .tg-box select:disabled, .tg-form select:disabled { opacity: 0.55; }
 #tg-scale-list .tg-go { white-space: normal; font-size: 12px; }
 .tg-box textarea { resize: vertical; }
 .tg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-items: end; }

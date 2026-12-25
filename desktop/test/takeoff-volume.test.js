@@ -166,6 +166,8 @@ check("F4 đoạn ngắn, cùng một đoạn (kể cả bấm ngược), số h
 check("F5 bắt điểm gần nhất, trong bán kính", [V.snap([0, 0, 10, 10, 12, 10], 11.4, 10, 5), V.snap([0, 0, 10, 10], 30, 30, 5), V.snap([], 1, 1, 5)], [[12, 10], null, null]);
 
 const two = [618.3, 299.7, 618.6, 296.4, 618.3, 299.9]; // góc đài thật: hai đầu nét cách nhau 3,3 pt, điểm thứ ba gần như trùng
+check("F5b đầu nét theo lớp CAD: gộp theo tên ngắn, không phân biệt hoa thường, điểm chung hai lớp thì có ở cả hai", V.byLayer([0, 1, 10, 11, 20, 21], { "X|KT-Tuong": [0, 1], "X|B1$0$KT-TUONG": [1, 2], "KT-Hatch": [1], "0": [2] }), [{ name: "0", ends: [20, 21] }, { name: "KT-Hatch", ends: [10, 11] }, { name: "KT-Tuong", ends: [0, 1, 10, 11, 20, 21] }]);
+check("F5c sidecar cũ, bản vẽ không có lớp", [V.byLayer([0, 0], undefined), V.byLayer([], {})], [[], []]);
 check("F6 hai đầu nét sát nhau: không chọn hộ", V.snap(two, 619.1, 297.9, 8, 2), "many");
 check("F7 bấm sát hơn, hoặc phóng to (khoảng mơ hồ nhỏ lại), thì chọn được", [V.snap(two, 618.3, 299.6, 8, 2), V.snap(two, 618.5, 299.0, 3, 0.5)], [[618.3, 299.7], [618.3, 299.7]]);
 

@@ -189,6 +189,30 @@ check("S11 điểm bắt: đầu đường kích thước + góc hình, không n
       ([(50, 60), (250, 60), (300, 100), (300, 115), (308, 100), (308, 115)], False))
 h = fitz.open(stream=make(dims), filetype="pdf")[0].rect.height
 check("S12 …đúng hệ tọa độ ở trang xoay 90", ends(90)[0], sorted((round(h - y), x) for x, y in ends()[0]))
+
+
+def layered(p):
+    wall, hatch = (p.parent.add_ocg(n) for n in ("X|KT-Tuong", "X|KT-Hatch"))
+    p.draw_rect(fitz.Rect(100, 100, 200, 110), oc=wall)
+    p.draw_line((100, 100), (110, 110), oc=hatch)  # gạch chéo: một đầu trùng góc tường, đầu kia nằm giữa mép
+    p.draw_line((10, 10), (50, 10))
+
+
+def by_layer(rot=0):
+    r = scan(make(layered, rotate=rot), what="ends")
+    at = [(round(r["ends"][i]), round(r["ends"][i + 1])) for i in range(0, len(r["ends"]), 2)]
+    return {k: sorted(at[i] for i in v) for k, v in r["layers"].items()}, len(at)
+
+
+check("S13 điểm bắt theo lớp: góc chung thuộc cả hai lớp, nét không lớp thì không vào lớp nào", by_layer(),
+      ({"X|KT-Tuong": [(100, 100), (100, 110), (200, 100), (200, 110)], "X|KT-Hatch": [(100, 100), (110, 110)]}, 7))
+check("S13b …xoay 90 vẫn đúng điểm", by_layer(90)[0]["X|KT-Hatch"], sorted((round(h - y), x) for x, y in [(100, 100), (110, 110)]))
+check("S13c bản vẽ không có lớp thì rỗng", scan(make(dims), what="ends")["layers"], {})
+old = shapes.MAX_ENDS
+shapes.MAX_ENDS = 4
+r = scan(make(layered), what="ends")
+shapes.MAX_ENDS = old
+check("S13d chạm trần: lớp vẫn chỉ trỏ vào điểm có thật", (r["capped"], max(i for v in r["layers"].values() for i in v) < len(r["ends"]) // 2), (True, True))
 old = shapes.MAX_SHAPES
 shapes.MAX_SHAPES = 2
 r = scan(make(columns), what="shapes")

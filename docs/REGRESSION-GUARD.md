@@ -3980,6 +3980,19 @@ Mỗi mục có một dòng "QUAN SÁT" trong kịch bản e2e tương ứng và
 - **GIỚI HẠN.** Đoạn thẳng, không có tường cong; tường tum chéo thì gõ chiều cao trung bình. Hai mặt chưa kể má cửa và phần trát trên trần. Một dòng "dầm hoặc sàn phía trên" cho cả diện: tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện. Trang "Tường theo loại" chia tầng theo chữ ở ô Tầng, không theo cao độ. Bê tông lanh tô, bổ trụ, giằng chỉ ra cột tham khảo ở trang "Tường xây".
 - **Vỡ khi:** thêm chỗ cộng bê tông mới mà quên bỏ `brick`; đổi thứ tự cột của trang "Tường xây" (`brickKinds` đọc theo số thứ tự cột); thêm ô mới mà quên `OWN` trong `planPatch`.
 
+### BI-158 · Bắt điểm theo lớp CAD khi vẽ sàn, dầm, vách, tường
+
+- **Vì sao.** Trên mặt bằng kiến trúc, đầu nét gạch chéo nằm dày trên mép tường. Mô phỏng cú bấm lệch tối đa 3 px quanh mọi góc tường ở ba trang thật, mức phóng 300%: bắt mọi nét thì 44–47% trúng góc, 10–11% bắt nhầm điểm cách hơn 20 mm mà không báo gì, còn lại app hỏi lại; chỉ bắt lớp tường thì 95–98% trúng, nhầm từ 1% trở xuống. Một tường 110 ở mức 460% app từ chối cả hai đầu, chọn lớp thì đo được.
+- **Luật.**
+  1. `/takeoff-scan-bin?what=ends` trả thêm `layers` = {tên lớp: [thứ tự điểm trong `ends`]}. Điểm trùng của hai lớp thuộc **cả hai** lớp. Bản vẽ in không kèm lớp thì `{}`; giao diện phải chịu được cả khi thiếu khóa này.
+  2. Mặc định "Tất cả nét vẽ": không tự đoán lớp. Chỉ nhắc có ô chọn khi trang có lớp.
+  3. Tên lớp gộp theo phần cuối (`XREF A|B1$0$KT-Tuong` → `KT-Tuong`), không phân biệt hoa thường: một mặt bằng thường ghép từ nhiều bản vẽ tham chiếu.
+  4. Lựa chọn nhớ theo từng loại cấu kiện trong phiên. Trang không có lớp đó thì bắt mọi nét, và ô chọn phải hiện đúng như vậy.
+  5. Điểm của hình đã vẽ luôn bắt được, dù thuộc lớp nào. Đặt tỷ lệ trang không lọc lớp.
+- **Kiểm chứng.** `test_takeoff.py` S13 · `npm run test:takeoff` F5b, F5c · `npm run e2e -- takeoff-brick` X7 · đột biến 8/8.
+- **GIỚI HẠN.** Bộ kết cấu mẫu không còn lớp nên không có ô chọn. Chỉ bắt đầu nét, chưa bắt giao điểm.
+- **Vỡ khi:** đổi cách gộp điểm trùng trong `scan_ends()` mà không giữ số thứ tự; đóng gói sidecar cũ (ô chọn biến mất, không báo lỗi).
+
 ## 4. Hàm nút thắt (đổi chữ ký = ảnh hưởng diện rộng)
 
 | Hàm | Định nghĩa | Ai gọi |
@@ -4038,6 +4051,7 @@ Mỗi mục có một dòng "QUAN SÁT" trong kịch bản e2e tương ứng và
 | Đọc file từ đĩa để mở (`sendFileToView`/`openRequests` ở `main.js`, `readDocument` ở `safe-fs.js`, `setOpenStatus`/`onOpenFile`/`onOpenStatus` ở `app.js`, `#open-status` ở `index.html`) | **BI-150** · `cd desktop ; npm test -- safe-fs argv-open ipc ; npm run e2e -- open-slow i18n` · **còn test tay:** mở file trên NAS đang ngắt mạng, và trên HDD vừa ngủ |
 | Đếm cấu kiện (`src/takeoff/`, `/takeoff-scan-bin`, `/takeoff-export` ở `api.py`, `takeoff-core.js`, `takeoff-panel.js`) | **BI-151** · `python test_takeoff.py` · `cd desktop ; npm run test:takeoff` · `npm run e2e -- takeoff` (cần phiên có giao diện, chạy Full rồi Lite) · sửa phần đọc chữ dạng nét thì chấm lại trên hồ sơ thật kèm DWG · **còn test tay:** mở file Excel đã xuất bằng Excel thật |
 | Tag đếm và bảng đếm trong PDF (`takeoff-store.js`, `takeoff-tags.js`, phần "tag đã lưu" của `takeoff-core.js`, `Takeoff.finish`/`pending` ở `app.js`, câu hỏi bôi đen ở `editor-bake.js`) | **BI-152** · `cd desktop ; npm run test:takeoff ; npm test -- menu-guard scope` · `npm run e2e -- takeoff-tags takeoff page-transfer` · đụng `takeoff-store.js` thì chạy thêm lưới corpus · **còn test tay:** mở file bằng Acrobat và Foxit; in; lưu file đã ký có tag; kéo trang từ cửa sổ khác vào lúc đang đánh dấu |
+| Đầu nét và lớp CAD (`scan_ends` ở `src/takeoff/shapes.py`, `byLayer`/`snap` ở `takeoff-volume.js`, `endsOf` ở `takeoff-slab.js`) | **BI-158** · `.venv\Scripts\python test_takeoff.py` · `cd desktop ; npm run test:takeoff` · `npm run e2e -- takeoff-brick takeoff-wall takeoff-beam takeoff-slab takeoff-volume` · **build lại sidecar** trước khi đóng gói |
 | Tường xây (`brick()` và `needs()` ở `takeoff-volume.js`; `masonry`, `brickRows`, `brickKinds`, `oddOver` ở `takeoff-core.js`; hộp "Đo tường xây" ở `takeoff-slab.js`; ô `conc`) | **BI-157**, BI-156 · `cd desktop ; npm run test:takeoff` · `npm run e2e -- takeoff-brick takeoff-wall takeoff-beam takeoff-volume takeoff-tags` · **còn test tay:** mở file có tường bằng Acrobat/Foxit |
 | Vách vẽ tay, cửa, danh mục cửa (`takeoff-wall.js`, nhánh vách ở `takeoff-slab.js`, `wall()` ở `takeoff-volume.js`, `wallRows`/`doorRows` ở `takeoff-core.js`, `saveDoors` ở `takeoff-tags.js`, `set.doors` ở `takeoff-store.js`) | **BI-156**, BI-155 · `cd desktop ; npm run test:takeoff` · `npm run e2e -- takeoff-wall takeoff-beam takeoff-slab takeoff-volume takeoff-tags` · đụng cách ghi file thì chạy thêm lưới corpus · **còn test tay:** một hồ sơ có vách kèm số bóc tay; mở file có vách bằng Acrobat/Foxit |
 | Dầm vẽ tay (`takeoff-line.js`, nhánh dầm ở `takeoff-slab.js`, nhánh `kind === "beam"` ở `takeoff-volume.js`, `takeoff-core.js`, `takeoff-store.js`, `takeoff-tags.js`) | **BI-155**, BI-154 · `cd desktop ; npm run test:takeoff` · `npm run e2e -- takeoff-beam takeoff-slab takeoff-volume takeoff-tags` · đụng cách ghi file thì chạy thêm lưới corpus · **còn test tay:** một mặt bằng thật có số bóc tay; mở file có dầm bằng Acrobat/Foxit |
