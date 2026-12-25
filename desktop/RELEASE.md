@@ -65,6 +65,31 @@ Không bắt buộc GitHub Actions. Có thể bỏ qua `--publish always`, build
 `SHA256SUMS.txt` vào một Release tạo bằng tay. Miễn là 3 file đầu nằm trong
 Release mới nhất, OTA vẫn chạy.
 
+## Bộ cài thử (không phát hành)
+
+Dùng khi cần đưa bản chưa phát hành cho vài người bấm thử. Chạy trong `desktop/` bằng Git Bash, thay `<sha>` bằng commit đang đứng:
+
+```bash
+npm run build -- --publish never -c.directories.output=dist-app/thu-<sha> '-c.win.artifactName=NabuPDF-${version}-thu-<sha>-${arch}.${ext}'
+npm run build:lite -- --publish never -c.directories.output=dist-app-lite/thu-<sha> '-c.win.artifactName=NabuPDF-Lite-${version}-thu-<sha>-${arch}.${ext}'
+```
+
+- **Thư mục riêng** vì build mặc định ghi đè file cùng version trong `dist-app*/`, có thể là đúng bản đã phát hành.
+- Phải là `win.artifactName`; `-c.artifactName` bị `win:` trong file cấu hình đè mất.
+- **Giữ nguyên version, đừng thêm đuôi `-thu` vào version:** electron-updater coi đuôi đó là một kênh riêng và máy thử sẽ không tự lên bản chính thức. Bản phát hành sau phải có version **cao hơn** version của bộ cài thử.
+- Bộ cài thử cùng `appId` với bản chính nên cài vào là **thay** bản đang dùng.
+
+Chạy e2e trên bản vừa đóng gói (app và sidecar trong `win-unpacked`; `.venv` chỉ để test đọc lại file Excel):
+
+```powershell
+$env:NABU_E2E_EXE = "<tuyệt đối>\dist-app\thu-<sha>\win-unpacked\Nabu PDF.exe"
+$env:NABU_E2E_EXE_LITE = "<tuyệt đối>\dist-app-lite\thu-<sha>\win-unpacked\Nabu PDF Lite.exe"
+npm run e2e -- takeoff lite.e2e
+```
+
+Muốn chạy trọn một e2e trên Lite thì trỏ `NABU_E2E_EXE` vào exe Lite. Chạy lúc máy rảnh: `takeoff-tags` từng đỏ khi máy đang nén bộ cài.
+`open-slow` đỏ ba ca "ổ chậm" trên bản đóng gói là đúng dự kiến: Electron đóng gói bỏ qua `NODE_OPTIONS` nên không giả lập được ổ chậm; các ca file bị khoá vẫn chạy.
+
 ## Lưu ý khi chưa ký số
 
 Bản OTA tải về vẫn **unsigned** → khi installer chạy lúc cập nhật, Windows có thể

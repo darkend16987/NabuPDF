@@ -42,6 +42,22 @@ function electronBin() {
   return require(path.join(DESKTOP, "node_modules", "electron"));
 }
 
+// CHẠY TRÊN BẢN ĐÓNG GÓI: NABU_E2E_EXE = Nabu PDF.exe trong win-unpacked (hoặc bản đã cài), NABU_E2E_EXE_LITE = bản Lite, dùng
+// cho các lần `launch({ env: { NABU_EDITION: "lite" } })`. Muốn chạy một e2e bất kỳ trên Lite thì trỏ NABU_E2E_EXE vào exe Lite.
+// Hai luật để số đo không nói dối:
+//   · đặt một biến mà lần chạy cần biến kia ⇒ NÉM LỖI, không lặng lẽ quay về mã nguồn;
+//   · bỏ NABU_EDITION khỏi môi trường: sidecar cũng đọc biến này, để lại thì sidecar Full đóng nhầm vào bộ cài Lite vẫn "đạt".
+function appBinary(env = {}) {
+  const need = env.NABU_EDITION === "lite" ? "NABU_E2E_EXE_LITE" : "NABU_E2E_EXE";
+  const exe = process.env[need];
+  if (exe) {
+    if (!path.isAbsolute(exe) || !fs.existsSync(exe)) throw new Error(`${need} phải là đường dẫn tuyệt đối tới file có thật: ${exe}`);
+    return { bin: exe, pre: [], cwd: path.dirname(exe), packaged: true };
+  }
+  if (process.env.NABU_E2E_EXE || process.env.NABU_E2E_EXE_LITE) throw new Error(`đang thử bản đóng gói nhưng thiếu ${need}`);
+  return { bin: electronBin(), pre: ["."], cwd: DESKTOP, packaged: false };
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();
@@ -507,7 +523,8 @@ class AppDriver {
   openFromExplorer(file) {
     const env = { ...process.env, NABU_TEST_HOOKS: this.hooksDir };
     delete env.ELECTRON_RUN_AS_NODE;
-    return spawn(electronBin(), [".", `--user-data-dir=${this.userDataDir}`, file], { cwd: DESKTOP, env, stdio: "ignore" });
+    if (this.target.packaged) delete env.NABU_EDITION;
+    return spawn(this.target.bin, [...this.target.pre, `--user-data-dir=${this.userDataDir}`, file], { cwd: this.target.cwd, env, stdio: "ignore" });
   }
 
   alive() {
@@ -518,20 +535,22 @@ class AppDriver {
 // Dựng app. `env`: biến môi trường thêm; `args`: đối số thêm cho Electron; `hooks: false` để KHÔNG bật móc hộp thoại.
 // `userDataDir`: dùng lại một thư mục dữ liệu có sẵn (khởi chạy lại sau sập); khi đó `close()` KHÔNG xoá nó.
 async function launch({ env = {}, args = [], hooks = true, userDataDir: given = null } = {}) {
+  const target = appBinary({ ...process.env, ...env });
   const port = await freePort();
   const userDataDir = given || fs.mkdtempSync(path.join(os.tmpdir(), "nabu-e2e-ud-"));
   const hooksDir = fs.mkdtempSync(path.join(os.tmpdir(), "nabu-e2e-hk-"));
   const dialogs = new Dialogs(hooksDir);
 
   const childEnv = { ...process.env, ...env };
+  if (target.packaged) delete childEnv.NABU_EDITION;
   delete childEnv.ELECTRON_RUN_AS_NODE; // đặt biến này là Electron chạy như node thuần — không có cửa sổ nào
   if (hooks) childEnv.NABU_TEST_HOOKS = hooksDir;
   else delete childEnv.NABU_TEST_HOOKS;
 
   const child = spawn(
-    electronBin(),
+    target.bin,
     [
-      ".",
+      ...target.pre,
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${userDataDir}`,
       // Bẫy "cửa sổ bị coi là ẩn" (xem đầu file).
@@ -540,9 +559,9 @@ async function launch({ env = {}, args = [], hooks = true, userDataDir: given = 
       "--disable-background-timer-throttling",
       ...args,
     ],
-    { cwd: DESKTOP, env: childEnv, stdio: ["ignore", "pipe", "pipe"] },
+    { cwd: target.cwd, env: childEnv, stdio: ["ignore", "pipe", "pipe"] },
   );
-  const app = new AppDriver({ port, userDataDir, hooksDir, child, dialogs, _log: "", _dead: false, _userDataGiven: !!given, _hasExited: false });
+  const app = new AppDriver({ target, port, userDataDir, hooksDir, child, dialogs, _log: "", _dead: false, _userDataGiven: !!given, _hasExited: false });
   child.stdout.on("data", (d) => (app._log += d));
   child.stderr.on("data", (d) => (app._log += d));
   child.on("exit", (code) => {

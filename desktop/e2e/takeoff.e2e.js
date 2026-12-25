@@ -303,6 +303,17 @@ async function openPanel(app, bytes, name = "ban-ve.pdf") {
     const page = await openPanel(app, pdf);
     await count(page, "1");
     expect((await rows(page)).length === 2, `K8 Lite vẫn đếm được chữ thật: ${J(await rows(page))}`);
+    // đếm theo hình là đường chính của Lite khi nhãn là nét: phải ra đúng số của Full (K5)
+    await page.click("#tk-mode-shape");
+    await setPages(page, "1");
+    await page.click("#tk-sample");
+    const a = await at(page, 0, 64, 142);
+    await mouse(page).click(a[0], a[1]);
+    await sleep(100);
+    await idle(page);
+    const r = await rows(page);
+    expect(r.length === 1 && r[0][2] === 4 && r[0][1] === "2.8 × 5.3 mm", `K8 Lite đếm theo hình: ${J(r)}`);
+    await page.click("#tk-mode-label");
     await count(page, "4");
     const p = await panel(page);
     expect(p.warn.some((w) => /Bản Lite không đọc được/.test(w)), `K8 Lite nói rõ chữ dạng nét: ${J(p.warn)}`);

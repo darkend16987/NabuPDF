@@ -29,7 +29,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 - Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 17 commit tính cả commit bàn giao này; ba commit đầu là sửa lỗi khác (BI-148, 149, 150), cũng chưa phát hành. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
-- Lần chạy cuối: `npm test` 85/85 file, `run_tests.py` 33/33 file, tám e2e liên quan đều đạt (2026-12-25).
+- Lần chạy cuối (chạy lại cùng ngày trước khi dựng bộ cài thử, vẫn đủ): `npm test` 85/85 file, `run_tests.py` 33/33 file, tám e2e liên quan đều đạt (2026-12-25).
 
 ## 2b. Việc còn lại (2026-12-25)
 
@@ -37,8 +37,8 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 | # | Việc | Cần gì | Xong khi |
 |---|---|---|---|
-| A1 | Dựng bộ cài thử, **không phát hành** | Chủ dự án bảo làm. `npm run build:sidecar` (Full) và `npm run build:sidecar:lite` (Lite) trước (`check-sidecar-fresh` đang báo cũ, đúng như dự kiến); build chạy nền | Bản Full và Lite cài được; e2e hoặc bấm tay chạy trên bản đóng gói |
-| A2 | Kiểm trên bản đóng gói | A1 | Ô chọn lớp CAD hiện trên bản vẽ còn lớp (sidecar cũ thì ô này biến mất, không báo lỗi); nhãn dạng nét đọc được ở bản Full; bản Lite đếm theo hình |
+| A1 | Dựng bộ cài thử, **không phát hành** | **Đã dựng 2026-12-25** từ `f13b162` (§2c). Còn lại: chạy bộ cài trên một máy (chưa chạy, vì bản Full thay bản Nabu đang dùng) | Bản Full và Lite cài được; e2e hoặc bấm tay chạy trên bản đóng gói |
+| A2 | Kiểm trên bản đóng gói: **đạt 2026-12-25** (§2c) | A1 | Ô chọn lớp CAD hiện trên bản vẽ còn lớp (sidecar cũ thì ô này biến mất, không báo lỗi); nhãn dạng nét đọc được ở bản Full; bản Lite đếm theo hình |
 | A3 | Kiểm với phần mềm khác | Máy có Acrobat, Foxit, Excel vùng Việt Nam | Tag, bảng, khung vùng tỷ lệ hiện đúng, không in ra giấy phần không in; CSV mở đúng cột; file đã ký có tag; file có tag mở bằng Nabu đã phát hành |
 | A4 | Lưới corpus | Máy có corpus và qpdf | Theo `docs/CORPUS-SWEEP.md`, cả hai nửa renderer và sidecar |
 | A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
@@ -62,7 +62,30 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
-**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b rồi làm A1, A2: dựng bộ cài thử bóc khối lượng, chưa push, chưa phát hành."
+**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A từ A3, chưa push, chưa phát hành."
+
+## 2c. Bộ cài thử (dựng 2026-12-25 từ `f13b162`)
+
+| Bản | File trong `desktop/` (không vào git) | SHA-256 |
+|---|---|---|
+| Full, 597 MB | `dist-app/thu-f13b162/NabuPDF-0.2.85-thu-f13b162-x64.exe` | `b3da1405be9414f53ecfbdf61279d6df550e41507565215721bd5a1f387c7150` |
+| Lite, 235 MB | `dist-app-lite/thu-f13b162/NabuPDF-Lite-0.2.85-thu-f13b162-x64.exe` | `edea7b89f251c2d3892b6af16198b3cafe0a04913cd6c73f1b9f49b68c8587ac` |
+
+Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEASE.md`, mục "Bộ cài thử".
+
+**Đã kiểm trên bản đóng gói** (chạy exe trong `win-unpacked`; CRC từng file trong bộ cài trùng với thư mục này, Full 8.219 file, Lite 2.667 file):
+- Full: 10/10 e2e (tám bộ `takeoff*`, `harness-smoke`, `lite`). Lite: `harness-smoke` và bảy bộ `takeoff-*` đạt; `takeoff-tags` đỏ một lần khi máy đang nén bộ cài Full, chạy lại ba lần lúc rảnh đều đạt.
+- Ô chọn lớp CAD hiện ở cả hai bản, trên hình tự dựng và trên bộ kiến trúc thật.
+- Nhãn dạng nét, bộ kết cấu thật trang 16: Full đọc 8 nhãn, 3 mã trong khoảng 9 giây; Lite ra 0 nhãn và nói rõ phải đếm theo hình. Lite đếm theo hình ra đủ 8 đài, 8 cột.
+- Số đo trên hồ sơ thật trùng bản chạy từ mã nguồn: đài 11,878; cột 9,962 và 8,694; tổng 20,572 m³ (cả hai bản); tường 2,722 và 1,369 m³ (cả hai bản); vách 1,414 và 3,530 m, hai tỷ lệ 21,364 và 0,132 m² (Full).
+- BI-148 và BI-149 đạt trên Full. BI-150: các ca file bị khoá đạt; ba ca ổ chậm không giả lập được trên bản đóng gói.
+
+**Chưa kiểm:** chạy bộ cài trên máy, gỡ cài đặt, Acrobat/Foxit/Excel (A3), corpus (A4), người bấm tay (A5).
+
+**Lưu ý khi đưa cho người thử:**
+- Version trong app là 0.2.85, trùng số với bản Lite **đã phát hành**; phân biệt bằng tên file, hoặc xem menu Công cụ có mục Đếm cấu kiện. **Bản phát hành sau phải từ 0.2.86 trở lên**, không thì máy thử không tự cập nhật.
+- Bản Full cài đè Nabu PDF đang dùng, bản Lite cài đè Nabu PDF Lite. Bộ cài chưa ký số nên Windows có thể cảnh báo.
+- File có tag tạo bằng bản thử có thể không đọc được nếu định dạng đổi trước khi phát hành; làm trên bản sao.
 
 ## 3. Đã chốt với chủ dự án (đừng hỏi lại)
 
