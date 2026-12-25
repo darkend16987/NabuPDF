@@ -1,12 +1,12 @@
-# Bàn giao — Bóc khối lượng trên PDF (2026-12-23)
+# Bàn giao — Bóc khối lượng trên PDF (cập nhật 2026-12-25)
 
-Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-2026-12-22-boc-khoi-luong.md](PLAN-2026-12-22-boc-khoi-luong.md). File này nói **đang ở đâu, đã chốt gì, làm gì tiếp**; chỗ nào hai file khác nhau thì theo file này.
+Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn lại ở §2b.** Phương án đầy đủ: [PLAN-2026-12-22-boc-khoi-luong.md](PLAN-2026-12-22-boc-khoi-luong.md). File này nói **đang ở đâu, đã chốt gì, làm gì tiếp**; chỗ nào hai file khác nhau thì theo file này.
 
 ## 1. Đọc gì trước
 
-1. File này.
+1. File này, trước hết là §2 và §2b.
 2. Phương án: §5.4 (số đo trên hồ sơ thật và các bẫy), §9 (quy tắc số liệu), §10 (các đợt), §14 (kết quả đợt 1–3).
-3. `docs/REGRESSION-GUARD.md`: chỉ `Grep "### BI-151"`, `"### BI-152"`, `"### BI-153"` và đọc ba mục đó. Đừng đọc cả file.
+3. `docs/REGRESSION-GUARD.md`: chỉ `Grep "### BI-15"` rồi đọc mục của phần sắp đụng (BI-151 đến BI-159). Đừng đọc cả file.
 4. Chưa cần đọc mã của phần không đụng tới.
 
 ## 2. Trạng thái
@@ -24,12 +24,45 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | 4c | Vách bê tông theo tim, danh mục cửa, trừ cửa theo từng diện vách (BI-156) | `5118b52` |
 | 4d | Tường xây: cao trừ dầm hoặc sàn từng diện, trừ cửa, lanh tô, bổ trụ, giằng; tổng riêng (BI-157) | `fa89532` |
 | 4d bổ sung | Chỉ bắt đầu nét của một lớp CAD khi vẽ (BI-158); **đổi sidecar** | `393350b` |
-| 4e | Nhiều tỷ lệ trên một trang: khoanh vùng, mỗi vùng một tỷ lệ (BI-159) | commit ngay sau `393350b` |
+| 4e | Nhiều tỷ lệ trên một trang: khoanh vùng, mỗi vùng một tỷ lệ (BI-159) | `d4f7649` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 16 commit sau BI-159. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 17 commit tính cả commit bàn giao này; ba commit đầu là sửa lỗi khác (BI-148, 149, 150), cũng chưa phát hành. **Chưa push, chưa phát hành.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
 - Lần chạy cuối: `npm test` 85/85 file, `run_tests.py` 33/33 file, tám e2e liên quan đều đạt (2026-12-25).
+
+## 2b. Việc còn lại (2026-12-25)
+
+**A. Đưa bản này đến tay người dùng. Đề xuất làm trước mọi tính năng mới**, vì từ đợt 1 tới giờ chưa có người bóc tách nào bấm thử, và sau khi phát hành thì định dạng lưu trong PDF khó đổi.
+
+| # | Việc | Cần gì | Xong khi |
+|---|---|---|---|
+| A1 | Dựng bộ cài thử, **không phát hành** | Chủ dự án bảo làm. `npm run build:sidecar` (Full) và `npm run build:sidecar:lite` (Lite) trước (`check-sidecar-fresh` đang báo cũ, đúng như dự kiến); build chạy nền | Bản Full và Lite cài được; e2e hoặc bấm tay chạy trên bản đóng gói |
+| A2 | Kiểm trên bản đóng gói | A1 | Ô chọn lớp CAD hiện trên bản vẽ còn lớp (sidecar cũ thì ô này biến mất, không báo lỗi); nhãn dạng nét đọc được ở bản Full; bản Lite đếm theo hình |
+| A3 | Kiểm với phần mềm khác | Máy có Acrobat, Foxit, Excel vùng Việt Nam | Tag, bảng, khung vùng tỷ lệ hiện đúng, không in ra giấy phần không in; CSV mở đúng cột; file đã ký có tag; file có tag mở bằng Nabu đã phát hành |
+| A4 | Lưới corpus | Máy có corpus và qpdf | Theo `docs/CORPUS-SWEEP.md`, cả hai nửa renderer và sidecar |
+| A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
+| A6 | Push, phát hành | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
+
+**B. Đang chờ chủ dự án hoặc người bóc tách** (không tự đoán được)
+
+1. Hồ sơ có **vách bê tông** (thang máy hoặc tầng hầm) kèm số bóc tay. Chưa có thì chưa nên phát hành phần vách.
+2. Xác nhận **sáu dòng dầm** lệch với bảng tay: D3-7, D3-8, D3-2A, D4-2, D4-6, D4-8 (§5b). App đo đúng khoảng giữa hai mặt trên bản vẽ.
+3. Dầm mái: bảng tay ghi 22x35, bản vẽ 220x400, số lượng cũng khác (§5b). Có thể do khác phiên bản bản vẽ.
+4. Xác nhận Q3 (lưu trong chính file PDF) và Q4 (có trong bản Lite). Nên chốt **trước** A6.
+5. Thêm một hồ sơ của đơn vị khác, tốt nhất là nhà cao tầng hoặc xuất từ Revit.
+
+**C. Tính năng còn trong lộ trình.** Mỗi việc cần chủ dự án bảo làm.
+
+1. **Đợt 5, tìm hình tương tự** (cột nét rời, chữ L, xoay góc bất kỳ): tụt ưu tiên, có cổng quyết định (§6).
+2. **Đợt 6, bản quét:** chưa có hồ sơ quét để thử.
+3. Tầng tum và mái chưa đo dầm để đối chiếu (nghiệm thu 4b).
+
+**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** Lấy từ §7: bắt giao điểm hai nét; sửa từng đỉnh của sàn; so chiều dày sàn vẽ với chiều dày khai; cảnh báo khi ghép trang của file khác; mang cao độ tầng theo khi "Tách thành nhiều file"; thành đầu mục trát riêng (m² trát, má cửa); đưa bê tông lanh tô, bổ trụ, giằng vào tổng bê tông.
+
+**Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
+
+**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b rồi làm A1, A2: dựng bộ cài thử bóc khối lượng, chưa push, chưa phát hành."
 
 ## 3. Đã chốt với chủ dự án (đừng hỏi lại)
 
@@ -67,7 +100,7 @@ Dành cho phiên làm tiếp từ đợt 4. Phương án đầy đủ: [PLAN-202
 | `api.py` | `/takeoff-scan-bin?page=&what=labels\|shapes\|ends` (một trang mỗi lần), `/takeoff-export` |
 | Test | `desktop/test/takeoff-{area,line,wall,brick,core,volume,store,zone}.test.js`, `test_takeoff.py`, `desktop/e2e/takeoff{,-tags,-volume,-slab,-beam,-wall,-brick,-zone}.e2e.js` |
 
-## 5. Đợt 4 — bắt đầu từ đâu
+## 5. Đợt 4 — dữ kiện lúc bắt đầu (đợt này đã xong)
 
 Nghiệm thu theo phương án: hình chuẩn sai dưới 0,01% khi đỉnh chính xác; bản vẽ thật lệch tối đa 0,5% chiều dài và 1% diện tích; hình tự cắt bị từ chối.
 
@@ -209,7 +242,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.
 
-**Trước khi phát hành:** build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở file bằng Acrobat/Foxit; mở CSV bằng Excel trên Windows vùng Việt Nam; file đã ký có tag; mở file có tag bằng bản Nabu đã phát hành.
+**Trước khi phát hành** (chia việc ở §2b phần A): build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở file bằng Acrobat/Foxit; mở CSV bằng Excel trên Windows vùng Việt Nam; file đã ký có tag; mở file có tag bằng bản Nabu đã phát hành.
 
 ## 8. Cách kiểm
 

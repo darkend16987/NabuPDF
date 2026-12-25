@@ -1,6 +1,6 @@
 # PLAN 2026-12-22 — Bóc khối lượng trên bản vẽ PDF
 
-> **Trạng thái: ĐỢT 1, 2 và 3 đã làm xong mã và test (2026-12-22), chưa phát hành.** Các đợt sau chờ duyệt riêng. Kết quả ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
+> **Trạng thái: ĐỢT 1–4 đã làm xong mã và test (2026-12-25), chưa phát hành.** Đợt 5, 6 chờ duyệt riêng. Việc còn lại và kết quả đợt 4 ở [HANDOFF-boc-khoi-luong.md](HANDOFF-boc-khoi-luong.md); kết quả đợt 1–3 ở mục 14. Mức quy trình: **L**, vì số liệu dùng để ra quyết định.
 > Tên tính năng và tên nút trong tài liệu này là tên tạm.
 
 ## 1. Tóm tắt
