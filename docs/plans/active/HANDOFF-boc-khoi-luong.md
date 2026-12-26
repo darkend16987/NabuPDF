@@ -1,4 +1,4 @@
-# Bàn giao — Bóc khối lượng trên PDF (cập nhật 2026-12-25)
+# Bàn giao — Bóc khối lượng trên PDF (cập nhật 2026-12-27)
 
 Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn lại ở §2b.** Phương án đầy đủ: [PLAN-2026-12-22-boc-khoi-luong.md](PLAN-2026-12-22-boc-khoi-luong.md). File này nói **đang ở đâu, đã chốt gì, làm gì tiếp**; chỗ nào hai file khác nhau thì theo file này.
 
@@ -27,7 +27,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | 4e | Nhiều tỷ lệ trên một trang: khoanh vùng, mỗi vùng một tỷ lệ (BI-159) | `d4f7649` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, trước origin 17 commit tính cả commit bàn giao này; ba commit đầu là sửa lỗi khác (BI-148, 149, 150), cũng chưa phát hành. **Chưa push, chưa phát hành.**
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). **Chưa phát hành phần nào.**
 - Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
 - Lần chạy cuối (chạy lại cùng ngày trước khi dựng bộ cài thử, vẫn đủ): `npm test` 85/85 file, `run_tests.py` 33/33 file, tám e2e liên quan đều đạt (2026-12-25).
 
@@ -42,7 +42,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | A3 | Kiểm với phần mềm khác. **Đạt 2026-12-25** (§2c): file đã ký có tag, bản Nabu đã phát hành, hiển thị trong Foxit Reader | Còn lại cần Acrobat và Excel vùng Việt Nam (máy này không có) | Acrobat hiện đúng tag, bảng, khung vùng; bản in không có khung vùng và đoạn tỷ lệ; CSV mở đúng cột; xem Foxit/Acrobat nói gì về chữ ký sau khi thêm tag |
 | A4 | Lưới corpus: **đạt 2026-12-26** (§2c) | Corpus và qpdf nay có ở `D:\GitHub\_refs` | Chạy lại nếu đường đọc/ghi PDF đổi trước khi phát hành |
 | A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
-| A6 | Push, phát hành | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
+| A6 | Phát hành (push nhánh đã xong 2026-12-27) | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
 
 **B. Đang chờ chủ dự án hoặc người bóc tách** (không tự đoán được)
 
@@ -62,7 +62,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
-**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A (A3 còn Acrobat và Excel), chưa push, chưa phát hành."
+**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A (A3 còn Acrobat và Excel), chưa phát hành."
 
 ## 2c. Bộ cài thử (dựng 2026-12-25 từ `f13b162`)
 
@@ -129,7 +129,7 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 
 **Đang làm theo đề xuất, chưa được xác nhận riêng:** Q3 (lưu trong chính file PDF) và Q4 (có trong bản Lite, trừ phần đọc nhãn dạng nét).
 
-**Chưa được phép:** push, phát hành. Mỗi đợt mới cần chủ dự án bảo làm.
+**Chưa được phép:** phát hành. Push đã làm theo lời chủ dự án ngày 2026-12-27; commit mới sau đó vẫn chờ chủ dự án bảo mới push. Mỗi đợt mới cần chủ dự án bảo làm.
 
 ## 4. Mã thật nằm ở đâu
 
