@@ -81,6 +81,7 @@
     "test:signappend": "node test/sign-append.test.js && node test/sign-append-worker.test.js",
     "test:sigtext": "node test/sig-text.test.js",
     "sweep:corpus": "node scripts/corpus-sweep.js",
+    "sweep:takeoff": "node scripts/corpus-sweep-takeoff.js",
     "checksums": "node scripts/checksums.js",
     "gen:licenses": "node scripts/gen-third-party-licenses.js",
     "license": "node scripts/license-cli.js",

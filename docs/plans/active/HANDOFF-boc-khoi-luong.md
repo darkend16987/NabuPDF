@@ -40,7 +40,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | A1 | Dựng bộ cài thử, **không phát hành** | **Đã dựng 2026-12-25** từ `f13b162` (§2c). Còn lại: chạy bộ cài trên một máy (chưa chạy, vì bản Full thay bản Nabu đang dùng) | Bản Full và Lite cài được; e2e hoặc bấm tay chạy trên bản đóng gói |
 | A2 | Kiểm trên bản đóng gói: **đạt 2026-12-25** (§2c) | A1 | Ô chọn lớp CAD hiện trên bản vẽ còn lớp (sidecar cũ thì ô này biến mất, không báo lỗi); nhãn dạng nét đọc được ở bản Full; bản Lite đếm theo hình |
 | A3 | Kiểm với phần mềm khác. **Đạt 2026-12-25** (§2c): file đã ký có tag, bản Nabu đã phát hành, hiển thị trong Foxit Reader | Còn lại cần Acrobat và Excel vùng Việt Nam (máy này không có) | Acrobat hiện đúng tag, bảng, khung vùng; bản in không có khung vùng và đoạn tỷ lệ; CSV mở đúng cột; xem Foxit/Acrobat nói gì về chữ ký sau khi thêm tag |
-| A4 | Lưới corpus | Máy có corpus và qpdf | Theo `docs/CORPUS-SWEEP.md`, cả hai nửa renderer và sidecar |
+| A4 | Lưới corpus: **đạt 2026-12-26** (§2c) | Corpus và qpdf nay có ở `D:\GitHub\_refs` | Chạy lại nếu đường đọc/ghi PDF đổi trước khi phát hành |
 | A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
 | A6 | Push, phát hành | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
 
@@ -94,7 +94,13 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 - **Bản đã phát hành** (Full 0.2.84, Lite 0.2.85), 8 file mẫu có cột, sàn, dầm, vách, tường, vùng tỷ lệ, bảng: hình trang 1 trùng từng điểm ảnh với bản thử; vẽ chú thích rồi Áp dụng, xoay trang, nén đều giữ nguyên dữ liệu tag. Riêng 0.2.84 thử thêm một file có ảnh lớn để việc nén thật sự ghi lại file. Đọc lại bằng mã bản thử: 51/51 file khớp. Chưa thử gộp, tách, xoá trang bằng bản cũ.
 - **Foxit PDF Reader:** tag, bảng, chữ Việt, khung vùng và đoạn tỷ lệ hiện đúng, kể cả trang xoay 90°. Với file ký, Foxit báo "At least one signature has problems", **cùng câu đó với file ký gốc chưa có tag**; chứng thư thử là tự ký. Chưa mở được bảng chữ ký để biết Foxit có coi tag là sửa đổi sau khi ký hay không.
 
-**Chưa kiểm:** chạy bộ cài trên máy, gỡ cài đặt, Acrobat và Excel, in từ Foxit/Acrobat, chi tiết chữ ký trong Foxit (A3), corpus (A4), người bấm tay (A5).
+**Lưới corpus (A4), 1.104 file PDF thật, 2026-12-26, chạy từ mã nguồn `52e21b0`:**
+- Ba lưới có sẵn (renderer, sidecar, ghi nối): 1.052, 1.053 và 958 `ok`, không file nào xấu đi so với mốc.
+- Ba lưới đó không gọi mã ghi tag, nên thêm lưới thứ tư `npm run sweep:takeoff`: ghi tag đếm, sàn, dầm, vách, tỷ lệ, vùng, bảng (chưa có tường xây), lưu, mở lại, sửa, xoá. 1.051 `ok`, 0 lỗi mới; phần còn lại là file mã hoá, file pdf-lib không mở hoặc không lưu nổi, trang bé hơn 20 pt và 3 file có trang hỏng (`docs/CORPUS-SWEEP.md`).
+- PyMuPDF vẽ 1.061 file đã có tag: ở 1.047 file, nội dung trang đầu và trang cuối y hệt bản gốc và có mực ở ô sàn, ô đếm. 14 file còn lại (xem kỹ các ca đại diện): ô biểu mẫu nằm đè lên chỗ thử, trang quá bé hoặc hỏng, MuPDF không mở được hoặc vẽ quá 60 giây.
+- Giới hạn thấy được: trang có `/MediaBox` 0×0 thì tag vẽ ra ngoài trang. Chưa gặp ở bản vẽ thật, chưa sửa.
+
+**Chưa kiểm:** chạy bộ cài trên máy, gỡ cài đặt, Acrobat và Excel, in từ Foxit/Acrobat, chi tiết chữ ký trong Foxit (A3), người bấm tay (A5).
 
 **Lưu ý khi đưa cho người thử:**
 - Version trong app là 0.2.85, trùng số với bản Lite **đã phát hành**; phân biệt bằng tên file, hoặc xem menu Công cụ có mục Đếm cấu kiện. **Bản phát hành sau phải từ 0.2.86 trở lên**, không thì máy thử không tự cập nhật.
@@ -279,7 +285,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.
 
-**Trước khi phát hành** (chia việc ở §2b phần A): build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở và in file bằng Acrobat; mở CSV bằng Excel trên Windows vùng Việt Nam. File đã ký có tag, bản Nabu đã phát hành và Foxit Reader: đã đạt (§2c).
+**Trước khi phát hành** (chia việc ở §2b phần A): build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; lưới corpus (đạt 2026-12-26, §2c); mở và in file bằng Acrobat; mở CSV bằng Excel trên Windows vùng Việt Nam. File đã ký có tag, bản Nabu đã phát hành và Foxit Reader: đã đạt (§2c).
 
 ## 8. Cách kiểm
 
