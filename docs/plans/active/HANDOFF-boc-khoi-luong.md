@@ -39,7 +39,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 |---|---|---|---|
 | A1 | Dựng bộ cài thử, **không phát hành** | **Đã dựng 2026-12-25** từ `f13b162` (§2c). Còn lại: chạy bộ cài trên một máy (chưa chạy, vì bản Full thay bản Nabu đang dùng) | Bản Full và Lite cài được; e2e hoặc bấm tay chạy trên bản đóng gói |
 | A2 | Kiểm trên bản đóng gói: **đạt 2026-12-25** (§2c) | A1 | Ô chọn lớp CAD hiện trên bản vẽ còn lớp (sidecar cũ thì ô này biến mất, không báo lỗi); nhãn dạng nét đọc được ở bản Full; bản Lite đếm theo hình |
-| A3 | Kiểm với phần mềm khác | Máy có Acrobat, Foxit, Excel vùng Việt Nam | Tag, bảng, khung vùng tỷ lệ hiện đúng, không in ra giấy phần không in; CSV mở đúng cột; file đã ký có tag; file có tag mở bằng Nabu đã phát hành |
+| A3 | Kiểm với phần mềm khác. **Đạt 2026-12-25** (§2c): file đã ký có tag, bản Nabu đã phát hành, hiển thị trong Foxit Reader | Còn lại cần Acrobat và Excel vùng Việt Nam (máy này không có) | Acrobat hiện đúng tag, bảng, khung vùng; bản in không có khung vùng và đoạn tỷ lệ; CSV mở đúng cột; xem Foxit/Acrobat nói gì về chữ ký sau khi thêm tag |
 | A4 | Lưới corpus | Máy có corpus và qpdf | Theo `docs/CORPUS-SWEEP.md`, cả hai nửa renderer và sidecar |
 | A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
 | A6 | Push, phát hành | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
@@ -62,7 +62,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
-**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A từ A3, chưa push, chưa phát hành."
+**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A (A3 còn Acrobat và Excel), chưa push, chưa phát hành."
 
 ## 2c. Bộ cài thử (dựng 2026-12-25 từ `f13b162`)
 
@@ -80,7 +80,12 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 - Số đo trên hồ sơ thật trùng bản chạy từ mã nguồn: đài 11,878; cột 9,962 và 8,694; tổng 20,572 m³ (cả hai bản); tường 2,722 và 1,369 m³ (cả hai bản); vách 1,414 và 3,530 m, hai tỷ lệ 21,364 và 0,132 m² (Full).
 - BI-148 và BI-149 đạt trên Full. BI-150: các ca file bị khoá đạt; ba ca ổ chậm không giả lập được trên bản đóng gói.
 
-**Chưa kiểm:** chạy bộ cài trên máy, gỡ cài đặt, Acrobat/Foxit/Excel (A3), corpus (A4), người bấm tay (A5).
+**Kiểm với phần mềm khác (A3), hình tự dựng, 2026-12-25:**
+- **File đã ký:** `npm run e2e -- takeoff-signed`. Lưu nối thêm hai lần (thêm tag, bảng, cao độ tầng; rồi sửa và xoá tag): byte cũ còn nguyên, OpenSSL cho chữ ký hợp lệ, mở lại đủ tag, tag đã xoá không sống lại.
+- **Bản đã phát hành** (Full 0.2.84, Lite 0.2.85), 8 file mẫu có cột, sàn, dầm, vách, tường, vùng tỷ lệ, bảng: hình trang 1 trùng từng điểm ảnh với bản thử; vẽ chú thích rồi Áp dụng, xoay trang, nén đều giữ nguyên dữ liệu tag. Riêng 0.2.84 thử thêm một file có ảnh lớn để việc nén thật sự ghi lại file. Đọc lại bằng mã bản thử: 51/51 file khớp. Chưa thử gộp, tách, xoá trang bằng bản cũ.
+- **Foxit PDF Reader:** tag, bảng, chữ Việt, khung vùng và đoạn tỷ lệ hiện đúng, kể cả trang xoay 90°. Với file ký, Foxit báo "At least one signature has problems", **cùng câu đó với file ký gốc chưa có tag**; chứng thư thử là tự ký. Chưa mở được bảng chữ ký để biết Foxit có coi tag là sửa đổi sau khi ký hay không.
+
+**Chưa kiểm:** chạy bộ cài trên máy, gỡ cài đặt, Acrobat và Excel, in từ Foxit/Acrobat, chi tiết chữ ký trong Foxit (A3), corpus (A4), người bấm tay (A5).
 
 **Lưu ý khi đưa cho người thử:**
 - Version trong app là 0.2.85, trùng số với bản Lite **đã phát hành**; phân biệt bằng tên file, hoặc xem menu Công cụ có mục Đếm cấu kiện. **Bản phát hành sau phải từ 0.2.86 trở lên**, không thì máy thử không tự cập nhật.
@@ -265,7 +270,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
 - `sign-append.test.js` thỉnh thoảng đỏ khi chạy song song, chạy một mình thì đạt. Không liên quan phần này.
 
-**Trước khi phát hành** (chia việc ở §2b phần A): build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở file bằng Acrobat/Foxit; mở CSV bằng Excel trên Windows vùng Việt Nam; file đã ký có tag; mở file có tag bằng bản Nabu đã phát hành.
+**Trước khi phát hành** (chia việc ở §2b phần A): build lại sidecar (Python đã đổi ở đợt 1–3 và 4d); thử bản đóng gói, cả Full và Lite; chạy lưới corpus trên máy có corpus và qpdf (máy này không có); mở và in file bằng Acrobat; mở CSV bằng Excel trên Windows vùng Việt Nam. File đã ký có tag, bản Nabu đã phát hành và Foxit Reader: đã đạt (§2c).
 
 ## 8. Cách kiểm
 

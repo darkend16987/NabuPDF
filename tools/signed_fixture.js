@@ -69,6 +69,8 @@ class OpenSslSigner extends Signer {
 
 // Tài liệu gốc: 4 trang có chữ, một ô nhập + một ô tick (để thử điền form), một ảnh nhỏ.
 async function baseDoc() {
+  // NABU_FIXTURE_IN=<pdf>: ký chính file đó thay cho hợp đồng mẫu; khi ấy không dựng các bản edit_* (chúng cần 4 trang và form).
+  if (process.env.NABU_FIXTURE_IN) return SignDoc.load(fs.readFileSync(process.env.NABU_FIXTURE_IN));
   const doc = await SignDoc.create();
   const font = await doc.embedFont(SignFonts.Helvetica);
   for (let i = 1; i <= 4; i++) {
@@ -145,7 +147,7 @@ const EDITS = {
     const signedPath = path.join(out, "signed.pdf");
     fs.writeFileSync(signedPath, signed);
     const files = { signed: signedPath, edits: {} };
-    for (const [name, fn] of Object.entries(EDITS)) {
+    for (const [name, fn] of Object.entries(process.env.NABU_FIXTURE_IN ? {} : EDITS)) {
       const doc = await lib.PDFDocument.load(signed, { ignoreEncryption: true, throwOnInvalidObject: false });
       await fn(doc);
       const p = path.join(out, `edit_${name}.pdf`);
