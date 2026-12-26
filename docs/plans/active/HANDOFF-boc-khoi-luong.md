@@ -66,6 +66,15 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 ## 2c. Bộ cài thử (dựng 2026-12-25 từ `f13b162`)
 
+**Bản mới hơn, dựng 2026-12-26 từ `ac130e0`** (thêm Xuất Excel của so sánh bản vẽ, BI-160; bóc khối lượng không đổi). Đưa cho người thử bản này:
+
+| Bản | File trong `desktop/` (không vào git) | SHA-256 |
+|---|---|---|
+| Full, 597 MB | `dist-app/thu-ac130e0/NabuPDF-0.2.85-thu-ac130e0-x64.exe` | `60ed6431bea37359d519ec2c88997fb97c167ff7a17f7ac7b46c6a734c081a27` |
+| Lite, 235 MB | `dist-app-lite/thu-ac130e0/NabuPDF-Lite-0.2.85-thu-ac130e0-x64.exe` | `a12fc5d446a8f5d13ed17dd3fa48bb38c7764e03d98245a3dcc521b2f6b88e48` |
+
+Đã kiểm trên bản đóng gói: Full 12/12 bộ e2e (`compare-excel`, chín bộ `takeoff*`, `harness-smoke`, `lite`), Lite 10/10 (`compare-excel`, `harness-smoke`, tám bộ `takeoff-*`); CRC từng file trong bộ cài trùng với `win-unpacked` (8.219 và 2.667 file). Chưa chạy bộ cài trên máy nào. Phần dưới là bản `f13b162`; các phép đo trên hồ sơ thật và với Foxit chưa làm lại trên bản mới.
+
 | Bản | File trong `desktop/` (không vào git) | SHA-256 |
 |---|---|---|
 | Full, 597 MB | `dist-app/thu-f13b162/NabuPDF-0.2.85-thu-f13b162-x64.exe` | `b3da1405be9414f53ecfbdf61279d6df550e41507565215721bd5a1f387c7150` |

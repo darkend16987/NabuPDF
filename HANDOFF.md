@@ -7,7 +7,7 @@
 _Cập nhật: 2026-11-24 · v0.2.84 (bảo vệ file đã ký + ghi nguyên tử + nút Hủy, ngay dưới) · v0.2.83 · v0.2.82 là bản trước đó_
 
 > **So sánh bản vẽ: Xuất Excel có ảnh A/B và diễn giải (BI-160)** (2026-12-26; **CHƯA push, CHƯA phát hành**; đổi `*.py` ⇒ **phải build lại sidecar**)
-> Lưới: `test_compare_export_xlsx.py` · `npm test -- compare-excel` · `npm run e2e -- compare-excel`. ⚠️ **Còn mở:** chưa mở file bằng Microsoft Excel (máy này chỉ có LibreOffice), chưa thử trên bản đóng gói.
+> Lưới: `test_compare_export_xlsx.py` · `npm test -- compare-excel` · `npm run e2e -- compare-excel`. ⚠️ **Còn mở:** chưa mở file bằng Microsoft Excel (máy này chỉ có LibreOffice). Bộ cài thử `thu-ac130e0` (Full và Lite) đã dựng 2026-12-26, đạt e2e trên bản đóng gói: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2c.
 
 > **Sửa lỗi hiển thị và mở file (BI-148, BI-149, BI-150)** (2026-12-22; đã commit, **CHƯA push, CHƯA phát hành**; chỉ đổi JS, không cần build lại sidecar)
 > **BI-148** PDF Illustrator/Photoshop: hình Overlay trắng xoá, gradient bị ngắn · **BI-149** mở file khi Nabu đang thu nhỏ ra cửa sổ trống · **BI-150** ổ đĩa chậm/file bị khoá để lại tab trống không báo gì. Lưới mới: `npm run e2e -- blend-groups open-minimized open-slow`.
