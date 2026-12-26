@@ -392,10 +392,10 @@ Chi tiết, các lần từ chối và những bẫy của chính phép đo: `do
 
 `cd desktop ; npm run sweep:takeoff` (`-- --filter <chuỗi>`, `--jobs N`, `--timeout ms`, `--keep <thư mục>` để giữ file có tag).
 Ba lưới trên chỉ xoay trang hoặc chạy sidecar, không gọi `takeoff-store.js`. Lưới này ghi ở trang đầu và trang cuối của mỗi file: đếm,
-sàn, dầm, vách, tỷ lệ trang, vùng tỷ lệ, bảng, cao độ tầng; lưu, mở lại, rồi sửa một tag và xoá phần còn lại, lưu, mở lại.
+sàn, dầm, vách, tường xây (kèm cửa và bê tông trong tường), tỷ lệ trang, vùng tỷ lệ, bảng, cao độ tầng; lưu, mở lại, rồi sửa một tag và xoá phần còn lại, lưu, mở lại.
 
 Phải đúng: tag về đúng chỗ, chú thích sẵn có còn đủ, số trang không đổi, qpdf không kêu hơn chính file đó khi pdf-lib chỉ mở rồi lưu.
 Bình thường: `ok` · `encrypted` · `base_fail` (pdf-lib không mở nổi hoặc không lưu nổi file gốc) · `tiny_page` (trang bé hơn 20 pt).
 Không có file mốc: các file không đạt vì lý do riêng nằm trong `KNOWN` ở đầu script, kèm lý do; ngoài danh sách đó là lỗi (thoát 1).
-Kết quả 2026-12-27, 1.104 file, ~215 s: 1.051 `ok`, 26 `encrypted`, 15 `base_fail`, 9 `tiny_page`, 3 đã biết. Đã thử cho đỏ bằng ba lỗi cố ý
-(mất chú thích sẵn có, lệch 3 pt, xoá mà không xoá): mỗi lỗi đỏ 5/5 file. `bug1978317.pdf` có 65.560 object, pdf-lib mở mất ~16 s, nên hạn giờ là 240 s.
+Kết quả 2026-12-27, 1.104 file, ~215 s: 1.051 `ok`, 26 `encrypted`, 15 `base_fail`, 9 `tiny_page`, 3 đã biết. Đã thử cho đỏ bằng bốn lỗi cố ý
+(mất chú thích sẵn có, lệch 3 pt, xoá mà không xoá, quên bê tông trong tường): mỗi lỗi đỏ 5/5 file. `bug1978317.pdf` có 65.560 object, pdf-lib mở mất ~16 s, nên hạn giờ là 240 s.

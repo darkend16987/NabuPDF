@@ -9,7 +9,7 @@
 //
 // Mỗi file một tiến trình con có hạn giờ, đi đúng đường của `write()` trong takeoff-tags.js:
 //   1. mở rồi lưu, không ghi gì: mức nền. File xấu đi ngay ở bước này là việc của `corpus-sweep.js`, không phải của tag;
-//   2. ghi ở trang đầu và trang cuối: đếm, sàn, dầm, vách, tỷ lệ trang, vùng tỷ lệ, bảng; thêm cao độ tầng;
+//   2. ghi ở trang đầu và trang cuối: đếm, sàn, dầm, vách, tường xây, tỷ lệ trang, vùng tỷ lệ, bảng; thêm cao độ tầng;
 //   3. mở lại: tag đúng chỗ, đúng số, không "không đọc được"; chú thích sẵn có còn đủ; qpdf không kêu hơn mức nền;
 //   4. sửa một tag, xoá phần còn lại, lưu, mở lại: đúng một tag còn sống, chú thích sẵn có vẫn đủ.
 // Mã thoát 1 khi có file không đạt ngoài KNOWN, hoặc khi một file KNOWN ra kết quả khác.
@@ -67,6 +67,7 @@ async function one(file) {
     const a = p.node.Annots();
     return a ? a.asArray().filter((r) => { const d = doc.context.lookup(r); return !(d instanceof PDFDict && d.get(PDFName.of("NabuTakeoff"))); }).length : 0;
   }).join();
+  const spec = (t) => [t.size, t.calc, t.th, t.h, t.doors, t.conc].map((v) => v || "").join("|");
   const brief = (r) => JSON.stringify([
     r.tags.map((t) => [t.page, t.kind, t.name, t.floor, t.note, t.moved, t.outside, t.pts.map((p) => p.bbox.map((v) => Math.round(v * 10)))]),
     r.scales.map((s) => [s.page, s.n || 0, s.ok, Math.round(s.ratio * 100)]), r.tables.map((t) => [t.page, t.sig, t.moved]), r.set.levels, r.unread,
@@ -99,6 +100,7 @@ async function one(file) {
     const trash = new Map();
     const want = [];
     let scaled = 0;
+    let tables = 0;
     for (const no of new Set([1, pages.length])) {
       const map = Store.pageMap(pages[no - 1]);
       const [W, H] = [map.width, map.height];
@@ -111,6 +113,7 @@ async function one(file) {
         T("slab", "S1", [Area.region([at(0.1, 0.2), at(0.4, 0.2), at(0.4, 0.4), at(0.1, 0.4)], [[at(0.2, 0.25), at(0.3, 0.25), at(0.3, 0.3)]])], { h: "120" }),
         T("beam", "D1", [Line.segment([...at(0.1, 0.5), ...at(0.4, 0.5)])], { h: "400" }),
         T("wall", "V1", [Wall.wall([at(0.6, 0.2), at(0.8, 0.2), at(0.8, 0.4)], false, 1)], { calc: "len", th: "200", h: "3000" }),
+        T("brick", "T220", [Wall.wall([at(0.6, 0.45), at(0.9, 0.45)], false, -1)], { cat: "Tường xây", th: "220", h: "3000", doors: "D2 900x2700 x1; S2 1800x600 x1", conc: "LT 1300x200 x1" }),
       ];
       for (const t of list) await Store.writeTag(doc, null, t, art, trash);
       const line = [...at(0.1, 0.8), ...at(0.5, 0.8)];
@@ -122,7 +125,8 @@ async function one(file) {
       if (fits) Store.writeScale(doc, scale, "tỷ lệ", trash);
       if (fits) Store.writeScale(doc, { ...scale, box: [0.05 * W, 0.45 * H, 0.55 * W, 0.85 * H], la: scale.la / 2, lb: scale.lb / 2 }, "vùng", trash, { ref: img.ref, w: art.w, h: art.h });
       await Store.writeTable(doc, null, { page: no, at: map.toUser(...at(0.6, 0.6)), rot: map.rot, scope: "all", sig: "[]" }, { ...art, w: 0.3 * W, h: 0.1 * H }, "Bảng", trash);
-      for (const t of list) want.push([no, t.kind, t.name, t.pts.map((p) => p.bbox)]);
+      for (const t of list) want.push([no, t.kind, t.name, t.pts.map((p) => p.bbox), spec(t)]);
+      tables++;
     }
     Store.writeSettings(doc, { levels: [{ name: "Tầng 1", z: 0 }, { name: "Tầng 2", z: 3600 }], rule: "slab" });
     await doc.flush();
@@ -139,12 +143,11 @@ async function one(file) {
     if (brief(r) !== brief(after)) return end("reread_differs", brief(r));
     if (back.getPageCount() !== pages.length) return end("pagecount_changed");
     if (others(back) !== before) return end("annots_lost", `${before} → ${others(back)}`);
-    const got = r.tags.map((t) => [t.page, t.kind, t.name, t.pts.map((p) => p.bbox)]);
+    const got = r.tags.map((t) => [t.page, t.kind, t.name, t.pts.map((p) => p.bbox), spec(t)]);
     const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.05);
-    const off = want.findIndex((w, i) => !got[i] || w.slice(0, 3).join() !== got[i].slice(0, 3).join() || w[3].length !== got[i][3].length || !w[3].every((b, k) => near(b, got[i][3][k])));
+    const off = want.findIndex((w, i) => !got[i] || w.slice(0, 3).join() !== got[i].slice(0, 3).join() || w[4] !== got[i][4] || w[3].length !== got[i][3].length || !w[3].every((b, k) => near(b, got[i][3][k])));
     if (off >= 0 || got.length !== want.length) return end("misplaced", JSON.stringify([want[off], got[off], want.length, got.length]));
-    const n = want.length / 4;
-    if (r.unread.length || r.tags.some((t) => t.moved || t.outside) || r.scales.length !== 2 * scaled || r.scales.some((s) => !s.ok) || r.tables.length !== n || r.set.levels.length !== 2) return end("bad_state", brief(r));
+    if (r.unread.length || r.tags.some((t) => t.moved || t.outside) || r.scales.length !== 2 * scaled || r.scales.some((s) => !s.ok) || r.tables.length !== tables || r.set.levels.length !== 2) return end("bad_state", brief(r));
 
     // ---- sửa một, xoá hết phần còn lại
     const bin = new Map();

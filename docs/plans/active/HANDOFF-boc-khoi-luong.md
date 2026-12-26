@@ -73,7 +73,14 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | Full, 597 MB | `dist-app/thu-ac130e0/NabuPDF-0.2.85-thu-ac130e0-x64.exe` | `60ed6431bea37359d519ec2c88997fb97c167ff7a17f7ac7b46c6a734c081a27` |
 | Lite, 235 MB | `dist-app-lite/thu-ac130e0/NabuPDF-Lite-0.2.85-thu-ac130e0-x64.exe` | `a12fc5d446a8f5d13ed17dd3fa48bb38c7764e03d98245a3dcc521b2f6b88e48` |
 
-Đã kiểm trên bản đóng gói: Full 12/12 bộ e2e (`compare-excel`, chín bộ `takeoff*`, `harness-smoke`, `lite`), Lite 10/10 (`compare-excel`, `harness-smoke`, tám bộ `takeoff-*`); CRC từng file trong bộ cài trùng với `win-unpacked` (8.219 và 2.667 file). Chưa chạy bộ cài trên máy nào. Phần dưới là bản `f13b162`; các phép đo trên hồ sơ thật và với Foxit chưa làm lại trên bản mới.
+Đã kiểm trên bản đóng gói: Full 12/12 bộ e2e (`compare-excel`, chín bộ `takeoff*`, `harness-smoke`, `lite`), Lite 10/10 (`compare-excel`, `harness-smoke`, tám bộ `takeoff-*`); CRC từng file trong bộ cài trùng với `win-unpacked` (8.219 và 2.667 file). Chưa chạy bộ cài trên máy nào.
+
+Đã đo lại trên bản này 2026-12-27, số trùng bản `f13b162`:
+- Hồ sơ thật, cả Full và Lite: đài 11,878; cột 9,962 và 8,694; tổng 20,572 m³; tường 2,722 và 1,369 m³. Chỉ Full: vách 1,414 và 3,530 m; hai tỷ lệ 21,364 và 0,132 m². Nhãn nét trang 16: Full 8 nhãn, 3 mã (7–8 giây lúc máy rảnh, một lần 25 giây); Lite 0 nhãn và báo đếm theo hình.
+- Lưu nối thêm bằng `sidecar.exe` của bản Full trên 1.104 file corpus: 958 `ok`, không file nào xấu đi so với mốc.
+- Foxit Reader hiện đúng tag, bảng, vùng tỷ lệ, tường xây, vách và file đã ký có tag; câu cảnh báo chữ ký vẫn như ở mục A3.
+
+Phần dưới là bản `f13b162`.
 
 | Bản | File trong `desktop/` (không vào git) | SHA-256 |
 |---|---|---|
@@ -96,7 +103,7 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 
 **Lưới corpus (A4), 1.104 file PDF thật, 2026-12-26, chạy từ mã nguồn `52e21b0`:**
 - Ba lưới có sẵn (renderer, sidecar, ghi nối): 1.052, 1.053 và 958 `ok`, không file nào xấu đi so với mốc.
-- Ba lưới đó không gọi mã ghi tag, nên thêm lưới thứ tư `npm run sweep:takeoff`: ghi tag đếm, sàn, dầm, vách, tỷ lệ, vùng, bảng (chưa có tường xây), lưu, mở lại, sửa, xoá. 1.051 `ok`, 0 lỗi mới; phần còn lại là file mã hoá, file pdf-lib không mở hoặc không lưu nổi, trang bé hơn 20 pt và 3 file có trang hỏng (`docs/CORPUS-SWEEP.md`).
+- Ba lưới đó không gọi mã ghi tag, nên thêm lưới thứ tư `npm run sweep:takeoff`: ghi tag đếm, sàn, dầm, vách, tường xây, tỷ lệ, vùng, bảng, lưu, mở lại, sửa, xoá. 1.051 `ok`, 0 lỗi mới; phần còn lại là file mã hoá, file pdf-lib không mở hoặc không lưu nổi, trang bé hơn 20 pt và 3 file có trang hỏng (`docs/CORPUS-SWEEP.md`).
 - PyMuPDF vẽ 1.061 file đã có tag: ở 1.047 file, nội dung trang đầu và trang cuối y hệt bản gốc và có mực ở ô sàn, ô đếm. 14 file còn lại (xem kỹ các ca đại diện): ô biểu mẫu nằm đè lên chỗ thử, trang quá bé hoặc hỏng, MuPDF không mở được hoặc vẽ quá 60 giây.
 - Giới hạn thấy được: trang có `/MediaBox` 0×0 thì tag vẽ ra ngoài trang. Chưa gặp ở bản vẽ thật, chưa sửa.
 
