@@ -23,7 +23,7 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
 from pathlib import Path
 import re as _re
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -4580,6 +4580,59 @@ async def compare_drawings_export(req: CompareExportRequest):
     except Exception as e:
         logger.exception("compare-drawings export error")
         return CompareExportResponse(success=False, error=str(e))
+
+
+class CompareExcelRow(BaseModel):
+    """Một điểm khác nhau: trang đếm từ 0, ``None`` = trang chỉ có ở bản kia. Hộp trong không gian hiển thị."""
+    type: Literal["delete", "insert", "replace"]
+    a_page: int | None = None
+    b_page: int | None = None
+    a_box: tuple[float, float, float, float] | None = None
+    b_box: tuple[float, float, float, float] | None = None
+
+
+class CompareExcelRequest(BaseModel):
+    """Body for POST /compare-drawings/export-xlsx."""
+    pdf_a_b64: str
+    pdf_b_b64: str
+    name_a: str = ""
+    name_b: str = ""
+    rows: list[CompareExcelRow]
+
+
+@app.post("/compare-drawings/export-xlsx")
+async def compare_drawings_export_xlsx(req: CompareExcelRequest):
+    """Bảng điểm khác nhau: ảnh bản A, ảnh bản B, diễn giải. Trả file nguyên khối; không so sánh lại (BI-160)."""
+    _require_fitz()
+    from src.compare import export_xlsx
+
+    if not req.rows:
+        raise HTTPException(status_code=400, detail="Không có điểm khác nhau nào để xuất.")
+    if len(req.rows) > export_xlsx.MAX_ROWS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{len(req.rows)} vùng là quá nhiều cho một file Excel (tối đa {export_xlsx.MAX_ROWS}). Bỏ tick bớt rồi xuất lại.",
+        )
+    for r in req.rows:
+        both = r.a_page is not None and r.b_page is not None
+        if (r.a_page is None and r.b_page is None) or (both and (r.a_box is None or r.b_box is None)):
+            raise HTTPException(status_code=400, detail="Thiếu trang hoặc vị trí của điểm khác nhau.")
+    for label, b64 in (("A", req.pdf_a_b64), ("B", req.pdf_b_b64)):
+        if not b64:
+            raise HTTPException(status_code=400, detail=f"Thiếu file {label}")
+        if len(b64) > _MAX_PDF_B64:
+            raise HTTPException(status_code=400, detail=f"File {label} quá lớn (tối đa ~200MB).")
+    try:
+        pdf_a, pdf_b = base64.b64decode(req.pdf_a_b64), base64.b64decode(req.pdf_b_b64)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Dữ liệu PDF không hợp lệ")
+
+    try:
+        out = export_xlsx.to_xlsx(pdf_a, pdf_b, [r.model_dump() for r in req.rows], req.name_a, req.name_b)
+    except Exception as e:
+        logger.exception("compare-drawings export-xlsx error")
+        raise HTTPException(status_code=500, detail=str(e))
+    return Response(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 if __name__ == "__main__":

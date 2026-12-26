@@ -1518,6 +1518,8 @@
     "Lưu bản B với đám mây revision quanh các vùng thay đổi":
       "Save file B with revision clouds around the changes",
     "Tải B đã đánh dấu": "Download marked-up B",
+    "Bảng các điểm khác nhau: ảnh bản A, ảnh bản B và diễn giải. Vùng đã bỏ tick không đưa vào.":
+      "A table of the differences: picture of A, picture of B and a description. Unticked regions are left out.",
 
     // --- print options dialog ---
     "In tài liệu": "Print document",

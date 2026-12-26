@@ -171,6 +171,8 @@
     el("compare-b-h").textContent = "B · " + cmp.b.name;
     // Marked-up export only makes sense for the drawing diff (region boxes).
     el("compare-export").hidden = !(cmp.mode === "drawing" && !cmp.report.summary.identical);
+    el("compare-xlsx").hidden = el("compare-export").hidden;
+    el("compare-xlsx").disabled = false;
     initSelection();
     renderSummary();
     renderChangeList();
@@ -265,6 +267,7 @@
       btn.textContent = `Tải B đã đánh dấu (${n}/${total})`;
       btn.disabled = n === 0;
     }
+    el("compare-xlsx").disabled = excelRows().length === 0;
     const cnt = el("cmp-pick-count");
     if (cnt) cnt.textContent = `${n}/${total} vùng khoanh mây`;
     const all = el("cmp-pick-all");
@@ -679,6 +682,58 @@
     }
   }
 
+  // ---- export Excel (BI-160) -------------------------------------------------
+
+  // Mỗi điểm khác nhau một dòng. Vùng bỏ tick thì không xuất, như khoanh mây. Trang đã bị bỏ khỏi bản B không có ô tick
+  // dùng được (không có gì để khoanh trên B) nhưng vẫn LÀ khác biệt, nên luôn có mặt.
+  function excelRows() {
+    const pick = canSelect();
+    const box = (map, ref) => (ref ? ((map[String(ref[0])] || [])[ref[1]] || []).slice(0, 4) : null);
+    return cmp.changes
+      .filter((c, i) => !pick || !c.b_box || cmp.sel.has(i))
+      .map((c) => ({
+        type: c.type,
+        a_page: c.a_page,
+        b_page: c.b_page,
+        a_box: box(cmp.aBoxes, c.a_box),
+        b_box: box(cmp.bBoxes, c.b_box),
+      }));
+  }
+
+  async function exportExcel() {
+    if (!cmp.a || !cmp.b || !cmp.changes) return;
+    const rows = excelRows();
+    if (!rows.length) return;
+    const name = cmp.b.name.replace(/\.pdf$/i, "") + "-so-sanh.xlsx";
+    showOverlay("Đang tạo bảng Excel (cắt ảnh từng vùng)…");
+    try {
+      const res = await sidecarFetch("/compare-drawings/export-xlsx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: pdfJsonBody(
+          { pdf_a_b64: cmp.a.bytes, pdf_b_b64: cmp.b.bytes },
+          { name_a: cmp.a.name, name_b: cmp.b.name, rows }
+        ),
+      });
+      if (!res.ok) {
+        let msg = "HTTP " + res.status;
+        try {
+          const d = (await res.json()).detail;
+          if (d) msg = typeof d === "string" ? d : JSON.stringify(d).slice(0, 160);
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      hideOverlay(); // trước hộp thoại Lưu: từ đây là chờ người dùng, không phải chờ máy
+      const r = await window.desktop.saveFile(bytes, name, [{ name: "XLSX", extensions: ["xlsx"] }]);
+      if (r && r.saved) toast("Đã xuất Excel: " + r.path, "good");
+    } catch (err) {
+      toast("Không xuất được Excel: " + err.message, "bad");
+    } finally {
+      hideOverlay();
+    }
+  }
+
   // ---- navigation ----------------------------------------------------------
 
   function jumpToChange(i, smooth) {
@@ -1026,6 +1081,7 @@
       }, { passive: false });
     }
     on("compare-export", exportMarked);
+    on("compare-xlsx", exportExcel);
     on("compare-close", closeView);
     on("compare-prev", () => nextChange(-1));
     on("compare-next", () => nextChange(1));

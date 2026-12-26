@@ -740,6 +740,10 @@
               "**Drawing** (CAD / Revit) — an **image** comparison, the two sheets side by side with added / removed / changed regions boxed. The change list on the left has a **tickbox per region** (all ticked by default): unticking one **dims it on both sheets** and leaves it **un-clouded** in the exported sheet B."
             ),
             T(
+              "**Xuất Excel** (chế độ Bản vẽ) — mỗi điểm khác nhau một dòng: **ảnh bản A**, **ảnh bản B** của đúng chỗ đó và cột **Diễn giải**. Vùng đã bỏ tick thì không đưa vào; trang không còn trong bản B luôn có mặt. Diễn giải ghi rõ chữ nào đổi (ví dụ “220x400” → “220x500”) khi PDF có **chữ thật**; chữ CAD đã xuất thành nét thì chỉ ghi thêm / xoá / sửa nét vẽ và vị trí. Tối đa 1.000 dòng một file.",
+              "**Export Excel** (Drawing mode) — one row per difference: a **picture of A**, a **picture of B** at that very spot, and a **description** column (in Vietnamese). Unticked regions are left out; pages missing from B are always listed. The description names the text that changed (e.g. “220x400” → “220x500”) when the PDF has **real text**; CAD text exported as strokes only gets added / removed / changed linework and its position. At most 1,000 rows per file."
+            ),
+            T(
               "**Chồng lớp** — xếp 2 bản vẽ lên nhau, tự căn chỉnh và **tô màu khác biệt**: **đỏ** = chỉ có ở bản A, **xanh** = chỉ có ở bản B, **đen** = trùng nhau. Chỉnh **độ mờ** lớp trên, dùng **phím mũi tên** để căn tay từng chút, `PageUp` / `PageDown` đổi cặp trang.",
               "**Overlay** — stacks the two drawings, auto-aligns them and **colours the differences**: **red** = only in A, **blue/green** = only in B, **black** = identical. Adjust the top layer's **opacity**, nudge the alignment with the **arrow keys**, and change page pairs with `PageUp` / `PageDown`."
             ),
