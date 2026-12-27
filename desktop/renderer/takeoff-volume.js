@@ -495,26 +495,80 @@
   /** Bản vẽ tham chiếu ngoài đặt tên của nó trước tên lớp: "XREF A|B1$0$KT-Tuong". Phần cuối mới là tên người vẽ biết. */
   const layerName = (s) => s.split(/[|$]/).filter(Boolean).pop() || s;
 
-  /** { tên lớp CAD: [thứ tự điểm] } của sidecar → [{ name, ends }], gộp theo tên ngắn (AutoCAD không phân biệt hoa thường). */
-  function byLayer(ends, layers) {
+  /**
+   * { ends, layers: { tên lớp CAD: [thứ tự điểm] }, segs, seg_layers: { tên lớp: [thứ tự đoạn] } } của sidecar → [{ name, ends, lines }], gộp
+   * theo tên ngắn (AutoCAD không phân biệt hoa thường). Hai đầu cùng thuộc một lớp chưa chắc đoạn nối chúng thuộc lớp ấy, nên đoạn có
+   * danh sách riêng. Sidecar cũ không gửi đoạn thì `lines` rỗng: chỉ bắt đầu nét.
+   */
+  function byLayer({ ends, layers, segs, seg_layers }) {
     const by = new Map();
     for (const [full, at] of Object.entries(layers || {})) {
       const name = layerName(full);
       const k = name.toUpperCase();
-      if (!by.has(k)) by.set(k, { name, at: new Set() });
+      if (!by.has(k)) by.set(k, { name, at: new Set(), on: new Set() });
       for (const i of at) by.get(k).at.add(i);
+      for (const i of (seg_layers || {})[full] || []) by.get(k).on.add(i);
     }
     return [...by.values()]
-      .map(({ name, at }) => ({ name, ends: [...at].flatMap((i) => [ends[2 * i], ends[2 * i + 1]]) }))
+      .map(({ name, at, on }) => ({ name, ends: [...at].flatMap((i) => [ends[2 * i], ends[2 * i + 1]]), lines: [...on].flatMap((i) => segs.slice(4 * i, 4 * i + 4)) }))
       .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+  }
+
+  const SAME_PT = 0.5; // pt: hai điểm gần hơn mức này là một
+  const MIN_SIN = 0.17; // hai nét lệch hướng dưới 10° thì giao điểm trượt dọc theo nét, không ai đo từ đó
+  const near = (ends, x, y, r) => {
+    const out = [];
+    for (let i = 0; i + 1 < ends.length; i += 2) if (Math.hypot(ends[i] - x, ends[i + 1] - y) <= r) out.push([ends[i], ends[i + 1]]);
+    return out;
+  };
+
+  /** Giao điểm của các đoạn đi qua trong bán kính r quanh (x, y): [x, y, …]. */
+  function crossings(segs, x, y, r) {
+    const hits = [];
+    for (let i = 0; i + 3 < segs.length; i += 4) {
+      const [x0, y0, x1, y1] = [segs[i], segs[i + 1], segs[i + 2], segs[i + 3]];
+      if ((x0 < x - r && x1 < x - r) || (x0 > x + r && x1 > x + r) || (y0 < y - r && y1 < y - r) || (y0 > y + r && y1 > y + r)) continue;
+      const [dx, dy] = [x1 - x0, y1 - y0];
+      const n = Math.hypot(dx, dy);
+      if (n && Math.abs((x - x0) * dy - (y - y0) * dx) <= r * n) hits.push({ x0, y0, dx, dy, n });
+    }
+    const out = [];
+    for (let i = 0; i < hits.length; i++) {
+      const p = hits[i];
+      for (let j = i + 1; j < hits.length; j++) {
+        const q = hits[j];
+        const c = p.dx * q.dy - p.dy * q.dx;
+        if (Math.abs(c) < MIN_SIN * p.n * q.n) continue;
+        const [wx, wy] = [q.x0 - p.x0, q.y0 - p.y0];
+        const s = (wx * q.dy - wy * q.dx) / c;
+        const t = (wx * p.dy - wy * p.dx) / c;
+        if (s < 0 || s > 1 || t < 0 || t > 1) continue;
+        const at = [p.x0 + s * p.dx, p.y0 + s * p.dy];
+        if (Math.hypot(at[0] - x, at[1] - y) <= r) out.push(...at);
+      }
+    }
+    return out;
   }
 
   /**
    * Điểm bắt gần (x, y) nhất trong bán kính r, hoặc null. ends = [x0, y0, x1, y1, …].
-   * `gap`: còn một đầu nét KHÁC chỉ xa hơn chừng đó thì trả "many", không chọn hộ. Đo trên hồ sơ thật: góc đài có hai đầu nét
+   * `gap`: còn một điểm KHÁC chỉ xa hơn chừng đó thì trả "many", không chọn hộ. Đo trên hồ sơ thật: góc đài có hai đầu nét
    * cách nhau 3 pixel ở mức phóng 100%, lệch tay 1 pixel là bắt nhầm và đoạn 2400 mm sai 3,6%.
+   *
+   * `segs` = [x0, y0, x1, y1, …] từng đoạn: có thì bắt cả giao điểm, ngang hàng với đầu nét (điểm nào gần hơn thì thắng). Để đầu nét
+   * luôn thắng thì cú bấm đúng vào giao điểm vẫn bị kéo sang đầu nét bên cạnh quá nửa số lần (BI-161). Giao điểm trùng đầu nét thì bỏ, trả đúng
+   * tọa độ của đầu nét như khi chưa có giao điểm.
    */
-  function snap(ends, x, y, r, gap) {
+  function snap(ends, x, y, r, gap, segs) {
+    if (segs && segs.length) {
+      const hit = snap(ends, x, y, r);
+      const reach = (hit ? Math.hypot(hit[0] - x, hit[1] - y) : r) + (gap || 0); // xa hơn thì không thắng, cũng không gây mơ hồ; quá r một chút vẫn gây được
+      const more = crossings(segs, x, y, reach);
+      const own = more.length ? near(ends, x, y, reach + SAME_PT) : [];
+      const free = [];
+      for (let i = 0; i < more.length; i += 2) if (!own.some((p) => Math.hypot(p[0] - more[i], p[1] - more[i + 1]) <= SAME_PT)) free.push(more[i], more[i + 1]);
+      return snap(free.length ? [...ends, ...free] : ends, x, y, r, gap);
+    }
     let best = null;
     let d = r;
     for (let i = 0; i + 1 < ends.length; i += 2) {
@@ -526,7 +580,7 @@
     }
     if (best && gap) {
       for (let i = 0; i + 1 < ends.length; i += 2) {
-        const other = Math.hypot(ends[i] - best[0], ends[i + 1] - best[1]) > 0.5;
+        const other = Math.hypot(ends[i] - best[0], ends[i + 1] - best[1]) > SAME_PT;
         if (other && Math.hypot(ends[i] - x, ends[i + 1] - y) < d + gap) return "many";
       }
     }

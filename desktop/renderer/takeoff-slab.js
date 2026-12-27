@@ -69,6 +69,7 @@
     const chosen = {};
     const picked = (a) => (a.layers || []).find((l) => l.name === chosen[a.base.kind]) || null;
     const endsOf = (a) => (picked(a) || a).ends;
+    const linesOf = (a) => (picked(a) || a).lines;
     /** Tag đang vẽ tiếp: cùng mã, tầng, kích thước trên trang này. */
     const origin = (a) => tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t)) || null;
 
@@ -224,7 +225,7 @@
       if (a.ring.length >= 3 && Math.hypot(a.ring[0][0] - x, a.ring[0][1] - y) <= Math.min(8, 6 / s)) return { at: a.ring[0], close: true };
       const r = Math.min(8, 12 / s);
       const rings = drawn(a);
-      const hit = Vol.snap([...endsOf(a), ...[...rings, a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, r, 1 / s);
+      const hit = Vol.snap([...endsOf(a), ...[...rings, a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, r, 1 / s, linesOf(a));
       if (hit === "many") return { at: [x, y], many: true };
       // Với dầm thì không bắt vào giữa cạnh sàn: điểm đó nằm đúng trên mép dầm nhưng ở chỗ bất kỳ dọc theo nhịp.
       const at = hit || (isBeam(a) ? null : Area.onEdge(rings, x, y, r));
@@ -242,7 +243,8 @@
     function aimWall(a, x, y, raw) {
       const s = state.scale;
       const k = scale(a);
-      const hit = Vol.snap([...endsOf(a), ...[...drawn(a), a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, Math.min(8, 12 / s), 1 / s);
+      // Bấm mép bên kia chỉ để biết thân nằm bên nào: vách mỏng hơn bán kính bắt điểm, một giao điểm trên đường gốc kéo cú bấm về sai bên.
+      const hit = Vol.snap([...endsOf(a), ...[...drawn(a), a.ring].flat().flatMap((p) => [p[0], p[1]])], x, y, Math.min(8, 12 / s), 1 / s, a.shut ? null : linesOf(a));
       if (a.shut) {
         const at = Array.isArray(hit) ? hit : [x, y];
         return { at, loose: at !== hit, side: Wall.sideOf(a.ring, a.shut === "closed", at[0], at[1]) };
@@ -358,7 +360,7 @@
       }
       if (!a.ends) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       const to = aim(a, x, y, shift);
-      if (to.many) return toast(tr(a.layers.length && !picked(a) ? "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp." : "Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      if (to.many) return toast(tr(a.layers.length && !picked(a) ? "Chỗ này có nhiều đầu nét hoặc giao điểm sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp." : "Chỗ này có nhiều đầu nét hoặc giao điểm sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
       if (!a.shut && !inZone(a, to.at)) return;
       if (isWall(a)) return wallClick(a, to);
       if (to.close) return close();

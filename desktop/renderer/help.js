@@ -915,8 +915,8 @@
         {
           ul: [
             T(
-              "Bấm lần lượt từng góc, đi vòng quanh; bấm lại góc đầu hoặc `Enter` để khép. Dấu vuông cho thấy trước điểm sẽ bắt vào; dấu tròn màu cam là chỗ không bắt được nét nào. Hai nét sát nhau thì phóng to rồi bấm.",
-              "Click the corners one after another around the slab; click the first corner again or press `Enter` to close. The square marker shows in advance which point will be picked; a round orange one means nothing to snap to. Where two lines are very close, zoom in and click."
+              "Bấm lần lượt từng góc, đi vòng quanh; bấm lại góc đầu hoặc `Enter` để khép. App bắt vào đầu nét và chỗ hai nét thẳng cắt nhau. Dấu vuông cho thấy trước điểm sẽ bắt vào; dấu tròn màu cam là chỗ không bắt được điểm nào. Hai điểm sát nhau thì phóng to rồi bấm.",
+              "Click the corners one after another around the slab; click the first corner again or press `Enter` to close. Clicks snap to line ends and to where two straight lines cross. The square marker shows in advance which point will be picked; a round orange one means nothing to snap to. Where two points are very close, zoom in and click."
             ),
             T(
               "Vẽ thêm một hình **bên trong** là trừ lỗ, **bên ngoài** là thêm vùng. `Ctrl+Z` lùi từng bước, `Esc` bỏ hình đang vẽ dở. Bấm **Xong** để ghi.",

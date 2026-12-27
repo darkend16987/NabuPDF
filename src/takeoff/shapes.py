@@ -11,6 +11,7 @@ MAX_POINTS = 200      # đường nhiều điểm hơn là đường bao địa 
 MAX_SHAPES = 20000    # trần để một bản vẽ quá dày không làm treo giao diện; chạm trần thì báo rõ
 MIN_END = 3.0         # pt — đoạn ngắn hơn là nét chữ, không ai đo từ đó
 MAX_ENDS = 60000      # trần điểm bắt; thiếu vài điểm thì người dùng vẫn bấm tay được
+MAX_SEGS = 120000     # trần đoạn thẳng gửi kèm để bắt giao điểm; chạm trần thì cũng báo, đầu nét vẫn đọc tiếp
 SAME_CENTRE = 0.5     # pt — hai hình cùng tâm, cùng cỡ là một hình vẽ hai lần (viền + tô đặc)
 
 
@@ -79,26 +80,52 @@ def scan_shapes(drawings, matrix, page_w: float, page_h: float) -> tuple[list[di
     return _clean(found), False
 
 
-def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[float], bool, dict[str, list[int]]]:
-    """Đầu mút các đoạn thẳng, để bắt điểm khi đo. Trả ``([x0, y0, x1, y1, …], chạm_trần, lớp)`` ở hệ đang hiển thị.
+def scan_ends(drawings, matrix, page_w: float, page_h: float) -> dict:
+    """Đầu mút các đoạn thẳng, để bắt điểm khi đo: ``{ends, segs, capped, layers, seg_layers}`` ở hệ đang hiển thị.
 
-    ``lớp`` là {tên lớp CAD: [thứ tự điểm]}: góc tường trùng đầu nét gạch chéo thì điểm đó thuộc CẢ HAI lớp. Bản vẽ in không
-    kèm lớp thì rỗng.
+    ``ends`` = [x0, y0, …] là các điểm; ``segs`` = [x0, y0, x1, y1, …] là từng đoạn, để giao diện tìm giao điểm quanh chỗ bấm. Đoạn mang
+    tọa độ riêng chứ không trỏ vào ``ends``: nét chạy ra ngoài mép trang vẫn cắt nét khác trong trang, mà đầu ngoài trang thì không được bắt.
+    Không tính sẵn giao điểm ở đây: vùng gạch chéo dày có số giao điểm tăng theo bình phương số nét.
+
+    ``layers`` là {tên lớp CAD: [thứ tự điểm]}: góc tường trùng đầu nét gạch chéo thì điểm đó thuộc CẢ HAI lớp. ``seg_layers`` là
+    {tên lớp: [thứ tự đoạn]}. Bản vẽ in không kèm lớp thì cả hai rỗng.
 
     Không dùng ``subpaths()``: nó bỏ đường chỉ có hai điểm, mà đường kích thước chính là loại đó.
     """
     seen: dict[tuple[int, int], tuple[int, float, float]] = {}
     layers: dict[str, dict[int, None]] = {}
+    segs: dict[tuple, tuple] = {}
+    seg_layers: dict[str, dict[int, None]] = {}
+    full = False
 
     def add(pts) -> None:
-        for x, y in to_view(pts, matrix):
+        nonlocal full
+        pts = to_view(pts, matrix)
+        for x, y in pts:
             if 0 <= x <= page_w and 0 <= y <= page_h:
                 i = seen.setdefault((round(x * 50), round(y * 50)), (len(seen), round(x, 3), round(y, 3)))[0]
                 if layer:
                     layers.setdefault(layer, {})[i] = None
+        for p, q in zip(pts, pts[1:] + pts[:1]):  # đi hết một vòng; đoạn hai điểm thì lượt về trùng lượt đi
+            key = tuple(sorted((round(x * 50), round(y * 50)) for x, y in (p, q)))
+            if key[0] == key[1]:
+                continue
+            if key not in segs:
+                if len(segs) >= MAX_SEGS:
+                    full = True
+                    continue
+                segs[key] = (len(segs), *(round(v, 3) for v in (*p, *q)))
+            if layer:
+                seg_layers.setdefault(layer, {})[segs[key][0]] = None
 
-    def result(capped: bool):
-        return [v for p in seen.values() for v in p[1:]], capped, {k: list(v) for k, v in layers.items()}
+    def result(capped: bool) -> dict:
+        return {
+            "ends": [v for p in seen.values() for v in p[1:]],
+            "segs": [v for g in segs.values() for v in g[1:]],
+            "capped": capped or full,
+            "layers": {k: list(v) for k, v in layers.items()},
+            "seg_layers": {k: list(v) for k, v in seg_layers.items()},
+        }
 
     for d in drawings:
         layer = d.get("layer") or ""
@@ -109,7 +136,8 @@ def scan_ends(drawings, matrix, page_w: float, page_h: float) -> tuple[list[floa
                 x0, y0, x1, y1 = it[1]
                 add([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
             elif it[0] == "qu":
-                add([tuple(p) for p in it[1]])
+                q = [tuple(p) for p in it[1]]
+                add([q[0], q[1], q[3], q[2]])  # ul, ur, ll, lr: đi vòng quanh là 0, 1, 3, 2
             if len(seen) >= MAX_ENDS:
                 return result(True)
     return result(False)

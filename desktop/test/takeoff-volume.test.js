@@ -203,10 +203,27 @@ check("F4 đoạn ngắn, cùng một đoạn (kể cả bấm ngược), số h
 check("F5 bắt điểm gần nhất, trong bán kính", [V.snap([0, 0, 10, 10, 12, 10], 11.4, 10, 5), V.snap([0, 0, 10, 10], 30, 30, 5), V.snap([], 1, 1, 5)], [[12, 10], null, null]);
 
 const two = [618.3, 299.7, 618.6, 296.4, 618.3, 299.9]; // góc đài thật: hai đầu nét cách nhau 3,3 pt, điểm thứ ba gần như trùng
-check("F5b đầu nét theo lớp CAD: gộp theo tên ngắn, không phân biệt hoa thường, điểm chung hai lớp thì có ở cả hai", V.byLayer([0, 1, 10, 11, 20, 21], { "X|KT-Tuong": [0, 1], "X|B1$0$KT-TUONG": [1, 2], "KT-Hatch": [1], "0": [2] }), [{ name: "0", ends: [20, 21] }, { name: "KT-Hatch", ends: [10, 11] }, { name: "KT-Tuong", ends: [0, 1, 10, 11, 20, 21] }]);
-check("F5c sidecar cũ, bản vẽ không có lớp", [V.byLayer([0, 0], undefined), V.byLayer([], {})], [[], []]);
+check("F5b đầu nét theo lớp CAD: gộp theo tên ngắn, không phân biệt hoa thường, điểm chung hai lớp thì có ở cả hai", V.byLayer({ ends: [0, 1, 10, 11, 20, 21], layers: { "X|KT-Tuong": [0, 1], "X|B1$0$KT-TUONG": [1, 2], "KT-Hatch": [1], "0": [2] } }), [{ name: "0", ends: [20, 21], lines: [] }, { name: "KT-Hatch", ends: [10, 11], lines: [] }, { name: "KT-Tuong", ends: [0, 1, 10, 11, 20, 21], lines: [] }]);
+check("F5c sidecar cũ, bản vẽ không có lớp", [V.byLayer({ ends: [0, 0] }), V.byLayer({ ends: [], layers: {} })], [[], []]);
+check("F5d lớp kèm đoạn của chính nó, gộp theo tên ngắn; đoạn nối hai điểm của lớp mà thuộc lớp khác thì không lẫn vào", V.byLayer({ ends: [0, 0, 10, 0, 10, 10], segs: [0, 0, 10, 0, 10, 0, 10, 10, 10, 10, 0, 0], layers: { "X|KT-Tuong": [0, 1], "KT-TUONG": [1, 2], "KT-Hatch": [0, 2] }, seg_layers: { "X|KT-Tuong": [0], "KT-TUONG": [0, 1], "KT-Hatch": [2] } }).map((l) => [l.name, l.lines]), [["KT-Hatch", [10, 10, 0, 0]], ["KT-Tuong", [0, 0, 10, 0, 10, 0, 10, 10]]]);
+check("F5e sidecar cũ không gửi đoạn: vẫn có lớp, không lỗi", V.byLayer({ ends: [0, 0], layers: { A: [0] } }), [{ name: "A", ends: [0, 0], lines: [] }]);
 check("F6 hai đầu nét sát nhau: không chọn hộ", V.snap(two, 619.1, 297.9, 8, 2), "many");
 check("F7 bấm sát hơn, hoặc phóng to (khoảng mơ hồ nhỏ lại), thì chọn được", [V.snap(two, 618.3, 299.6, 8, 2), V.snap(two, 618.5, 299.0, 3, 0.5)], [[618.3, 299.7], [618.3, 299.7]]);
+
+// Giao điểm hai nét (BI-161). Nét ngang y = 50 cắt nét dọc x = 50; mọi đầu nét đều ở xa.
+const plus = [0, 50, 100, 50, 50, 0, 50, 100];
+check("F8 bắt giao điểm khi không có đầu nét nào gần", [V.snap(plus, 51, 49, 4, 0.33, plus), V.snap(plus, 51, 49, 4, 0.33), V.snap(plus, 51, 49, 4, 0.33, [])], [[50, 50], null, null]);
+check("F8b ngoài bán kính thì không bắt, dù nét chạy sát con trỏ", [V.snap(plus, 54, 50, 3, 0.33, plus), V.snap(plus, 53, 53, 4, 0.33, plus)], [null, null]);
+check("F9 điểm nào gần hơn thì thắng: giao điểm không bị kéo sang đầu nét bên cạnh, và ngược lại", [V.snap([...plus, 53, 50], 50.4, 50, 4, 0.33, plus), V.snap([...plus, 53, 50], 52.6, 50, 4, 0.33, plus)], [[50, 50], [53, 50]]);
+check("F10 giao điểm và đầu nét gần ngang nhau: không chọn hộ", [V.snap([...plus, 53, 50], 51.4, 50, 4, 0.33, plus), V.snap([...plus, 53, 50], 51.6, 50, 4, 0.33, plus)], ["many", "many"]);
+const twin = [...plus, 53, 0, 53, 100]; // nét dọc thứ hai cách 3 pt
+check("F10b hai giao điểm sát nhau cũng vậy; bấm sát một cái thì chọn được", [V.snap(twin, 51.5, 50, 4, 0.33, twin), V.snap(twin, 50.2, 50, 4, 0.33, twin)], ["many", [50, 50]]);
+check("F10c điểm thứ hai nằm ngay ngoài bán kính vẫn gây mơ hồ, như hai đầu nét", [V.snap([...plus, 57.9, 50], 54.05, 50, 4, 0.33, plus), V.snap([50, 50, 57.9, 50], 54.05, 50, 4, 0.33), V.snap(twin.map((v) => (v === 53 ? 58.2 : v)), 54.05, 50, 4.1, 0.33, twin.map((v) => (v === 53 ? 58.2 : v)))], ["many", "many", "many"]);
+const corner = [0, 50, 100, 50, 50, 50.2, 50, 100]; // đầu nét dọc hụt 0,2 pt so với mép ngang
+check("F11 chỗ đã có đầu nét thì kết quả y như khi chưa có giao điểm", [[50.1, 50], [49, 51], [52, 48]].map(([x, y]) => V.snap([...corner, 50, 49.9], x, y, 4, 0.33, [...corner, 50, 40, 50, 60])), [[50.1, 50], [49, 51], [52, 48]].map(([x, y]) => V.snap([...corner, 50, 49.9], x, y, 4, 0.33)));
+check("F11b đầu nét ngay ngoài bán kính vẫn thay cho giao điểm trùng nó: không bắt gì, như trước", V.snap([54.4, 50], 50, 50, 4, 0.33, [53.95, 0, 53.95, 100, 0, 50, 100, 50]), null);
+check("F12 nét không chạm nhau, nét gần song song (dưới 10°), nét vẽ chồng hai lần: không có giao điểm", [V.snap([], 50, 50, 4, 0.33, [0, 50, 100, 50, 50, 51, 50, 100]), V.snap([], 50, 50, 4, 0.33, [0, 50, 100, 50, 0, 45, 100, 55]), V.snap([], 50, 50, 4, 0.33, [0, 50, 100, 50, 100, 50, 0, 50])], [null, null, null]);
+check("F13 nét xiên: giao điểm tính đúng, ba nét cùng qua một điểm là một điểm", [V.snap([], 21, 19, 4, 0.33, [0, 0, 60, 60, 0, 40, 40, 0]), V.snap([], 21, 19, 4, 0.33, [0, 0, 60, 60, 0, 40, 40, 0, 20, 0, 20, 90])], [[20, 20], [20, 20]]);
 
 // ---- G. đọc được bằng máy tính bỏ túi --------------------------------------------------------------------------------------
 const ex = (t) => { const r = C.summary([t])[0]; return C.explain(r, same, ",", true) + " = " + V.m3Text(r.l, ","); };

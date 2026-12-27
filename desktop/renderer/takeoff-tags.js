@@ -734,21 +734,25 @@
     async function loadEnds(cal) {
       const { page } = cal; // bản đặt tỷ lệ, hoặc bản vẽ sàn: cùng có page, ends, why
       cal.ends = null;
+      cal.lines = [];
       cal.layers = [];
       cal.why = "";
       ctx.sync();
       let ends = [];
+      let lines = [];
       let layers = [];
       try {
         const got = await ctx.ends(page);
         ends = got.ends;
-        layers = Vol.byLayer(ends, got.layers);
+        lines = got.segs || []; // sidecar cũ không gửi: chỉ bắt đầu nét
+        layers = Vol.byLayer(got);
         if (got.capped) cal.why = tr("Trang có quá nhiều nét nên chỉ đọc được một phần. Hãy phóng to và xem dấu bắt điểm có nằm đúng đầu nét không.");
       } catch (err) {
         cal.why = tr("Không đọc được nét vẽ nên không bắt điểm được ({msg}). Hãy phóng to rồi bấm thật sát.", { msg: err.message });
       }
       if ((tg.cal !== cal && tg.area !== cal) || cal.page !== page) return;
       cal.ends = ends;
+      cal.lines = lines;
       cal.layers = layers;
       ctx.sync();
     }
@@ -763,8 +767,8 @@
       }
       if (!c.ends || c.pts.length >= 4) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       if (c.box && c.box.length < 2) return corner(c, x, y);
-      const hit = Vol.snap(c.ends, x, y, Math.min(8, 12 / state.scale), 1 / state.scale); // 2 px thì ở mức phóng tối đa 500% vẫn không tách được hai nét cách 0,57 pt
-      if (hit === "many") return toast(tr("Chỗ này có nhiều đầu nét sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      const hit = Vol.snap(c.ends, x, y, Math.min(8, 12 / state.scale), 1 / state.scale, c.lines); // 2 px thì ở mức phóng tối đa 500% vẫn không tách được hai nét cách 0,57 pt
+      if (hit === "many") return toast(tr("Chỗ này có nhiều đầu nét hoặc giao điểm sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
       const q = hit ? { x: hit[0], y: hit[1], snap: true } : { x, y, snap: false };
       const [at, others] = [{ bbox: [q.x, q.y, q.x, q.y] }, tg.scales.filter((s) => s.page === page && s.box)];
       if (c.box && !Vol.within(frame(c.box), at.bbox)) return void refuse("Điểm này nằm ngoài vùng vừa khoanh. Đoạn chuẩn và đoạn kiểm phải nằm trong vùng.");

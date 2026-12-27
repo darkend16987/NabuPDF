@@ -213,6 +213,40 @@ shapes.MAX_ENDS = 4
 r = scan(make(layered), what="ends")
 shapes.MAX_ENDS = old
 check("S13d chạm trần: lớp vẫn chỉ trỏ vào điểm có thật", (r["capped"], max(i for v in r["layers"].values() for i in v) < len(r["ends"]) // 2), (True, True))
+
+
+def crossed(p):
+    wall, axis = (p.parent.add_ocg(n) for n in ("X|KT-Tuong", "X|KT-Truc"))
+    p.draw_rect(fitz.Rect(100, 100, 200, 140), oc=wall)
+    p.draw_line((100, 100), (100, 140), oc=axis)  # trùng một cạnh của khung, vẽ ngược chiều
+    p.draw_line((150, 60), (150, 180), oc=axis)
+    p.draw_line((150, 60), (150, 180), oc=axis)
+    p.draw_line((300, 100), (300, -50))  # chạy ra ngoài trang
+    p.draw_line((380, 280), (381, 281))  # nét chữ
+    p.draw_quad(fitz.Quad((250, 200), (290, 210), (240, 240), (280, 250)))
+    p.draw_quad(fitz.Quad((10, 250), (60, 260), (-20, 280), (50, 290)))  # một góc ngoài trang
+
+
+def segments(rot=0):
+    r = scan(make(crossed, rotate=rot), what="ends")
+    s = [round(v) for v in r["segs"]]
+    at = [tuple(sorted(((s[i], s[i + 1]), (s[i + 2], s[i + 3])))) for i in range(0, len(s), 4)]
+    inside = all(0 <= v <= (r["width"], r["height"])[i % 2] for i, v in enumerate(r["ends"]))
+    return sorted(at), {k: sorted(at[i] for i in v) for k, v in r["seg_layers"].items()}, inside
+
+
+box = [((100, 100), (100, 140)), ((100, 100), (200, 100)), ((100, 140), (200, 140)), ((200, 100), (200, 140))]
+tilted = [((-20, 280), (10, 250)), ((-20, 280), (50, 290)), ((10, 250), (60, 260)), ((50, 290), (60, 260)), ((300, -50), (300, 100)), ((240, 240), (250, 200)), ((240, 240), (280, 250)), ((250, 200), (290, 210)), ((280, 250), (290, 210))]
+check("S14 đoạn thẳng để bắt giao điểm: đủ bốn cạnh khung và hình bốn điểm, không đường chéo; vẽ hai lần là một; không nét chữ; nét ra ngoài mép trang vẫn có, mà đầu ngoài trang không thành điểm bắt",
+      segments(), (sorted([*box, ((150, 60), (150, 180)), *tilted]), {"X|KT-Tuong": box, "X|KT-Truc": [box[0], ((150, 60), (150, 180))]}, True))
+turn = lambda s: sorted(tuple(sorted((round(h - y), x) for x, y in p)) for p in s)
+check("S14b …xoay 90 vẫn nối đúng hai điểm", segments(90)[0], turn(segments()[0]))
+old = shapes.MAX_SEGS
+shapes.MAX_SEGS = 2
+r, r0 = scan(make(crossed), what="ends"), None
+shapes.MAX_SEGS = old
+r0 = scan(make(crossed), what="ends")
+check("S14c chạm trần đoạn thì báo, mà đầu nét vẫn đủ", (len(r["segs"]), r["capped"], r["ends"] == r0["ends"], r0["capped"]), (8, True, True, False))
 old = shapes.MAX_SHAPES
 shapes.MAX_SHAPES = 2
 r = scan(make(columns), what="shapes")
