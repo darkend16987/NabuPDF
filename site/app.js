@@ -30,6 +30,7 @@ const FEATURES = [
   { i: "type", t: "Sửa nội dung PDF", d: "Sửa trực tiếp chữ thật, giữ đúng font và bố cục; tìm &amp; thay thế hàng loạt." },
   { i: "pages", t: "Quản lý trang", d: "Gộp, tách, chèn, xoay, sắp xếp, xoá và đánh số trang." },
   { i: "pen", t: "Chú thích &amp; đo đạc", d: "Hộp chữ, ghi chú, khoanh vùng, nét vẽ; đo kích thước đúng tỷ lệ bản vẽ." },
+  { i: "ruler", t: "Bóc khối lượng bản vẽ", d: "Đếm cột, móng; đo dầm, vách, tường, sàn; tính m³ và xuất Excel." },
   { i: "compare", t: "So sánh &amp; chồng lớp", d: "Chỉ ra vùng khác biệt giữa hai bản PDF hoặc hai bản vẽ CAD/Revit." },
   { i: "signature", t: "Ký số &amp; bảo mật", d: "Ký số bằng USB token, đặt mật khẩu, ẩn trang bằng mã hoá AES-256." },
   { i: "archive", t: "Nén, in &amp; chuyển đổi", d: "Nén dung lượng, in từ A4 đến A0, chuyển PDF ↔ ảnh." },
