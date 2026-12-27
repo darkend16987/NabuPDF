@@ -4,10 +4,10 @@
 > [DESIGN.md](DESIGN.md) (kiến trúc), [ROADMAP.md](ROADMAP.md) (tiến độ chi tiết),
 > [SETUP.md](SETUP.md) (dựng môi trường).
 
-_Cập nhật: 2026-12-27 · v0.2.86 (bóc khối lượng trên PDF, ngay dưới) · v0.2.84 là bản Full trước đó · Lite đang ở v0.2.85_
+_Cập nhật: 2026-12-27 · v0.2.86 (bóc khối lượng trên PDF, ngay dưới) · v0.2.84 là bản Full trước đó · Lite đang ở v0.2.86 (cùng ngày)_
 
 > **v0.2.86 — Bóc khối lượng trên bản vẽ PDF, Excel cho so sánh bản vẽ, ba sửa lỗi mở file/hiển thị** (2026-12-27; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
-> Sổ bất biến **BI-148…BI-161**. Bàn giao chi tiết và việc còn lại: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b. **Đổi `*.py` ⇒ sidecar đã build lại.** Chỉ phát hành bản Full; **Lite vẫn ở v0.2.85**, chưa có phần này.
+> Sổ bất biến **BI-148…BI-161**. Bàn giao chi tiết và việc còn lại: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b. **Đổi `*.py` ⇒ sidecar đã build lại.** Phát hành bản Full trước, rồi **Lite v0.2.86 cùng ngày** từ cùng mã nguồn (kênh `NabuPDF-Lite-Releases`); Lite không đọc nhãn dạng nét, app báo và chỉ sang đếm theo hình.
 > ⚠️ **Còn mở:** chưa có người bóc tách dùng thử trên công trình thật; vách bê tông chưa đối chiếu hồ sơ có vách; chưa mở bằng Acrobat và Microsoft Excel. Từ bản này, định dạng tag trong PDF đã ra tay người dùng: đổi phải đọc được file cũ.
 
 > **So sánh bản vẽ: Xuất Excel có ảnh A/B và diễn giải (BI-160)** (2026-12-26; phát hành trong v0.2.86)
