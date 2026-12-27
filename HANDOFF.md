@@ -4,12 +4,16 @@
 > [DESIGN.md](DESIGN.md) (kiến trúc), [ROADMAP.md](ROADMAP.md) (tiến độ chi tiết),
 > [SETUP.md](SETUP.md) (dựng môi trường).
 
-_Cập nhật: 2026-11-24 · v0.2.84 (bảo vệ file đã ký + ghi nguyên tử + nút Hủy, ngay dưới) · v0.2.83 · v0.2.82 là bản trước đó_
+_Cập nhật: 2026-12-27 · v0.2.86 (bóc khối lượng trên PDF, ngay dưới) · v0.2.84 là bản Full trước đó · Lite đang ở v0.2.85_
 
-> **So sánh bản vẽ: Xuất Excel có ảnh A/B và diễn giải (BI-160)** (2026-12-26; **CHƯA push, CHƯA phát hành**; đổi `*.py` ⇒ **phải build lại sidecar**)
+> **v0.2.86 — Bóc khối lượng trên bản vẽ PDF, Excel cho so sánh bản vẽ, ba sửa lỗi mở file/hiển thị** (2026-12-27; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
+> Sổ bất biến **BI-148…BI-161**. Bàn giao chi tiết và việc còn lại: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b. **Đổi `*.py` ⇒ sidecar đã build lại.** Chỉ phát hành bản Full; **Lite vẫn ở v0.2.85**, chưa có phần này.
+> ⚠️ **Còn mở:** chưa có người bóc tách dùng thử trên công trình thật; vách bê tông chưa đối chiếu hồ sơ có vách; chưa mở bằng Acrobat và Microsoft Excel. Từ bản này, định dạng tag trong PDF đã ra tay người dùng: đổi phải đọc được file cũ.
+
+> **So sánh bản vẽ: Xuất Excel có ảnh A/B và diễn giải (BI-160)** (2026-12-26; phát hành trong v0.2.86)
 > Lưới: `test_compare_export_xlsx.py` · `npm test -- compare-excel` · `npm run e2e -- compare-excel`. ⚠️ **Còn mở:** chưa mở file bằng Microsoft Excel (máy này chỉ có LibreOffice). Bộ cài thử `thu-ac130e0` (Full và Lite) đã dựng 2026-12-26, đạt e2e trên bản đóng gói: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2c.
 
-> **Sửa lỗi hiển thị và mở file (BI-148, BI-149, BI-150)** (2026-12-22; đã commit, **CHƯA push, CHƯA phát hành**; chỉ đổi JS, không cần build lại sidecar)
+> **Sửa lỗi hiển thị và mở file (BI-148, BI-149, BI-150)** (2026-12-22; phát hành trong v0.2.86)
 > **BI-148** PDF Illustrator/Photoshop: hình Overlay trắng xoá, gradient bị ngắn · **BI-149** mở file khi Nabu đang thu nhỏ ra cửa sổ trống · **BI-150** ổ đĩa chậm/file bị khoá để lại tab trống không báo gì. Lưới mới: `npm run e2e -- blend-groups open-minimized open-slow`.
 > ⚠️ **Còn mở:** cả ba chưa thử trên bản đóng gói; BI-148 chưa in thử ra giấy; BI-150 chưa thử với NAS thật bị ngắt. `e2e` `i18n` và `recovery` từng đỏ khi chạy song song với bộ khác, xanh khi chạy riêng: đừng chạy song song.
 

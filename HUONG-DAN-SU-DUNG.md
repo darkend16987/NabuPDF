@@ -99,6 +99,7 @@ Chỉ cần **một file duy nhất**:
 | **Ký số** bằng USB token (mục 5.1) | ⚠️ Chỉ TSA | Bản thân việc ký chạy offline (token + kho chứng thư Windows). Chỉ **dấu thời gian (TSA)** cần mạng — để trống ô đó thì ký offline hoàn toàn. |
 | **So sánh** 2 PDF · **So sánh & Chồng lớp bản vẽ** (CAD/Revit) | ❌ Không | Cần engine bật (badge OCR), nhưng engine chạy offline — model đã nằm trong bộ cài (mục 3.3). |
 | **Chuyển đổi**: Khoá file (đặt mật khẩu) · Xuất ảnh trong PDF · Trang PDF → ảnh · Ảnh → PDF | ❌ Không | Offline (thư viện PDF gói sẵn). Gom trong nút **Chuyển đổi** trên thanh công cụ + menu "Chuyển đổi". |
+| **Đếm cấu kiện & bóc khối lượng** (mục 5.2) | ❌ Không | Offline, miễn phí. Bản vẽ không bị gửi đi đâu. Nhãn đã thành nét thì cần engine OCR (chỉ có ở bản đầy đủ). |
 | **Searchable** (PDF tìm-kiếm-được) | ❌ Không | Cần engine OCR, nhưng chạy offline — model đã nằm trong bộ cài (mục 3.3). |
 | **Bóc tách** hợp đồng (OCR + AI) | ✅ Có | Phần OCR chạy offline; phần **AI** gọi Gemini nên cần mạng + key AI (mục 6). |
 
@@ -584,6 +585,27 @@ người nhận mở bằng Foxit/Acrobat sẽ thấy chữ ký được xác th
 > vỡ. Vậy nên: làm xong mọi việc (chú thích, sửa chữ, ghép/tách trang, đóng dấu ảnh, đánh số trang…)
 > **trước**, ký sau cùng. Cần sửa thì sửa trên **bản chưa ký** rồi ký lại, đừng sửa bản đã ký. App
 > cũng nhắc đúng điều này ngay sau khi ký xong.
+
+### 5.2. Đếm cấu kiện & bóc khối lượng (từ v0.2.86, miễn phí)
+
+**Công cụ ▾ → Đếm cấu kiện**: đếm và đo ngay trên bản vẽ PDF, ra số lượng, m, m², m³ và file Excel.
+Hướng dẫn từng nút, kèm ví dụ gõ, nằm trong app: **F1 → Đếm cấu kiện & bóc khối lượng**.
+
+1. **Đếm** cột, cọc, móng, đài: *Theo nhãn* (C-1, ĐC-4…) hoặc *Theo hình* (bấm một cột mẫu, app đếm mọi hình
+   cùng kích thước). Khoanh vùng loại trừ quanh bảng thống kê và mặt cắt, xem danh sách **cần xem lại**, rồi bấm
+   **Lưu thành tag**. Tag nằm trong chính file PDF, mở lại vẫn sửa được.
+2. **Đặt tỷ lệ** cho trang: bấm hai đầu một kích thước đã biết, rồi một **đoạn kiểm** khác. Đừng dựa vào chữ
+   "TL 1/25": bản in thường bị co giãn. Trang có nhiều hình khác tỷ lệ thì khoanh từng vùng và đặt tỷ lệ riêng.
+3. **Đo** ở thẻ *Đã lưu*: dầm từng nhịp thông thủy, vách bê tông và tường xây theo tim (trừ cửa), sàn theo đường
+   bao (trừ lỗ). Con trỏ bắt vào **đầu nét và giao điểm hai nét**; dấu vuông báo trước điểm sẽ bắt, dấu tròn màu
+   cam là không bắt được điểm nào. Bản vẽ còn lớp CAD thì chọn được lớp để không bắt nhầm nét gạch chéo.
+4. **Xem dòng "chưa tính" và các cảnh báo**, rồi xuất Excel hoặc CSV. Nhớ `Ctrl+S` để giữ tag trong file.
+
+> ⚠️ **Đọc trước khi dùng con số:**
+> - App chỉ tính từ những gì bạn chọn và vẽ. Đối chiếu vài cấu kiện với số đo tay trước khi dùng cho dự toán
+>   hay thanh toán. Phần **vách bê tông** chưa được đối chiếu với hồ sơ có vách thật, cần kiểm kỹ hơn.
+> - Bê tông cột mặc định tính **đến đáy sàn**; đổi được sang đáy dầm.
+> - Chưa làm: cốt thép, đơn giá, cung tròn, tường cong, bản vẽ quét (chỉ đếm tay được).
 
 ---
 

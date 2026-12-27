@@ -754,8 +754,41 @@
 
     {
       id: "takeoff",
-      title: T("Đếm cấu kiện", "Count members"),
+      title: T("Đếm cấu kiện & bóc khối lượng", "Count members & quantity takeoff"),
       blocks: [
+        {
+          p: T(
+            "Đếm và đo cấu kiện ngay trên bản vẽ PDF, ra số lượng, m, m², m³ và file Excel. Miễn phí, chạy trên máy bạn. Trình tự thường dùng:",
+            "Count and measure members directly on a PDF drawing, giving counts, m, m², m³ and an Excel file. Free, and runs on your machine. The usual order:"
+          ),
+        },
+        {
+          ul: [
+            T(
+              "**1. Đếm** cột, cọc, móng, đài theo nhãn hoặc theo hình, rồi bấm **Lưu thành tag**.",
+              "**1. Count** columns, piles, footings and caps by label or by shape, then click **Save as tags**."
+            ),
+            T(
+              "**2. Đặt tỷ lệ** cho từng trang cần đo, bằng kích thước ghi trên bản vẽ.",
+              "**2. Set the scale** of each page you measure, from dimensions written on the drawing."
+            ),
+            T(
+              "**3. Đo** dầm, vách, tường xây, sàn ở thẻ **Đã lưu**; nhập cách tính bê tông cho các tag đã đếm.",
+              "**3. Measure** beams, walls, masonry and slabs in the **Saved** tab; choose how concrete is computed for the counted tags."
+            ),
+            T(
+              "**4. Xem dòng chưa tính và các cảnh báo**, rồi xuất Excel. `Ctrl+S` để giữ tag trong file PDF.",
+              "**4. Check the not-computed line and the warnings**, then export to Excel. Press `Ctrl+S` to keep the tags in the PDF."
+            ),
+          ],
+        },
+        {
+          note: T(
+            "App chỉ tính từ những gì bạn chọn và vẽ. Hãy đối chiếu vài cấu kiện với số đo tay trước khi dùng con số tổng cho dự toán hay thanh toán. Riêng **vách bê tông** chưa được đối chiếu với một hồ sơ có vách thật, nên cần kiểm kỹ hơn.",
+            "The app only computes what you pick and draw. Check a few members against a manual takeoff before using totals for estimates or payment. **Concrete walls** in particular have not yet been checked against a real project with such walls, so verify them more carefully."
+          ),
+        },
+        { h: T("Đếm", "Counting") },
         {
           p: T(
             "**Công cụ ▾ → Đếm cấu kiện**: đếm cột, cọc, đài, dầm… trên bản vẽ PDF. Có hai cách đếm:",
@@ -798,6 +831,7 @@
             ),
           ],
         },
+        { h: T("Tỷ lệ và bê tông", "Scale and concrete") },
         {
           p: T(
             "**Tính bê tông (m³)** cho cột, móng, đài đã lưu thành tag: tick tag, mở mục **Bê tông**, chọn cách tính rồi bấm Áp dụng.",
@@ -832,6 +866,7 @@
             ),
           ],
         },
+        { h: T("Đo dầm, vách, tường, sàn", "Measuring beams, walls, masonry and slabs") },
         {
           p: T(
             "**Đo dầm** (thẻ Đã lưu): đặt tỷ lệ trang, mở mục **Đo dầm**, gõ mã, rộng x cao, tầng, chiều dày sàn trên dầm rồi bấm **Vẽ dầm**.",

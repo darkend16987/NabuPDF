@@ -28,8 +28,8 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | 4 bổ sung | Bắt giao điểm hai nét khi đặt tỷ lệ và vẽ (BI-161); **đổi sidecar** | xem `git log --grep BI-161` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). BI-161 đã commit, **chưa push**. **Chưa phát hành phần nào.**
-- Vì chưa phát hành, định dạng lưu trong PDF **vẫn sửa được tự do**. Sau khi phát hành thì không.
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). BI-161 push cùng v0.2.86. **Đã phát hành trong bản Full v0.2.86 (2026-12-27)**; bản Lite chưa có.
+- Đã phát hành nên định dạng lưu trong PDF **không còn sửa tự do**: mọi thay đổi phải đọc được tag do v0.2.86 ghi.
 - Lần chạy cuối (2026-12-27, sau BI-161): `npm test` 86/86 file, `run_tests.py` 34/34 file, mười e2e bóc khối lượng đều đạt; hồ sơ thật ra cùng số với §5b.
 - Máy đang chạy việc nặng khác trên ổ D: thì `test_offload.py` (đo vòng lặp bị khựng) và bước OCR của e2e `takeoff` (nạp model) có thể đỏ vì chậm: mã cũ cũng đỏ như vậy. Chạy lại khi ổ đĩa rảnh trước khi đi tìm lỗi.
 
@@ -44,11 +44,11 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | A3 | Kiểm với phần mềm khác. **Đạt 2026-12-25** (§2c): file đã ký có tag, bản Nabu đã phát hành, hiển thị trong Foxit Reader | Còn lại cần Acrobat và Excel vùng Việt Nam (máy này không có) | Acrobat hiện đúng tag, bảng, khung vùng; bản in không có khung vùng và đoạn tỷ lệ; CSV mở đúng cột; xem Foxit/Acrobat nói gì về chữ ký sau khi thêm tag |
 | A4 | Lưới corpus: **đạt 2026-12-26** (§2c) | Corpus và qpdf nay có ở `D:\GitHub\_refs` | Chạy lại nếu đường đọc/ghi PDF đổi trước khi phát hành |
 | A5 | Người bóc tách dùng thử trên một công trình | A1; chủ dự án chọn người | Có danh sách chỗ vướng và bảng so với số bóc tay |
-| A6 | Phát hành (push nhánh đã xong 2026-12-27) | Chủ dự án cho phép riêng; A2–A5 đạt; chốt Q3, Q4 (§3) | `/deploy` |
+| A6 | **Đã phát hành bản Full v0.2.86, 2026-12-27**, chủ dự án bảo làm khi A5 và phần Acrobat/Excel của A3 chưa xong | Bản Lite: chờ chủ dự án (Q4) | Lite: `desktop/RELEASE.md` |
 
 **B. Đang chờ chủ dự án hoặc người bóc tách** (không tự đoán được)
 
-1. Hồ sơ có **vách bê tông** (thang máy hoặc tầng hầm) kèm số bóc tay. Chưa có thì chưa nên phát hành phần vách.
+1. Hồ sơ có **vách bê tông** (thang máy hoặc tầng hầm) kèm số bóc tay. Phần vách đã phát hành trong v0.2.86 khi chưa có hồ sơ này; hướng dẫn trong app và trang chủ có ghi cảnh báo. Đối chiếu xong thì bỏ cảnh báo.
 2. Xác nhận **sáu dòng dầm** lệch với bảng tay: D3-7, D3-8, D3-2A, D4-2, D4-6, D4-8 (§5b). App đo đúng khoảng giữa hai mặt trên bản vẽ.
 3. Dầm mái: bảng tay ghi 22x35, bản vẽ 220x400, số lượng cũng khác (§5b). Có thể do khác phiên bản bản vẽ.
 4. Xác nhận Q3 (lưu trong chính file PDF) và Q4 (có trong bản Lite). Nên chốt **trước** A6.
@@ -64,7 +64,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
-**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A (A3 còn Acrobat và Excel), chưa phát hành."
+**Câu mở đầu cho phiên mới:** "Đọc `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b, §2c rồi làm tiếp phần A (A3 còn Acrobat và Excel, A5)."
 
 ## 2c. Bộ cài thử (dựng 2026-12-25 từ `f13b162`)
 
