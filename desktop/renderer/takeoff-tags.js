@@ -922,6 +922,15 @@
       if (await mutate(async (doc) => Store.saveLevels(doc, set, new Set(apart.filter((t) => all !== true || !odd.includes(t)).map((t) => t.id))), base)) done(tr("Đã ghi cao độ tầng."));
     }
 
+    /** Bê tông lanh tô, bổ trụ, giằng: tách riêng hay cộng vào tổng, tùy dự án (chủ dự án chốt 2026-12-28). Ghi ngay khi chọn. */
+    async function saveRc() {
+      const { rc, ...rest } = tg.set;
+      const want = $("tg-rc").value;
+      if (tg.busy || want === (rc || "")) return;
+      if (await mutate(async (doc) => Store.writeSettings(doc, want ? { ...rest, rc: want } : rest))) done(want ? tr("Bê tông lanh tô, bổ trụ, giằng nay nằm trong tổng bê tông.") : tr("Bê tông lanh tô, bổ trụ, giằng nay tách riêng khỏi tổng bê tông."));
+      else ctx.sync();
+    }
+
     // ---- danh mục cửa ------------------------------------------------------------------
 
     /** Ghi danh mục. Đổi kích thước một loại thì sửa luôn mọi vách có nó, trong cùng một lần ghi (một bước Ctrl+Z). */
@@ -1133,17 +1142,24 @@
         ? tr("Đang chọn: {k} · Tổng: {n}", { k: Core.tagTotal(sel), n: Core.tagTotal(tg.tags) })
         : tr("Tổng: {n}", { n: Core.tagTotal(tg.tags) });
       const conc = Core.concrete(tg.tags);
+      const rc = Core.embedded(tg.tags);
       const vol = $("tg-concrete");
       vol.hidden = !conc;
       // Chưa tính được cấu kiện nào thì không hiện "0,000 m³": số 0 đọc ra là "không có bê tông".
-      if (conc) vol.textContent = [conc.done && tr("Bê tông: {v} m³", { v: Vol.m3Text(conc.l, sep()) }), conc.left && tr("chưa tính {n} cấu kiện", { n: conc.left })].filter(Boolean).join(" · ");
+      if (conc) vol.textContent = [(conc.done || conc.rc) && tr("Bê tông: {v} m³", { v: Vol.m3Text(conc.l, sep()) }), conc.rc && tr("gồm {v} m³ lanh tô, bổ trụ, giằng", { v: Vol.m3Text(conc.rc, sep()) }), conc.left && tr("chưa tính {n} cấu kiện", { n: conc.left })].filter(Boolean).join(" · ");
+      const lt = $("tg-lintel");
+      lt.hidden = !rc || (rc.sum && !rc.left);
+      if (rc) lt.textContent = [!rc.sum && rc.l && tr("Bê tông lanh tô, bổ trụ, giằng: {v} m³, tách riêng", { v: Vol.m3Text(rc.l, sep()) }), rc.left && tr("chưa có bê tông trong {n} diện tường chưa tính được", { n: rc.left })].filter(Boolean).join(" · ");
+      $("tg-l-rc").hidden = !rc;
+      $("tg-rc").value = tg.set.rc || "";
+      $("tg-rc").disabled = lock || tg.set.locked;
       const mas = Core.masonry(tg.tags);
       const xay = $("tg-masonry");
       xay.hidden = !mas;
       if (mas) xay.textContent = [mas.done && tr("Tường xây: {v} m³, một mặt {a} m²", { v: Vol.m3Text(mas.l, sep()), a: Vol.m3Text(Math.round(mas.face / 1000), sep()) }), mas.left && tr("chưa tính {n} đoạn tường", { n: mas.left })].filter(Boolean).join(" · ");
       // Danh sách làm tròn từng tag, tổng thì gộp các tag cùng thuộc tính trước rồi mới làm tròn: lệch thì phải nói.
       const each = (brick) => tg.tags.filter((t) => (t.kind === "brick") === brick).map((t) => Vol.quantity(t)).reduce((s, q) => s + (q.state === "ok" ? Vol.litres(q.mm3) : 0), 0);
-      for (const [all, brick, box] of [[conc, false, vol], [mas, true, xay]]) if (all && each(brick) !== all.l) box.appendChild(el("span", "fr-note tg-wide", tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")));
+      for (const [all, brick, box] of [[conc, false, vol], [mas, true, xay]]) if (all && each(brick) + (all.rc || 0) !== all.l) box.appendChild(el("span", "fr-note tg-wide", tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")));
       renderFloors(conc);
       $("tg-all").disabled = lock || !tg.tags.length;
       $("tg-all").textContent = sel.length && sel.length === tg.tags.length ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả");
@@ -1200,7 +1216,7 @@
 
     /** Bê tông từng tầng, tổng của các dòng trong sheet "Bê tông theo tầng". */
     function renderFloors(conc) {
-      const f = conc && conc.done ? Vol.byFloor(tg.tags, tg.set.levels, conc.l, (t) => Core.tagKey(t.name)) : { rows: [] };
+      const f = conc && (conc.done || conc.rc) ? Vol.byFloor(tg.tags, tg.set.levels, conc.l, (t) => Core.tagKey(t.name)) : { rows: [] };
       const sums = new Map();
       for (const r of f.rows) sums.set(Core.floorText(r, tr), (sums.get(Core.floorText(r, tr)) || 0) + r.l);
       const box = $("tg-floors");
@@ -1444,7 +1460,7 @@
     /** Mọi thứ người nhận cần để truy lại con số m³. */
     function concreteInfo() {
       const c = Core.concrete(tg.tags);
-      if (!c) return [];
+      if (!c || !(c.done + c.left + c.off)) return [];
       const rule = {
         under: [tr("đến đáy sàn; chiều dày sàn khai theo từng tầng"), tr("phần đầu cọc ngàm vào đài; sàn và dầm, với cấu kiện nhập thẳng chiều cao")],
         beam: [tr("đến đáy dầm; chiều cao dầm khai theo từng tầng"), tr("phần đầu cọc ngàm vào đài; sàn và dầm, với cấu kiện nhập thẳng chiều cao")],
@@ -1468,13 +1484,14 @@
     /** Tường xây, rồi tỷ lệ và cao độ mà cả bê tông lẫn tường đều dựa vào. */
     function scaleInfo() {
       const mas = Core.masonry(tg.tags);
+      const rc = Core.embedded(tg.tags);
       if (!mas && !Core.concrete(tg.tags)) return [];
       return [
         ...(mas ? [
           [tr("Tường xây"), tr("đã tính {a} đoạn, chưa tính {b}, không tính {c}", { a: mas.done, b: mas.left, c: mas.off })],
           [tr("Tường xây"), tr("Tường xây: (tổng dài theo tim × cao đến đáy dầm hoặc sàn phía trên − cửa − lanh tô, bổ trụ, giằng) × dày; không cộng vào bê tông. Số lượng là số đoạn tường.")],
           [tr("Làm tròn"), tr("Khối lượng làm tròn từng dòng đến 0,001 m³ rồi cộng.") + " " + tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")],
-          [tr("Bê tông trong tường"), tr("Lanh tô, bổ trụ, giằng chỉ được trừ khỏi khối xây; chưa cộng vào tổng bê tông.")],
+          ...(rc && rc.l ? [[tr("Bê tông trong tường"), rc.sum ? tr("Lanh tô, bổ trụ, giằng đã trừ khỏi khối xây và cộng vào tổng bê tông: {v} m³.", { v: Vol.m3Text(rc.l, sep()) }) : tr("Lanh tô, bổ trụ, giằng đã trừ khỏi khối xây và tách riêng, không nằm trong tổng bê tông: {v} m³.", { v: Vol.m3Text(rc.l, sep()) })]] : []),
         ] : []),
         ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: place(s) }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
         ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.s == null ? "" : `; ${tr("sàn")} ${l.s} mm`) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
@@ -1515,6 +1532,7 @@
     }
     $("tg-levels-save").onclick = saveSettings;
     $("tg-doors-save").onclick = saveDoors;
+    $("tg-rc").onchange = saveRc;
     $("tg-scale-list").onclick = (e) => {
       const b = e.target.closest("button");
       const s = b && tg.scales.find((x) => x.id === (b.dataset.go || b.dataset.del));

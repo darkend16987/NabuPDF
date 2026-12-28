@@ -936,8 +936,8 @@
               "**Beam or slab above** is the part not built at the top of that wall: type `450` under a 450 deep beam, `120` under a 120 slab only, `0` if it touches neither. On one floor, a wall under a beam and a wall under a slab have different heights, so draw them as two walls. For parapets and low walls type the built height directly and leave this box empty."
             ),
             T(
-              "Cửa nhập như ở vách, dùng chung danh mục cửa. Lanh tô, bổ trụ, giằng nhập ở ô **Bê tông trong tường**: mã, rộng x cao nhìn trên mặt tường, số lượng, ví dụ `LT1 1300x100 x2; GT 5040x70 x1`. Phần này trừ khỏi khối xây, không tự cộng vào tổng bê tông.",
-              "Openings are entered as for concrete walls and share the same list. Enter lintels, piers and ties in **Concrete in the wall**: mark, width x height as seen on the wall face, count, for example `LT1 1300x100 x2; GT 5040x70 x1`. They are deducted from the masonry and are not added to total concrete."
+              "Cửa nhập như ở vách, dùng chung danh mục cửa. Lanh tô, bổ trụ, giằng nhập ở ô **Bê tông trong tường**: mã, rộng x cao nhìn trên mặt tường, số lượng, ví dụ `LT1 1300x100 x2; GT 5040x70 x1`. Phần này trừ khỏi khối xây. Bê tông của nó là một đầu mục riêng, có trang riêng trong Excel; dự án nào tính chung thì chọn **Cộng vào tổng bê tông** ở dưới các dòng tổng. Lựa chọn lưu theo từng file.",
+              "Openings are entered as for concrete walls and share the same list. Enter lintels, piers and ties in **Concrete in the wall**: mark, width x height as seen on the wall face, count, for example `LT1 1300x100 x2; GT 5040x70 x1`. They are deducted from the masonry. Their concrete is a separate item with its own Excel sheet; if the project counts it together, choose **Add to total concrete** below the totals. The choice is saved per file."
             ),
             T(
               "Bản vẽ còn lớp CAD thì lúc vẽ có ô **Chỉ bắt nét của lớp**: chọn lớp tường (ví dụ `KT-Tuong`) để con trỏ không bắt nhầm nét gạch chéo hay đường kích thước. Mỗi loại cấu kiện nhớ lớp đã chọn lần trước. Bản vẽ không còn lớp thì không có ô này.",

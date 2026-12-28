@@ -788,7 +788,12 @@
         <div class="tk-list tg-list" id="tg-rows"></div>
         <p class="tk-total" id="tg-total" hidden></p>
         <p class="tk-total tg-concrete" id="tg-concrete" hidden></p>
+        <p class="tk-total tg-concrete" id="tg-lintel" hidden></p>
         <p class="tk-total tg-concrete" id="tg-masonry" hidden></p>
+        <label id="tg-l-rc" class="tg-line" hidden title="Tùy dự án: trộn tại chỗ hay đúc sẵn thì thường là đầu mục riêng">Bê tông lanh tô, bổ trụ, giằng <select id="tg-rc">
+          <option value="">Tách riêng</option>
+          <option value="sum">Cộng vào tổng bê tông</option>
+        </select></label>
         <details class="tk-review tg-box" id="tg-floors" hidden>
           <summary id="tg-floors-title"></summary>
           <div class="tk-list" id="tg-floors-list"></div>
@@ -904,7 +909,7 @@
               <label id="tg-l-z0">Từ cao độ (m) <input type="text" id="tg-z0" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-dr" class="tg-wide" title="Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng"><span id="tg-dr-wall">Cửa trên vách này</span><span id="tg-dr-brick" hidden>Cửa trên tường này</span> <input type="text" id="tg-dr" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
-              <label id="tg-l-cn" class="tg-wide" title="Lanh tô, bổ trụ, giằng: mã, rộng x cao nhìn trên mặt tường và số lượng. Phần này trừ khỏi khối xây, không cộng vào tổng bê tông">Bê tông trong tường <input type="text" id="tg-cn" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
+              <label id="tg-l-cn" class="tg-wide" title="Lanh tô, bổ trụ, giằng: mã, rộng x cao nhìn trên mặt tường và số lượng. Phần này trừ khỏi khối xây; tách riêng hay cộng vào tổng bê tông thì chọn ở dưới các dòng tổng">Bê tông trong tường <input type="text" id="tg-cn" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
             </div>
             <p class="fr-note" id="tg-vol"></p>
           </details>

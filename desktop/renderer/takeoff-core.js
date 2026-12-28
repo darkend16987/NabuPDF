@@ -715,7 +715,7 @@
       if (!rows.has(k)) {
         rows.set(k, {
           kind: t.kind || "", key: tagKey(t.name), name: t.name, size: normSize(t.size), cat: text(t.cat), floor: text(t.floor), zone: text(t.zone), mat: text(t.mat), note: text(t.note),
-          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", th: t.th || "", len: 0, holes: 0, conc: 0, face: 0, h: q.h, cut: q.cut, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, mm3: 0n,
+          count: 0, sched: 0, pages: new Set(), state: q.state, why: q.why, calc: t.calc || "", sec: t.sec || "", unit: t.unit || "", th: t.th || "", len: 0, holes: 0, conc: 0, face: 0, h: q.h, cut: q.cut, z0: q.z0, z1: q.z1, area: q.area == null ? null : 0n, rc: 0, mm3: 0n,
         });
       }
       const r = rows.get(k);
@@ -728,6 +728,7 @@
         r.holes += q.holes || 0;
         r.conc += q.conc || 0;
         r.face += q.face || 0;
+        r.rc += t.rc === "sum" ? rcOf(t) : 0;
         if (q.area != null) r.area += q.area;
       }
       if (dash(t.name) > dash(r.name)) r.name = t.name;
@@ -737,11 +738,31 @@
       .sort((a, b) => byCode(a.cat, b.cat) || byCode(a.floor, b.floor) || byCode(a.key, b.key) || byCode(a.size, b.size) || byCode(a.zone, b.zone));
   }
 
-  /** Tổng bê tông = tổng các dòng đã làm tròn. done + left + off = tổng số cấu kiện. null nếu chưa tag nào được yêu cầu tính. */
+  /** Lanh tô, bổ trụ, giằng của một diện tường: [{ name, w, h, n, l }], `l` là phần nghìn m³ đã làm tròn của từng mã. */
+  const rcItems = (t) => Wall.concOf(t).map((c) => ({ ...c, l: Vol.litres(BigInt(c.w * c.h * c.n) * BigInt(t.th || 0)) }));
+  const rcOf = (t) => rcItems(t).reduce((s, c) => s + c.l, 0);
+
+  /**
+   * Bê tông lanh tô, bổ trụ, giằng của mọi tường (BI-163): { l, n, left, sum }. `left` là số diện tường có ghi mà tường chưa tính được, `sum` là
+   * file này cộng nó vào tổng bê tông. null nếu không tường nào ghi. Là đầu mục riêng: tổng bê tông không gồm nó trừ khi `sum`.
+   */
+  function embedded(tags) {
+    const own = tags.filter((t) => Wall.concOf(t).length).map((t) => [t, Vol.quantity(t).state]).filter(([, s]) => s !== "off");
+    if (!own.length) return null;
+    const done = own.filter(([, s]) => s === "ok").map(([t]) => t);
+    return { l: done.reduce((s, t) => s + rcOf(t), 0), n: done.reduce((s, t) => s + rcItems(t).reduce((k, c) => k + c.n, 0), 0), left: own.length - done.length, sum: own[0][0].rc === "sum" };
+  }
+
+  /**
+   * Tổng bê tông = tổng các dòng đã làm tròn. done + left + off = tổng số cấu kiện. null nếu chưa tag nào được yêu cầu tính. File chọn cộng bê
+   * tông trong tường thì `l` gồm nó và có thêm `rc` = phần đó; các số đếm vẫn chỉ kể cấu kiện bê tông.
+   */
   function concrete(tags) {
+    const inWall = embedded(tags);
+    const rc = inWall && inWall.sum && inWall.l ? inWall.l : 0;
     tags = tags.filter((t) => t.kind !== "brick");
-    if (!Vol.asked(tags)) return null;
-    const out = { l: 0, done: 0, left: 0, off: 0 };
+    if (!Vol.asked(tags)) return rc ? { l: rc, done: 0, left: 0, off: 0, rc } : null;
+    const out = { l: rc, done: 0, left: 0, off: 0, ...(rc ? { rc } : null) };
     for (const r of summary(tags)) {
       out.l += r.l || 0;
       out[r.state === "ok" ? "done" : r.state === "no" ? "left" : "off"] += r.count;
@@ -844,10 +865,10 @@
     ].filter(([f]) => f === "name" || rows.some((r) => r[f]));
     const pages = [...new Set(mine.map((x) => x.page))].sort((a, b) => a - b);
     // Bê tông và khối xây là hai cột, hai tổng: không có ô nào cộng chung.
-    const cell = (r, own) => (!own ? "" : r.state === "ok" ? Vol.m3Text(r.l, sep) : r.state === "off" ? "–" : t("chưa tính"));
-    const vol = (r) => [explain(r, t, sep), ...(sum ? [cell(r, r.kind !== "brick")] : []), ...(mas ? [cell(r, r.kind === "brick")] : [])];
+    const cell = (r, own) => (!own ? (r.rc && own === false ? Vol.m3Text(r.rc, sep) : "") : r.state === "ok" ? Vol.m3Text(r.l, sep) : r.state === "off" ? "–" : t("chưa tính"));
+    const vol = (r) => [explain(r, t, sep), ...(sum ? [cell(r, r.kind !== "brick")] : []), ...(mas ? [cell(r, r.kind === "brick" ? true : null)] : [])];
     const ask = sum || mas;
-    const foot = (s) => (s.done ? Vol.m3Text(s.l, sep) : t("chưa tính"));
+    const foot = (s) => (s.done || s.rc ? Vol.m3Text(s.l, sep) : t("chưa tính"));
     const notes = [];
     if (ask) {
       if (sum && sum.left) notes.push(t("Chưa tính bê tông cho {n} cấu kiện.", { n: sum.left }));
@@ -876,6 +897,9 @@
   /** "3", hoặc "3, vùng 1" khi tỷ lệ là của một vùng: đứng sau chữ "trang". */
   const scaleName = (page, n, t) => (n ? t("{p}, vùng {n}", { p: page, n }) : page); // giữ nguyên kiểu số: nó nằm trong chữ ký của bảng đã đặt
 
+  const RC_SUM = "Tổng bê tông gồm {v} m³ lanh tô, bổ trụ, giằng trong tường xây.";
+  const RC_APART = "Bê tông lanh tô, bổ trụ, giằng trong tường xây: {v} m³, tách riêng, không nằm trong tổng bê tông.";
+
   /** Quy tắc chiều cao và các trang có đoạn kiểm lệch, chỉ kể những trang mà số m³ dựa vào. */
   function noteText(tags, note, t, sep) {
     const out = [];
@@ -889,6 +913,9 @@
     if (walls.some((x) => x.z0 && x.z1)) out.push(note.rule === "slab" ? t("Bê tông vách tính đến mặt sàn.") : t("Bê tông vách tính đến đáy sàn: đã trừ chiều dày sàn ở từng tầng."));
     const bricks = tags.filter((x) => x.kind === "brick" && Vol.quantity(x).state === "ok");
     if (bricks.length) out.push(t("Tường xây: (tổng dài theo tim × cao đến đáy dầm hoặc sàn phía trên − cửa − lanh tô, bổ trụ, giằng) × dày; không cộng vào bê tông. Số lượng là số đoạn tường."));
+    const rc = embedded(tags);
+    if (rc && rc.l) out.push(t(rc.sum ? RC_SUM : RC_APART, { v: Vol.m3Text(rc.l, sep) }));
+    if (rc && rc.left) out.push(t("Chưa có bê tông lanh tô, bổ trụ, giằng của {n} diện tường chưa tính được.", { n: rc.left }));
     if (lostJoint(tags, note.rule)) out.push(t("Cột tính đến đáy dầm thì dầm phải đo suốt qua cột. Dầm đo thông thủy là sót bê tông ở nút cột–dầm."));
     if (slabs.length && doubleSlab(tags, note.rule)) out.push(walls.length ? t("Cột, vách tính đến mặt sàn mà sàn tính đủ diện tích: phần cột, vách trong chiều dày sàn bị tính hai lần.") : t("Cột tính đến mặt sàn mà sàn tính đủ diện tích: phần cột trong chiều dày sàn bị tính hai lần."));
     const typed = walls.filter((x) => !(x.z0 && x.z1));
@@ -930,7 +957,7 @@
     const ask = all || mas;
     const m = (v) => (v == null ? null : v / 1000);
     const m2 = (v) => (v == null ? null : Number(v) / 1e6);
-    const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), ...(all ? [r.kind === "brick" ? null : m(r.l)] : []), ...(mas ? [r.kind === "brick" ? m(r.l) : null] : []), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? (r.kind === "brick" ? t("không tính") : all ? t("không tính bê tông") : "") : ""];
+    const vol = (r) => [r.state === "ok" ? explain(r, t, o.sep || ".", true) : "", m2(r.area), m(r.z0), m(r.z1), m(r.h), ...(all ? [r.kind === "brick" ? m(r.rc || null) : m(r.l)] : []), ...(mas ? [r.kind === "brick" ? m(r.l) : null] : []), r.state === "no" ? whyText(r.why, t) : r.state === "off" ? (r.kind === "brick" ? t("không tính") : all ? t("không tính bê tông") : "") : ""];
     const sum = summary(tags).map((r) => [r.name, r.cat, r.size, r.floor, r.zone, r.mat, r.note, pageText(r.pages), r.count, r.sched, r.sched == null ? null : r.count - r.sched, ...(ask ? vol(r) : [])]);
     const detail = [];
     const zones = all && tags.some((g) => g.pts.some((p) => p.z > 0));
@@ -989,6 +1016,14 @@
         rows: brickKinds(brick, o.levels || []), sum_cols: [3, 4, 5], sum_label: t("Tổng"),
       });
     }
+    const rcs = rcRows(tags);
+    if (rcs.length) {
+      out.push({
+        name: t("Lanh tô, bổ trụ, giằng"),
+        header: [t("Mã"), t("Rộng trên mặt tường (mm)"), t("Cao trên mặt tường (mm)"), t("Dày (mm)"), t("Mã tường"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Số lượng"), t("Bê tông (m³)")],
+        rows: rcs, sum_cols: [8, 9], sum_label: t("Tổng"),
+      });
+    }
     const door = doorRows(tags, o.doors);
     const mixed = tags.some((x) => x.kind === "brick" && Wall.doorsOf(x).length);
     if (door.length) {
@@ -998,7 +1033,7 @@
         rows: mixed ? door : door.map((r) => r.slice(0, 10)), sum_cols: mixed ? [7, 8, 9, 10] : [7, 8, 9], sum_label: t("Tổng"),
       });
     }
-    if (all && all.done) {
+    if (all && (all.done || all.rc)) {
       const f = Vol.byFloor(tags, o.levels || [], all.l, (x) => tagKey(x.name));
       const rows = f.rows.map((r) => [floorText(r, t), r.name, r.size || r.sec, r.n, m(r.l)]);
       if (f.diff) rows.push([t("Chênh do làm tròn"), "", "", null, m(f.diff)]);
@@ -1059,9 +1094,15 @@
       const q = Vol.quantity(g);
       const head = [g.name, text(g.mat), text(g.zone), text(g.floor), g.page, g.pts.length];
       if (q.state !== "ok") return [...head, "", ...Array(10).fill(null), q.state === "no" ? whyText(q.why, t) : t("không tính")];
-      return [...head, spans(g, sep).join(" + "), q.len / 1000, g.th / 1000, q.h / 1000, m2(q.gross), m2(q.holes), m2(q.conc), m2(q.face), m2(2 * q.face), Vol.litres(q.mm3) / 1000, Vol.litres(BigInt(q.conc) * BigInt(g.th)) / 1000, ""];
+      return [...head, spans(g, sep).join(" + "), q.len / 1000, g.th / 1000, q.h / 1000, m2(q.gross), m2(q.holes), m2(q.conc), m2(q.face), m2(2 * q.face), Vol.litres(q.mm3) / 1000, rcOf(g) / 1000, ""];
     });
   }
+
+  /** Mỗi mã lanh tô, bổ trụ, giằng trên mỗi diện tường một dòng, như phần LANH TÔ của bảng bóc tay. Tường chưa tính được thì để trống m³. */
+  const rcRows = (tags) => tags.flatMap((g) => {
+    const { state } = Vol.quantity(g);
+    return state === "off" ? [] : rcItems(g).map((c) => [c.name, c.w, c.h, Number(g.th) || null, g.name, text(g.zone), text(g.floor), g.page, c.n, state === "ok" ? c.l / 1000 : null]);
+  }).sort((a, b) => byCode(a[0], b[0]) || a[1] - b[1] || a[2] - b[2]);
 
   /** Cộng các dòng của brickRows() theo loại gạch, bề dày, tầng: đúng cách tách đầu mục dự toán. Cộng số ĐÃ làm tròn nên khớp với trang kia. */
   function brickKinds(rows, levels) {
@@ -1137,7 +1178,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, embedded, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

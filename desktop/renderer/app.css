@@ -1116,6 +1116,8 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
   border: 1px solid var(--line); background: var(--bg-3); color: var(--fg);
 }
 .tg-box textarea:disabled, .tg-box select:disabled, .tg-form select:disabled { opacity: 0.55; }
+.tg-line { display: block; font-size: 12px; }
+.tg-line select { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-3); color: var(--fg); }
 #tg-scale-list .tg-go { white-space: normal; font-size: 12px; }
 .tg-box textarea { resize: vertical; }
 .tg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-items: end; }

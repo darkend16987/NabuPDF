@@ -15,6 +15,7 @@
 //   X4  đè tường khác thì từ chối; lấn vách bê tông thì nhận và nhắc
 //   X5  đổi "phía trên", gõ sai thì nói đúng câu của tường; vẽ thêm đoạn; trang xoay
 //   X7  trang có lớp CAD: gạch chéo chạm dày trên mép tường; chọn lớp tường thì bắt trúng góc, mặc định vẫn bắt mọi nét
+//   X8  bê tông lanh tô, bổ trụ, giằng: tách riêng hay cộng vào tổng (BI-163)
 //   X6  bảng trên PDF, Excel, lưu, mở lại; tiếng Anh sạch
 //
 // Chạy:  cd desktop ; node e2e/takeoff-brick.e2e.js     (hoặc: npm run e2e -- takeoff-brick)
@@ -209,6 +210,20 @@ async function fixture() {
     expect((await mas()) === 2447 && (await total()) === 2784 && /− cửa 3,510 m² − bê tông trong tường 1,2428 m²\) × 0,22 m = 2,447 m³/.test(await text("tg-vol")), `X2 trừ lanh tô, bổ trụ, giằng: ${await text("tg-vol")}`);
     expect((await page.eval(`document.getElementById("tg-cn").value`)) === "LT 1300x100 x2; BT 200x3150 x1; GT 5040x70 x1", "X2 hiện lại dạng chuẩn");
     if (shot) await page.screenshot(path.join(shot, "brick-form.png"));
+
+    // ---- X8: bê tông lanh tô, bổ trụ, giằng tách riêng (mặc định) hay cộng vào tổng. 0,057 + 0,139 + 0,078 = 0,274
+    const shown = (id) => page.eval(`document.getElementById(${J(id)}).getClientRects().length > 0`);
+    const pickRc = async (v) => { await page.eval(`(() => { const s = document.getElementById("tg-rc"); s.value = ${J(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); await quiet(); };
+    expect((await text("tg-lintel")) === "Bê tông lanh tô, bổ trụ, giằng: 0,274 m³, tách riêng" && (await shown("tg-lintel")) && (await shown("tg-l-rc")) && /^Bê tông: 2,784 m³$/.test(await text("tg-concrete")), `X8 mặc định tách riêng: ${await text("tg-lintel")} | ${await text("tg-concrete")}`);
+    const deep = await depth();
+    await page.clearToast();
+    await pickRc("sum");
+    expect(/^Bê tông: 3,058 m³ · gồm 0,274 m³ lanh tô, bổ trụ, giằng$/.test(await text("tg-concrete")) && !(await shown("tg-lintel")) && (await total()) === 3058 && (await mas()) === 2447 && (await depth()) === deep + 1, `X8 cộng vào tổng: ${await text("tg-concrete")}`);
+    expect(/nay nằm trong tổng/.test(await toast()), "X8 báo đã đổi");
+    if (shot) await page.screenshot(path.join(shot, "brick-rc.png"));
+    await ctrlZ();
+    await quiet();
+    expect((await total()) === 2784 && (await page.eval(`document.getElementById("tg-rc").value`)) === "" && (await shown("tg-lintel")), "X8 Ctrl+Z trả về tách riêng, ô chọn theo đúng file");
     await page.clearToast();
     await field("tg-sl", "12");
     await apply();
@@ -300,7 +315,7 @@ async function fixture() {
     await sleep(300);
     const py = path.join(__dirname, "..", "..", ".venv", "Scripts", "python.exe");
     const [tx, kinds, sum, door] = JSON.parse(execFileSync(py, ["-X", "utf8", "-c", "import sys,json,openpyxl;w=openpyxl.load_workbook(sys.argv[1]);print(json.dumps([[[c.value for c in r] for r in w[n].iter_rows()] for n in ('Tường xây','Tường theo loại','Tổng hợp','Cửa')]))", xlsx], { encoding: "utf8" }));
-    const want = [["T220", "Gạch đặc", "Trục D", "Tầng 1", 1, 1, "5,040", 5.04, 0.22, 3.15, 15.876, 3.51, 1.243, 11.123, 22.246, 2.447, 0.273], ["T221", "Gạch đặc", "Trục D", "Tầng 1", 2, 1, "3,310", 3.31, 0.22, 3.48, 11.519, 0, 0, 11.519, 23.038, 2.534, 0]];
+    const want = [["T220", "Gạch đặc", "Trục D", "Tầng 1", 1, 1, "5,040", 5.04, 0.22, 3.15, 15.876, 3.51, 1.243, 11.123, 22.246, 2.447, 0.274], ["T221", "Gạch đặc", "Trục D", "Tầng 1", 2, 1, "3,310", 3.31, 0.22, 3.48, 11.519, 0, 0, 11.519, 23.038, 2.534, 0]];
     expect(J(tx.slice(1, -1).map((r) => J(r.slice(0, 17))).sort()) === J(want.map(J).sort()), `X6 Excel trang Tường xây: ${J(tx.slice(1))}`);
     expect(J(kinds.slice(1, -1)) === J([["Gạch đặc", 0.22, "Tầng 1", 8.35, 22.642, 4.981]]), `X6 Excel trang Tường theo loại: ${J(kinds.slice(1))}`);
     const col = (h) => sum[0].indexOf(h);

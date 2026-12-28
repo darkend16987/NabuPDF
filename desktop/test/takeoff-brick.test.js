@@ -83,7 +83,7 @@ const book = C.tagExportTables([...mix, brick([P("0,0 5040,0")], { ...full, name
 const sheet = (n) => book.find((s) => s.name === n);
 check("D1 trang Tường xây", sheet("Tường xây").rows, [
   ["T220", "Gạch đặc", "", "Tầng 1", 1, 1, "5,000", 5, 0.22, 3, 15, 0, 0, 15, 30, 3.3, 0, ""],
-  ["T1", "gạch đặc", "Trục D", "Tầng 1", 2, 1, "5,040", 5.04, 0.22, 3.15, 15.876, 3.51, 1.243, 11.123, 22.246, 2.447, 0.273, ""],
+  ["T1", "gạch đặc", "Trục D", "Tầng 1", 2, 1, "5,040", 5.04, 0.22, 3.15, 15.876, 3.51, 1.243, 11.123, 22.246, 2.447, 0.274, ""], // 0,057 + 0,139 + 0,078: cộng các dòng đã làm tròn của trang "Lanh tô, bổ trụ, giằng"
   ["T9", "", "", "Tầng 1", 1, 1, "", ...Array(10).fill(null), "chưa nhập bề dày"],
 ]);
 check("D2 cộng theo loại gạch, bề dày, tầng; khớp với trang trên", sheet("Tường theo loại").rows, [["Gạch đặc", 0.22, "Tầng 1", 10.04, 26.123, 5.747]]);
@@ -96,6 +96,30 @@ check("D4 trang Tổng hợp: bê tông và khối xây ở hai cột, cả hai 
 check("D5 trang Cửa: khối xây trừ ở cột riêng", [sheet("Cửa").header.slice(-2), sheet("Cửa").rows.map((r) => [r[0], r[3], ...r.slice(7)])], [["Bê tông trừ (m³)", "Khối xây trừ (m³)"], [["D2", "T1", 1, 2.43, null, 0.535], ["S2", "T1", 1, 1.08, null, 0.238]]]);
 const old = C.tagExportTables([col(), wall([P("0,9000 5000,9000")], { doors: "D1 900x2200 x1" })], { t: same, sep: ",", levels: [], doors: [] });
 check("D6 file không có tường xây thì mọi trang như cũ", [old.map((s) => s.name), old[0].header.slice(-2), old[0].sum_cols, old.find((s) => s.name === "Cửa").header.slice(-1), old.find((s) => s.name === "Cửa").rows[0].length], [["Tổng hợp", "Chi tiết", "Vách", "Cửa", "Bê tông theo tầng", "Ghi chú"], ["Bê tông (m³)", "Chưa tính vì"], [8, 16], ["Bê tông trừ (m³)"], 10]);
+
+// ---- G. bê tông lanh tô, bổ trụ, giằng: tách riêng hay cộng vào tổng (BI-163) --------------------------------------------------
+// T1: LT 1,3×0,1×0,22×2 = 0,0572 → 0,057; BT 0,2×3,15×0,22 = 0,1386 → 0,139; GT 5,04×0,07×0,22 = 0,0776 → 0,078. Cộng 0,274.
+const t1 = (o) => brick([P("0,0 5040,0")], { ...full, name: "T1", ...o });
+const sumUp = (tags) => tags.map((t) => (t.kind === "brick" ? { ...t, rc: "sum" } : t));
+const with1 = [...mix, t1()];
+check("G1 tách riêng: tổng bê tông y như cũ, có đầu mục riêng", [C.concrete(with1), C.embedded(with1)], [{ l: 3480, done: 2, left: 0, off: 0 }, { l: 274, n: 4, left: 0, sum: false }]);
+check("G2 cộng vào tổng: 3,480 + 0,274; khối xây không đổi", [C.concrete(sumUp(with1)), C.masonry(sumUp(with1)).l, C.masonry(with1).l], [{ l: 3754, done: 2, left: 0, off: 0, rc: 274 }, 5747, 5747]);
+check("G3 file chỉ có tường: tách riêng thì không có tổng bê tông, cộng thì tổng là chính nó", [C.concrete([t1()]), C.concrete(sumUp([t1()]))], [null, { l: 274, done: 0, left: 0, off: 0, rc: 274 }]);
+check("G4 tường chưa tính được: không có số, và nói thiếu mấy diện; người dùng bảo không tính thì thôi; không ghi gì thì không có đầu mục", [C.embedded([t1({ th: "" })]), C.concrete(sumUp([col(), t1({ th: "" })])), C.embedded([t1({ calc: "none" })]), C.embedded([bk])], [{ l: 0, n: 0, left: 1, sum: false }, { l: 480, done: 1, left: 0, off: 0 }, null, null]);
+const book2 = (tags) => { const b = C.tagExportTables(tags, { t: same, sep: ",", levels: lv, doors: [] }); return (n) => b.find((s) => s.name === n); };
+const [apart, joined] = [book2(with1), book2(sumUp(with1))];
+check("G5 trang riêng, mỗi mã một dòng, giống nhau ở cả hai cách", [apart("Lanh tô, bổ trụ, giằng").rows, joined("Lanh tô, bổ trụ, giằng").rows.length], [[["BT", 200, 3150, 220, "T1", "", "Tầng 1", 1, 1, 0.139], ["GT", 5040, 70, 220, "T1", "", "Tầng 1", 1, 1, 0.078], ["LT", 1300, 100, 220, "T1", "", "Tầng 1", 1, 2, 0.057]], 3]);
+const colSum = (s, h) => Math.round(s.rows.reduce((k, r) => k + (r[s.header.indexOf(h)] || 0), 0) * 1000);
+check("G6 cột Bê tông ở trang Tổng hợp cộng ra đúng tổng, cả hai cách", [colSum(apart("Tổng hợp"), "Bê tông (m³)"), colSum(joined("Tổng hợp"), "Bê tông (m³)"), colSum(joined("Tổng hợp"), "Khối xây (m³)")], [3480, 3754, 5747]);
+check("G7 theo tầng: cộng thì lanh tô nằm ở tầng của chân tường, không rơi vào dòng chênh làm tròn", [apart("Bê tông theo tầng").rows.map((r) => [r[0], r[1], r[4]]), joined("Bê tông theo tầng").rows], [[["Tầng 1", "C1", 0.48], ["Tầng 1", "V1", 3]], [["Tầng 1", "BT", "200x3150x220", 1, 0.139], ["Tầng 1", "C1", "400x400", 1, 0.48], ["Tầng 1", "GT", "5040x70x220", 1, 0.078], ["Tầng 1", "LT", "1300x100x220", 2, 0.057], ["Tầng 1", "V1", "200", 1, 3]]]);
+const up = (o, lvls) => { const f = V.byFloor(sumUp([t1({ conc: "GT 5040x70 x1", ...o })]), lvls || lv, 78, (t) => t.name); return [f.rows.map((r) => [r.floor, r.below, r.l]), f.diff]; };
+check("G8 tầng lấy theo cao độ chân tường; dưới tầng thấp nhất; không cao độ thì theo ô Tầng", [up({ z0: "3.600", z1: "7.200" }), up({ z0: "-1.000", z1: "3.600" }), up({ z0: "", z1: "", h: "3600", floor: "TẦNG 2" }), up({ floor: "" }, [])], [[[["Tầng 2", false, 78]], 0], [[["Tầng 1", true, 78]], 0], [[["Tầng 2", false, 78]], 0], [[["", false, 78]], 0]]);
+const tb2 = (tags) => C.drawingTable(tags, 1, "all", (s, p) => same(s, p), { sep: ",", note: { rule: "under", dev: [] } });
+const [ta, ts] = [tb2(with1), tb2(sumUp(with1))];
+const conc3 = (b) => b.rows.map((r) => r[b.header.indexOf("Bê tông (m³)")]);
+check("G9 bảng trên bản vẽ: cột bê tông cộng ra chân bảng ở cả hai cách, và có dòng nói lanh tô ở đâu", [conc3(ta), ta.foot.slice(-2), conc3(ts), ts.foot.slice(-2), [ta, ts].map((b) => b.notes.filter((s) => /lanh tô, bổ trụ, giằng (trong|của)/.test(s)))], [["0,480", "", "", "3,000"], ["3,480", "5,747"], ["0,480", "0,274", "", "3,000"], ["3,754", "5,747"], [["Bê tông lanh tô, bổ trụ, giằng trong tường xây: 0,274 m³, tách riêng, không nằm trong tổng bê tông."], ["Tổng bê tông gồm 0,274 m³ lanh tô, bổ trụ, giằng trong tường xây."]]]);
+check("G10 đổi cách thì bảng đã đặt bị coi là cũ; file không có lanh tô thì không", [ta.sig === ts.sig, tb2(mix).sig === tb2(sumUp(mix)).sig], [false, true]);
+check("G11 bảng chỉ có tường: tách riêng không mọc cột bê tông; cộng thì có và ra số", [tb2([t1()]).header.slice(-2), tb2(sumUp([t1()])).header.slice(-2), tb2(sumUp([t1()])).foot.slice(-2)], [["Cách tính", "Khối xây (m³)"], ["Bê tông (m³)", "Khối xây (m³)"], ["0,274", "2,447"]]);
 
 // ---- E. sửa, gộp --------------------------------------------------------------------------------------------------------------
 const id = (tags) => tags.map((t, i) => ({ ...t, id: "t" + i }));
@@ -151,6 +175,20 @@ check("E10 bảng tầng đổi dầm sau khi vẽ thì nhắc; đúng dầm, đ
   await S.writeTag(doc, null, brick([P("0,3000 5000,3000")], { h: "", z0: "0.000", z1: "7.200", s: "450" }), null, new Map());
   const got = S.read(await PDFDocument.load(await doc.save())).tags;
   check("F2 chuỗi bê tông dài không bị cắt; quy tắc cột 'đến mặt sàn' không đụng tới tường; nhắc tầng ở giữa", [got[0].conc === many, V.quantity({ ...got[1], k: K }).h, got[1].hints], [true, 6750, [{ what: "floor", name: "Tầng 2" }]]);
+
+  // Lựa chọn nằm ở cấp file: ghi, đọc lại, đi theo khi tách trang; giá trị lạ (bản mới hơn) thì khóa chứ không đoán.
+  const set = async (s, hurt) => {
+    const d = await PDFDocument.create();
+    d.addPage([700, 500]);
+    await S.writeTag(d, null, brick([P("0,0 5040,0")], { ...full, pts: [P("1000,1000 6040,1000")] }), null, new Map());
+    S.writeSettings(d, s);
+    if (hurt) d.catalog.set(S.KEY, PDFHexString.fromText(JSON.stringify({ v: 1, t: "set", levels: [], rule: "under", rc: "khac" })));
+    const out = await PDFDocument.create();
+    S.copySettings(d, out);
+    const r = S.read(await PDFDocument.load(await d.save()));
+    return [r.set.rc || "", r.set.locked, r.tags[0].rc || "", !!d.catalog.get(S.KEY), S.read(out).set.rc || ""];
+  };
+  check("G12 ghi và đọc lại lựa chọn", [await set({ levels: [], rule: "under", rc: "sum" }), await set({ levels: [], rule: "under" }), await set({ levels: [], rule: "under" }, true)], [["sum", false, "sum", true, "sum"], ["", false, "", false, ""], ["", true, "", true, ""]]);
 
   console.log(`takeoff-brick: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

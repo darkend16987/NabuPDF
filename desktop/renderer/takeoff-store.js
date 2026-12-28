@@ -186,28 +186,29 @@
     if (set.rule !== "slab") for (const t of tags) Object.assign(t, { levels: set.levels, rule: set.rule }); // quantity() dựa vào đây để trừ sàn hoặc dầm
     Line.check(tags); // sau khi đã có tỷ lệ và quy tắc
     Wall.check(tags, set.levels);
+    if (set.rc) for (const t of tags) if (t.kind === "brick") t.rc = set.rc; // Core.concrete() dựa vào đây
     return { tags, tables, scales, set, unread };
   }
 
   const RULES = ["under", "beam", "slab"];
 
-  /** { levels: [{ name, z, s?, d? }] mm, rule, doors: [{ name, w, h }] danh mục cửa (chỉ để gõ nhanh, xem takeoff-wall.js) }: cột tính đến đáy sàn ("under"), đáy dầm hay mặt sàn ("slab"); chưa ghi gì là "under" (chủ dự án chốt 2026-12-24). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
+  /** { levels: [{ name, z, s?, d? }] mm, rule, doors: [{ name, w, h }] danh mục cửa (chỉ để gõ nhanh, xem takeoff-wall.js) }, rc?: "sum" là cộng lanh tô, bổ trụ, giằng vào tổng bê tông, không có là tách riêng (BI-163): cột tính đến đáy sàn ("under"), đáy dầm hay mặt sàn ("slab"); chưa ghi gì là "under" (chủ dự án chốt 2026-12-24). `locked`: có dữ liệu mà không đọc được (hỏng, hoặc bản Nabu mới hơn) — không viết đè. */
   function readSettings(doc) {
     const out = { levels: [], rule: RULES[0], locked: false };
     if (!doc.catalog.get(KEY)) return out;
     const d = payload(doc, doc.catalog);
-    const good = d && d.v === VERSION && RULES.includes(d.rule) && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z)) && (d.doors == null || Wall.okCatalogue(d.doors));
+    const good = d && d.v === VERSION && RULES.includes(d.rule) && Array.isArray(d.levels) && d.levels.every((l) => l && str(l.name) && Number.isInteger(l.z)) && (d.doors == null || Wall.okCatalogue(d.doors)) && (d.rc == null || d.rc === "sum");
     const levels = good && d.levels.map((l) => ({ name: str(l.name), z: l.z, ...(l.s == null ? null : { s: l.s }), ...(l.d == null ? null : { d: l.d }) })).sort((a, b) => a.z - b.z);
     if (!good || !levels.every((_, i) => Vol.fits(levels, i))) return { ...out, locked: true };
-    return { levels, rule: d.rule, ...(d.doors ? { doors: d.doors } : null), locked: false };
+    return { levels, rule: d.rule, ...(d.doors ? { doors: d.doors } : null), ...(d.rc ? { rc: d.rc } : null), locked: false };
   }
 
   // ---- ghi ----------------------------------------------------------------------
 
   function writeSettings(doc, set) {
     const doors = set.doors || [];
-    if (!set.levels.length && set.rule === RULES[0] && !doors.length) doc.catalog.delete(KEY);
-    else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule, ...(doors.length ? { doors } : null) })));
+    if (!set.levels.length && set.rule === RULES[0] && !doors.length && !set.rc) doc.catalog.delete(KEY);
+    else doc.catalog.set(KEY, PDFHexString.fromText(JSON.stringify({ v: VERSION, t: "set", levels: set.levels, rule: set.rule, ...(doors.length ? { doors } : null), ...(set.rc ? { rc: set.rc } : null) })));
   }
 
   /** Chép cao độ tầng và quy tắc chiều cao sang tài liệu dựng mới (bôi đen, tách trang): copyPages() không mang theo catalog. */

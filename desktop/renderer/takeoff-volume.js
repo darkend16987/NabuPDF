@@ -345,7 +345,7 @@
    * Chia theo tầng. levels = [{ name, z }] (z là mm, tăng dần): tầng i đi từ z của nó tới z của tầng kế. Cột chạy qua nhiều
    * tầng được cắt ở từng cao độ. Tag không có cao độ, hoặc file chưa khai cao độ tầng, thì vào tầng ghi ở ô Tầng.
    * Trả { rows: [{ floor, below, name, size, sec, n, l }], diff }: `n` là số cấu kiện CÒN MẶT ở tầng đó, `l` là phần nghìn
-   * m³. Vách có cửa mà chạy qua nhiều tầng thì không biết cửa nào ở tầng nào: để nguyên một dòng "tầng đầu – tầng cuối". `diff` là phần chênh với `total` do làm tròn (phải in ra, không giấu).
+   * m³. Tường xây có `rc` = "sum" thì lanh tô, bổ trụ, giằng của nó vào tầng mà chân tường đứng. Vách có cửa mà chạy qua nhiều tầng thì không biết cửa nào ở tầng nào: để nguyên một dòng "tầng đầu – tầng cuối". `diff` là phần chênh với `total` do làm tròn (phải in ra, không giấu).
    */
   function byFloor(tags, levels, total, keyOf) {
     const rows = new Map();
@@ -360,10 +360,17 @@
     };
     for (const t of tags) {
       const q = quantity(t);
-      if (q.state !== "ok" || t.kind === "brick") continue; // khối xây không phải bê tông
+      const brick = t.kind === "brick"; // khối xây không phải bê tông, chỉ lanh tô, bổ trụ, giằng trong nó
+      if (q.state !== "ok" || (brick && t.rc !== "sum")) continue;
+      const each = brick ? Wall.concOf(t).map((c) => [{ kind: "rc", name: c.name, size: `${c.w}x${c.h}x${t.th}` }, c.n, BigInt(c.w * c.h * c.n) * BigInt(t.th)]) : [[t, q.n, q.mm3]];
       if (q.z0 == null || !levels.length) {
         const at = levels.findIndex((l) => same(l.name) === same(t.floor || ""));
-        put(at >= 0 ? at : t.floor ? levels.length : levels.length + 1, at >= 0 ? levels[at].name : t.floor || "", false, t, q.n, q.mm3);
+        for (const e of each) put(at >= 0 ? at : t.floor ? levels.length : levels.length + 1, at >= 0 ? levels[at].name : t.floor || "", false, ...e);
+        continue;
+      }
+      if (brick) {
+        const at = levels.filter((l) => l.z <= q.z0).length - 1;
+        for (const e of each) put(at, levels[Math.max(0, at)].name, at < 0, ...e);
         continue;
       }
       const cuts = [{ from: -Infinity, to: levels[0].z, rank: -1, name: levels[0].name, below: true }];
