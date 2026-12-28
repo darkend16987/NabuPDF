@@ -96,15 +96,23 @@ def repair_orphan_field_kids(doc) -> list[int]:
 TAKEOFF_KEY = "NabuTakeoff"
 
 
+def _any_key(doc, xrefs, key: str) -> bool:
+    return any(doc.xref_get_key(x, key)[0] != "null" for x in xrefs)
+
+
 def _copy_takeoff_settings(src, part) -> None:
     """Chép cao độ tầng và quy tắc bóc khối lượng (khóa ở catalog) sang file con.
 
     `insert_pdf` không mang theo khóa riêng của catalog. Thiếu nó thì cột nhập bằng hai cao độ ở file con
     thành "chưa tính" (BI-153). Cùng việc với `TakeoffStore.copySettings` ở nửa renderer. File không bóc khối
-    lượng thì không ghi gì. Khóa do phần mềm khác đổi sang kiểu khác thì bỏ qua: tách file vẫn phải xong.
+    lượng thì không ghi gì. File có trang ẩn mà file con không có tag nào thì cũng không: đó có thể là cao độ của
+    riêng trang ẩn. Khóa do phần mềm khác đổi sang kiểu khác thì bỏ qua: tách file vẫn phải xong.
     """
     kind, text = src.xref_get_key(src.pdf_catalog(), TAKEOFF_KEY)
-    if kind == "string":
+    if kind != "string":
+        return
+    tagged = _any_key(part, (a[0] for p in part for a in p.annot_xrefs()), TAKEOFF_KEY)
+    if tagged or not _any_key(src, (src.page_xref(i) for i in range(src.page_count)), "NabuVault"):
         part.xref_set_key(part.pdf_catalog(), TAKEOFF_KEY, "<" + ("\ufeff" + text).encode("utf-16-be", "surrogatepass").hex() + ">")
 
 

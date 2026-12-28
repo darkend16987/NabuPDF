@@ -106,6 +106,22 @@ def test_split_carries_takeoff_settings():
             assert part.xref_get_key(part.pdf_catalog(), "NabuTakeoff") == ("string", text), n
 
 
+def test_split_keeps_levels_of_hidden_page():
+    # Trang 2 la trang an (NabuVault), trang 1 co tag, trang 3 khong: chi file con co tag moi mang cao do theo.
+    d = _open(_npage_pdf(3))
+    d.xref_set_key(d.pdf_catalog(), "NabuTakeoff", "(x)")
+    d.xref_set_key(d.page_xref(1), "NabuVault", "<</V 1>>")
+    a = d[0].add_rect_annot(fitz.Rect(10, 10, 20, 20))
+    d.xref_set_key(a.xref, "NabuTakeoff", "(tag)")
+    r = _run(api.split_pdf(api.SplitRequest(pdf_b64=base64.b64encode(d.tobytes()).decode(), mode="every", size=1)))
+    got = []
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r.data_b64))) as z:
+        for n in sorted(z.namelist()):
+            part = fitz.open(stream=z.read(n), filetype="pdf")
+            got.append(part.xref_get_key(part.pdf_catalog(), "NabuTakeoff")[0])
+    assert got == ["string", "null", "null"], got
+
+
 def test_split_adds_nothing_without_takeoff():
     r = _run(api.split_pdf(api.SplitRequest(pdf_b64=_npage_pdf(2), mode="every", size=1)))
     with zipfile.ZipFile(io.BytesIO(base64.b64decode(r.data_b64))) as z:
@@ -1380,6 +1396,7 @@ if __name__ == "__main__":
         test_split_ranges,
         test_split_every,
         test_split_carries_takeoff_settings,
+        test_split_keeps_levels_of_hidden_page,
         test_split_adds_nothing_without_takeoff,
         test_split_bad_ranges_400,
         test_add_page_numbers_stamps_label,
