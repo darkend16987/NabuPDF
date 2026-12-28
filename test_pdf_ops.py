@@ -93,6 +93,25 @@ def test_split_every():
     assert r.success and r.count == 3  # (1-2)(3-4)(5)
 
 
+def test_split_carries_takeoff_settings():
+    # BI-153: cao do tang nam o catalog, insert_pdf khong mang theo. Mat no thi cot o file con thanh "chua tinh".
+    text = '{"v":1,"t":"set","levels":[{"name":"T\u1ea7ng (2) \\\\ m\u00e1i \U0001f3e0","z":3600,"s":120}],"rule":"beam"}'
+    d = _open(_npage_pdf(3))
+    d.xref_set_key(d.pdf_catalog(), "NabuTakeoff", "<" + ("\ufeff" + text).encode("utf-16-be").hex() + ">")
+    r = _run(api.split_pdf(api.SplitRequest(pdf_b64=base64.b64encode(d.tobytes()).decode(), mode="every", size=1)))
+    assert r.success and r.count == 3
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r.data_b64))) as z:
+        for n in z.namelist():
+            part = fitz.open(stream=z.read(n), filetype="pdf")
+            assert part.xref_get_key(part.pdf_catalog(), "NabuTakeoff") == ("string", text), n
+
+
+def test_split_adds_nothing_without_takeoff():
+    r = _run(api.split_pdf(api.SplitRequest(pdf_b64=_npage_pdf(2), mode="every", size=1)))
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r.data_b64))) as z:
+        assert all(b"NabuTakeoff" not in z.read(n) for n in z.namelist())
+
+
 def test_split_bad_ranges_400():
     try:
         _run(api.split_pdf(api.SplitRequest(pdf_b64=_npage_pdf(3), mode="ranges", ranges="")))
@@ -1360,6 +1379,8 @@ if __name__ == "__main__":
     for fn in (
         test_split_ranges,
         test_split_every,
+        test_split_carries_takeoff_settings,
+        test_split_adds_nothing_without_takeoff,
         test_split_bad_ranges_400,
         test_add_page_numbers_stamps_label,
         test_add_page_numbers_bad_position_400,

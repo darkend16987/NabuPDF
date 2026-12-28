@@ -2855,6 +2855,7 @@ async function runNup(ids, opts) {
     const plan = PN.plan(state.numPages, ids, opts.per);
     const out = await PDFDocument.create();
     await PN.build(src, out, plan.items, opts, { degrees, rgb: window.PDFLib.rgb });
+    if (window.TakeoffStore) window.TakeoffStore.copySettings(src, out); // BI-153: các trang không ghép vẫn còn tag
     const bytes = await out.save(); // anything that can throw has thrown BEFORE the undo step
     const at = plan.items.findIndex((it) => it.sheet);
     await commitBytes(bytes, { select: [at], lastClicked: at });

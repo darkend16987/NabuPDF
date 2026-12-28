@@ -93,6 +93,21 @@ def repair_orphan_field_kids(doc) -> list[int]:
     return da_va
 
 
+TAKEOFF_KEY = "NabuTakeoff"
+
+
+def _copy_takeoff_settings(src, part) -> None:
+    """Chép cao độ tầng và quy tắc bóc khối lượng (khóa ở catalog) sang file con.
+
+    `insert_pdf` không mang theo khóa riêng của catalog. Thiếu nó thì cột nhập bằng hai cao độ ở file con
+    thành "chưa tính" (BI-153). Cùng việc với `TakeoffStore.copySettings` ở nửa renderer. File không bóc khối
+    lượng thì không ghi gì. Khóa do phần mềm khác đổi sang kiểu khác thì bỏ qua: tách file vẫn phải xong.
+    """
+    kind, text = src.xref_get_key(src.pdf_catalog(), TAKEOFF_KEY)
+    if kind == "string":
+        part.xref_set_key(part.pdf_catalog(), TAKEOFF_KEY, "<" + ("\ufeff" + text).encode("utf-16-be", "surrogatepass").hex() + ">")
+
+
 def split_to_zip(pdf_bytes: bytes, pairs: list[tuple[int, int]]) -> tuple[bytes, int]:
     """Tách `pdf_bytes` theo `pairs` (0-based, đóng hai đầu) thành một .zip. Trả `(zip, số_file)`.
 
@@ -111,6 +126,7 @@ def split_to_zip(pdf_bytes: bytes, pairs: list[tuple[int, int]]) -> tuple[bytes,
             part = fitz.open()
             try:
                 part.insert_pdf(src, from_page=start, to_page=end)
+                _copy_takeoff_settings(src, part)
                 data = part.tobytes()
             finally:
                 part.close()

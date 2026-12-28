@@ -177,6 +177,7 @@
       const out = await PDFDocument.create();
       const pages = await out.copyPages(src, indices);
       pages.forEach((p) => out.addPage(p));
+      if (window.TakeoffStore) window.TakeoffStore.copySettings(src, out); // BI-153: bên nhận cần biết tag được tính theo cao độ nào
       const bytes = await out.save();
       d.reply({
         reqId: msg.reqId,

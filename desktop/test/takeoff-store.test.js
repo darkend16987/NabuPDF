@@ -387,6 +387,17 @@ async function blank(n = 1, size = [600, 400]) {
     S.copySettings(doc, other);
     S.copySettings(await blank(), other);
     check("I14b bôi đen dựng tài liệu mới: cao độ tầng đi theo", S.read(await reload(other)).set.levels.length, 2);
+    {
+      // Khóa ở catalog không đi theo copyPages(): chỗ nào dựng tài liệu mới từ các trang cũ cũng phải tự mang cao độ theo.
+      const fs = require("fs");
+      const dir = require("path").join(__dirname, "../renderer");
+      const OK = ["foreign-annot.js: soi một trang ra ảnh", "page-vault.js: gói một trang trước khi mã hóa"]; // hai chỗ không ra file cho người dùng
+      const bare = fs.readdirSync(dir).filter((f) => f.endsWith(".js")).flatMap((f) => {
+        const parts = fs.readFileSync(dir + "/" + f, "utf8").split(/await PDFDocument\.create\(\)/);
+        return parts.slice(1).filter((s) => !/TakeoffStore|TS\.copySettings/.test(s.split("\n").slice(0, 80).join("\n").split(/\n  ?}\n/)[0])).map(() => f);
+      });
+      check("I14d mọi chỗ dựng tài liệu mới đều mang cao độ tầng theo, trừ " + OK.join("; "), bare, ["app.js", "foreign-annot.js", "page-vault.js"]);
+    }
     const withBeam = [{ name: "Tầng 1", z: 0, d: 0 }, { name: "Tầng 2", z: 3600, s: 120, d: 450 }, { name: "Mái", z: 7200 }];
     S.writeSettings(doc, { levels: withBeam, rule: "beam" });
     doc = await reload(doc);

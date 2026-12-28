@@ -485,6 +485,22 @@ const reload = async (doc) => PDFDocument.load(await doc.save());
     check("… and the original is untouched",
       [doc.getPageCount(), V.vaultPageIndices(doc)], [4, [1, 2]]);
   }
+  {
+    // BI-153: cao độ tầng đi theo bản sao khi trang còn lại có tag; khai cho riêng trang ẩn thì KHÔNG được đi theo.
+    const TS = require(path.join(__dirname, "..", "renderer", "takeoff-store.js"));
+    const levels = [{ name: "Tầng kín", z: 3600, s: 120 }];
+    const tag = (page) => ({ page, name: "C-1", size: "", color: "#e11d48", calc: "sec", sec: "220x400", z0: "0.000", z1: "3.600", pts: [{ bbox: [50, 50, 60, 60], src: "text" }] });
+    global.window = { TakeoffStore: TS };
+    for (const [on, want] of [[1, 1], [2, 0]]) {
+      const doc = await makeDoc(3);
+      TS.writeSettings(doc, { levels, rule: "under" });
+      await TS.writeTag(doc, null, tag(on), null, new Map());
+      await V.hidePages(doc, [1], PW, FAST);
+      const out = await PDFDocument.load((await V.exportWithoutVaults(doc)).bytes);
+      check(`takeoff levels ${want ? "follow a visible tag" : "of a hidden page stay behind"}`, TS.read(out).set.levels.length, want);
+    }
+    delete global.window;
+  }
 
   group("BI-143 · the ORIGINAL page's objects must not stay in the file after hiding");
   {

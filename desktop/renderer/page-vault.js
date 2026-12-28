@@ -519,6 +519,9 @@
     const out = await PDFDocument.create();
     const copied = await out.copyPages(doc, keep);
     copied.forEach((p) => out.addPage(p));
+    // BI-153. Chỉ khi trang còn lại có tag: cao độ tầng khai cho riêng trang ẩn thì không được theo bản gửi ra ngoài.
+    const TS = typeof window !== "undefined" && window.TakeoffStore;
+    if (TS && TS.read(out).tags.length) TS.copySettings(doc, out);
     return { bytes: await out.save(), dropped: pages.length - keep.length };
   }
 
