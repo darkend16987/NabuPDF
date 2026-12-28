@@ -162,7 +162,10 @@ const tiny = ["in", "out"].map((tf, i) => brick([P(`0,${i * 1000} 50,${i * 1000}
 check("H13 khai trát không làm đổi m³ khối xây", [C.masonry(tiny).l, C.masonry(noTf(tiny)).l, C.summary(tiny).length], [5, 5, 1]);
 const sg = (tags) => { const b = C.drawingTable(tags, 1, "all", same, { sep: ",", note: { rule: "under", dev: [] } }); return [b.sig, b.notes.filter((s) => /[Tt]rát/.test(s))]; };
 check("H14 bảng trên bản vẽ có dòng trát, và đổi khai trát thì bảng thành cũ", [sg(some)[1], sg(some)[0] === sg(noTf(some))[0], sg(noTf(some))[1]], [["Trát tường trong 26,316 m², tường ngoài 12,366 m²: đã trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa hai bên và cạnh trên dài 15,000 m.", "Chưa có trát của 2 diện tường."], false, []]);
-check("H15 chọn lẫn nhiều loại rồi khai trát: chỉ tường nhận; gộp hai diện khai khác nhau thì nói ra", [C.planPatch([brick([], { id: "a" }), wall([], { id: "b" }), col({ id: "c" })], ["a", "b", "c"], { tf: "in", tp: "2900" }).changed.map((t) => [t.tf || "", t.tp || ""]), C.planPatch([{ ...T("A", { tf: "in" }), id: "a" }, { ...T("B", { tf: "out" }, 3000), id: "b" }], ["b"], { name: "A" }).lost], [[["in", "2900"], ["", ""], ["", ""]], ["tf:out"]]);
+check("H15 chọn lẫn nhiều loại rồi khai trát: chỉ tường nhận", C.planPatch([brick([], { id: "a" }), wall([], { id: "b" }), col({ id: "c" })], ["a", "b", "c"], { tf: "in", tp: "2900" }).changed.map((t) => [t.tf || "", t.tp || ""]), [["in", "2900"], ["", ""], ["", ""]]);
+const fuse = (a, b) => { const p = C.planPatch([{ ...T("A", a), id: "a" }, { ...T("B", b, 3000), id: "b" }], ["b"], { name: "A" }); return [p.changed[0].tf || "", p.changed[0].tp || "", p.bare.length, p.lost]; };
+check("H16 gộp hai diện: khai trát khác nhau, kể cả một bên để trống, thì thành chưa khai và nói ra; giống nhau thì giữ", [fuse({ tf: "in" }, { tf: "out" }), fuse({}, { tf: "in2" }), fuse({ tf: "in2" }, {}), fuse({ tf: "in" }, { tf: "in", tp: "2900" }), fuse({ tf: "in", tp: "2900" }, { tf: "in" }), fuse({ tf: "in", tp: "2900" }, { tf: "in", tp: "2900" }), fuse({ tf: "out", tp: "2900" }, { tf: "out" }), fuse({}, {})],
+  [...Array(5).fill(["", "", 1, []]), ["in", "2900", 0, []], ["out", "2900", 0, []], ["", "", 0, []]]);
 
 // ---- E. sửa, gộp --------------------------------------------------------------------------------------------------------------
 const id = (tags) => tags.map((t, i) => ({ ...t, id: "t" + i }));
@@ -232,6 +235,28 @@ check("E10 bảng tầng đổi dầm sau khi vẽ thì nhắc; đúng dầm, đ
     return [r.set.rc || "", r.set.locked, r.tags[0].rc || "", !!d.catalog.get(S.KEY), S.read(out).set.rc || ""];
   };
   check("G12 ghi và đọc lại lựa chọn", [await set({ levels: [], rule: "under", rc: "sum" }), await set({ levels: [], rule: "under" }), await set({ levels: [], rule: "under" }, true)], [["sum", false, "sum", true, "sum"], ["", false, "", false, ""], ["", true, "", true, ""]]);
+
+  // Ghép file (BI-163): số của file này không tự đổi, bê tông của file kia không lặng lẽ rơi khỏi tổng.
+  const SC = { page: 1, a: [10, 10, 10 + 5000 / K, 10], la: 5000, b: [10, 10, 10, 10 + 5000 / K], lb: 5000, snap: true };
+  const file = async (tag, s) => {
+    const d = await PDFDocument.create();
+    d.addPage([700, 500]);
+    if (tag) await S.writeTag(d, null, tag, null, new Map());
+    S.writeScale(d, SC, "c", new Map());
+    S.writeSettings(d, { levels: [], rule: "under", ...s });
+    return d;
+  };
+  const lt = (name) => brick([P("1000,1000 6040,1000")], { ...full, name });
+  const plain = () => brick([P("1000,1000 6040,1000")], { name: "K" });
+  const joinUp = async (host, other) => {
+    S.join(host, other);
+    for (const p of await host.copyPages(other, other.getPageIndices())) host.addPage(p);
+    const r = S.read(await PDFDocument.load(await host.save()));
+    return [(C.concrete(r.tags) || {}).l || 0, r.set.levels.length, S.rcMixed(host)];
+  };
+  check("G13 hai file cùng có lanh tô mà chọn khác nhau: giữ cách của file này và báo; giống nhau thì không báo", [await joinUp(await file(lt("A")), await file(lt("B"), { rc: "sum" })), await joinUp(await file(lt("A"), { rc: "sum" }), await file(lt("B"))), await joinUp(await file(lt("A"), { rc: "sum" }), await file(lt("B"), { rc: "sum" }))], [[0, 0, ""], [548, 0, "sum"], [548, 0, undefined]]);
+  check("G14 chỉ file kia có lanh tô: theo cách của file kia, kể cả khi file này đã khai cao độ", [await joinUp(await file(plain()), await file(lt("B"), { rc: "sum" })), await joinUp(await file(plain(), { levels: lv }), await file(lt("B"), { rc: "sum" })), await joinUp(await file(plain(), { rc: "sum" }), await file(lt("B")))], [[274, 0, undefined], [274, 3, undefined], [0, 0, undefined]]);
+  check("G15 đã chọn cộng mà chưa khai cao độ: vẫn nhận cao độ của file ghép, giữ lựa chọn", await joinUp(await file(lt("A"), { rc: "sum" }), await file(plain(), { levels: lv })), [274, 3, undefined]);
 
   console.log(`takeoff-brick: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

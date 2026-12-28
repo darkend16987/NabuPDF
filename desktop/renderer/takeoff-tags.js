@@ -503,11 +503,12 @@
           if (!(await okDouble(Core.doubled([r], rest)))) return;
         }
         const lost = plan.lost.length ? "\n\n" + tr("Giá trị khác nhau sẽ lấy theo tag được giữ, bỏ: {list}", { list: plan.lost.map(lostName).join(", ") }) : "";
+        const bare = plan.bare.length ? "\n\n" + tr("Mặt trát hoặc chiều cao trát khai khác nhau nên phần trát để trống, gộp xong hãy khai lại.") : "";
         const sums = [["doors", "Cửa sau khi gộp: {list}"], ["conc", "Bê tông trong tường sau khi gộp: {list}"]].map(([f, say]) => {
           const list = plan.changed.filter((t) => t[f] && plan.into.includes(t.name)).map((t) => `${label(t)}: ${t[f]}`).join("; ");
           return list ? "\n\n" + tr(say, { list }) : "";
         }).join("");
-        const go = await uiConfirm(tr("Trên cùng trang đã có tag {list}. Gộp làm một?", { list: [...new Set(plan.into)].join(", ") }) + sums + lost, {
+        const go = await uiConfirm(tr("Trên cùng trang đã có tag {list}. Gộp làm một?", { list: [...new Set(plan.into)].join(", ") }) + sums + lost + bare, {
           title: tr("Gộp tag"),
           okText: tr("Gộp"),
           cancelText: tr("Hủy"),
@@ -525,7 +526,7 @@
       if (ok) done(tr("Đã sửa {n} tag.", { n: plan.changed.length }));
     }
 
-    const lostName = (v) => (v.startsWith("calc:") ? calcName(v.slice(5)) : v.startsWith("tf:") ? tr("Trát") + " " + $("tg-tf").querySelector(`[value="${v.slice(3)}"]`).textContent.toLowerCase() : v);
+    const lostName = (v) => (v.startsWith("calc:") ? calcName(v.slice(5)) : v);
     const calcName = (v) => ({ none: tr("Không tính khối lượng"), sec: tr("Tiết diện × chiều cao"), shape: tr("Diện tích hình trên bản vẽ × chiều cao"), unit: tr("Nhập thể tích một cái"), len: tr("Chiều dài × rộng × cao") }[v] || tr("Chưa chọn"));
 
     /** Lấy tiết diện từ kích thước ghi trên nhãn. Nhãn không ghi đơn vị nên phải cho người dùng xem kết quả quy đổi rồi mới ghi. */

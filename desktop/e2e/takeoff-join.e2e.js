@@ -12,6 +12,8 @@
 //   J4  thay trang, ghép file, gộp file: cùng một cách
 //   J5  sàn vẽ dày khác số khai ⇒ nhắc; khai lại cho khớp thì hết
 //   J6  "Tách thành nhiều file" qua sidecar thật ⇒ file con còn cao độ tầng
+//   J8  hai file chọn khác nhau về bê tông lanh tô ⇒ giữ cách của file này và báo (BI-163); gộp hai diện tường khai trát khác nhau ⇒
+//       phần trát để trống, hộp hỏi nói ra (BI-164)
 //   J7  tiếng Anh không sót chữ Việt
 //
 // Chạy:  cd desktop ; node e2e/takeoff-join.e2e.js     (hoặc: npm run e2e -- takeoff-join)
@@ -23,6 +25,7 @@ const { PDFDocument, PDFHexString } = require("pdf-lib");
 const { launch } = require("./lib/app-driver");
 const Store = require("../renderer/takeoff-store.js");
 const Area = require("../renderer/takeoff-area.js");
+const Wall = require("../renderer/takeoff-wall.js");
 
 const failures = [];
 const expect = (cond, msg) => {
@@ -51,6 +54,16 @@ async function make(name, levels, { old, slab } = {}) {
       a.set(Store.KEY, PDFHexString.fromText(J(d)));
     }
   }
+  return Buffer.from(await doc.save());
+}
+
+/** Mỗi tường 5 × 3 m dày 200, lanh tô 1300x100 x2 = 0,052 m³. */
+async function walls(list, rc) {
+  const doc = await PDFDocument.create();
+  doc.addPage([600, 400]);
+  Store.writeScale(doc, { page: 1, a: [0, 0, 100, 0], la: 2000, b: [0, 0, 0, 100], lb: 2000, snap: true }, "tỷ lệ", new Map());
+  for (const [i, o] of list.entries()) await Store.writeTag(doc, null, { page: 1, size: "", color: "#2563eb", kind: "brick", calc: "len", th: "200", h: "3000", s: "", floor: "Tầng 1", conc: "LT 1300x100 x2", pts: [Wall.wall([[100, 50 + 60 * i], [350, 50 + 60 * i]], false, 1)], ...o }, null, new Map());
+  if (rc) Store.writeSettings(doc, { levels: [], rule: "under", rc });
   return Buffer.from(await doc.save());
 }
 
@@ -186,6 +199,36 @@ async function make(name, levels, { old, slab } = {}) {
       kids.push(...(await show()));
     }
     expect(parts[1] === 2 && J(kids) === J([["A-1", 299], ["C-1", 299]]), `J6 file con vẫn ra đúng số: ${J(kids)}`);
+
+    // ---- J8
+    const W1 = save("w1.pdf", await walls([{ name: "T1" }]));
+    const W2 = save("w2.pdf", await walls([{ name: "T2" }], "sum"));
+    const conc = () => page.eval(`(async () => (TakeoffCore.concrete(TakeoffStore.read(await PDFLib.PDFDocument.load(state.bytes)).tags) || {}).l || 0)()`);
+    await open(W1);
+    await insert(W2);
+    expect(/nay đều tách riêng khỏi tổng bê tông/.test(await text("toast")) && (await conc()) === 0, `J8 chèn file cộng vào file tách: ${await text("toast")} ${await conc()}`);
+    await open(W2);
+    await insert(W1);
+    expect(/nay đều cộng vào tổng bê tông/.test(await text("toast")) && (await conc()) === 104, `J8 chiều ngược lại: ${await text("toast")} ${await conc()}`);
+    await open(W2);
+    await insert(W2);
+    expect(/^Đã chèn 1 trang [^.]*\.$/.test(await text("toast")) && (await conc()) === 104, `J8 cùng một cách thì không báo: ${await text("toast")}`);
+    await open(save("w3.pdf", await walls([{ name: "T1", tf: "in" }, { name: "T2", tf: "in", tp: "2000" }])));
+    if (await page.eval(`document.getElementById("tk-panel").hidden`)) await page.eval(`(document.getElementById("btn-takeoff").click(), true)`);
+    await page.click("#tk-mode-tags");
+    await page.waitFor(`document.querySelectorAll("#tg-rows .tg-row").length === 2`, { what: "hai diện tường" });
+    await quiet();
+    expect(/trong 25,000 m²/.test(await text("tg-plaster")), `J8 trát trước khi gộp 15 + 10: ${await text("tg-plaster")}`);
+    await page.eval(`([...document.querySelectorAll("#tg-rows .tg-row")].find(r => r.querySelector(".tk-name").textContent === "T2").querySelector(".tg-go").click(), true)`);
+    await sleep(300);
+    await field("tg-name", "T1");
+    await page.click("#tg-apply");
+    await asking();
+    expect(/phần trát để trống/.test(await text("confirm-msg")), `J8 hộp hỏi: ${await text("confirm-msg")}`);
+    await page.click("#confirm-ok");
+    await quiet();
+    expect(/chưa khai 1 diện/.test(await text("tg-plaster")) || (await page.eval(`document.getElementById("tg-plaster").hidden`)), `J8 gộp xong phần trát để trống: ${await text("tg-plaster")}`);
+    await page.clearToast();
 
     // ---- J7
     await open(A);

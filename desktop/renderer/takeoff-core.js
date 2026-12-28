@@ -545,7 +545,7 @@
       const twins = work.filter((w) => sameTag(w.target, f));
       const old = [...(givers.get(f) || [])];
       const drops = (final) => {
-        for (const g of old) for (const k of FIELDS.slice(2)) if (text(g[k]) && text(g[k]) !== text(final[k])) lost.add(["calc", "tf"].includes(k) ? k + ":" + g[k] : text(g[k]));
+        for (const g of old) for (const k of FIELDS.slice(2)) if (text(g[k]) && text(g[k]) !== text(final[k])) lost.add(k === "calc" ? "calc:" + g.calc : text(g[k]));
       };
       for (const w of twins) {
         w.tag.pts = w.tag.pts.filter((q) => {
@@ -653,6 +653,9 @@
     const removed = [];
     const into = [];
     const lost = new Set();
+    const bare = []; // diện tường khai trát khác nhau nên phần trát để trống sau khi gộp
+    /** Khai trát của một diện, chỉ phần có tác dụng: chiều cao trát trong không nghĩa gì khi không có mặt trong. */
+    const coat = (t) => (t.tf || "") + "/" + (Vol.FACES[t.tf] && Vol.FACES[t.tf][0] ? t.tp || "" : "");
     const changed = new Set(next.filter((t) => pick.has(t.id)));
     const kept = [];
     for (const t of next) {
@@ -664,13 +667,19 @@
       twin.pts = twin.pts.slice();
       const had = twin.pts.length;
       for (const p of t.pts) if (!twin.pts.some((q) => sameSpot(p, q))) twin.pts.push(p);
+      // Hai ô trát để trống là có nghĩa ("chưa khai", "hết chiều cao tường"): lấy của bên kia thì m² trát đổi mà không ai biết. Khác nhau thì
+      // để cả diện thành chưa khai, và nói ra (BI-164).
+      if (coat(twin) !== coat(t)) {
+        twin.tf = twin.tp = "";
+        bare.push(twin.name);
+      }
       // Ô mà tag giữ lại để trống thì lấy của tag bị nhập, không đánh rơi thông tin nào người dùng đã gõ.
       for (const f of FIELDS) {
         if (t[f] == null || t[f] === "" || t[f] === twin[f]) continue;
-        if (f === "doors" || f === "conc") continue;
+        if (["doors", "conc", "tf", "tp"].includes(f)) continue;
         if (twin[f] == null || twin[f] === "") twin[f] = t[f];
         else if (f === "note") twin.note += "; " + t.note;
-        else if (f !== "name" && f !== "size") lost.add(["calc", "tf"].includes(f) ? f + ":" + t[f] : String(t[f]));
+        else if (f !== "name" && f !== "size") lost.add(f === "calc" ? "calc:" + t.calc : String(t[f]));
       }
       // Cửa của hai diện thì CỘNG: hai bên cùng ghi "D1 x1" là hai cửa. Trùng hết hình thì là MỘT diện ghi hai lần: không cộng.
       for (const f of ["doors", "conc"]) {
@@ -683,7 +692,7 @@
       removed.push(tags.find((x) => x.id === t.id));
       into.push(twin.name);
     }
-    return { changed: [...changed], removed, into, lost: [...lost] };
+    return { changed: [...changed], removed, into, lost: [...lost], bare };
   }
 
   /**

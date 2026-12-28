@@ -515,6 +515,9 @@
     "Tường xây: {v} m³, một mặt {a} m²": "Masonry: {v} m³, one face {a} m²",
     "chưa tính {n} đoạn tường": "{n} wall runs not calculated",
     "đã tính {a} đoạn, chưa tính {b}, không tính {c}": "{a} runs calculated, {b} not yet, {c} excluded",
+    "Các file chọn khác nhau về bê tông lanh tô, bổ trụ, giằng: nay đều cộng vào tổng bê tông.": "The files differ on lintel, pier and tie concrete: all of it is now added to total concrete.",
+    "Các file chọn khác nhau về bê tông lanh tô, bổ trụ, giằng: nay đều tách riêng khỏi tổng bê tông.": "The files differ on lintel, pier and tie concrete: all of it is now kept separate from total concrete.",
+    "Mặt trát hoặc chiều cao trát khai khác nhau nên phần trát để trống, gộp xong hãy khai lại.": "The plaster faces or heights differ, so plaster is left unset; set it again after merging.",
     // BI-164: trát tường xây.
     "Trát": "Plaster",
     "Chưa khai": "Not set",

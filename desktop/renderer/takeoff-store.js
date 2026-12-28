@@ -242,15 +242,26 @@
 
   /**
    * Gọi TRƯỚC khi chép trang của `other` sang `doc`: tag bên `other` (kể cả do v0.2.86 ghi, chưa có dấu) mang theo dấu của cao độ bên đó. `doc`
-   * chưa khai cao độ nào thì nhận luôn của `other`, trừ khi không đọc được. Gọi ở mọi lối ghép, chèn, thay trang, gộp file và bỏ ẩn trang.
+   * chưa khai cao độ nào thì nhận luôn của `other`, trừ khi không đọc được. Lựa chọn cộng hay tách lanh tô, bổ trụ, giằng (BI-163): bên nào có
+   * tường ghi phần đó thì theo bên ấy; cả hai cùng có thì giữ của `doc`, khác nhau thì nhớ lại cho rcMixed() để nơi gọi báo ra. Gọi ở mọi lối ghép, chèn, thay trang, gộp file và bỏ ẩn trang.
    */
   function join(doc, other) {
     if (![...each(other)].length) return;
     seal(other);
-    if (doc.catalog.get(KEY) || !other.catalog.get(KEY) || readSettings(other).locked) return;
-    seal(doc);
-    copySettings(other, doc);
+    const [mine, theirs] = [readSettings(doc), readSettings(other)];
+    if (mine.locked || theirs.locked) return;
+    const has = (d) => read(d).tags.some((t) => Wall.concOf(t).length);
+    const [here, there] = [has(doc), has(other)];
+    const rc = there && !here ? theirs.rc : mine.rc;
+    if (there && theirs.rc !== rc) mixed.set(doc, rc || "");
+    // Chỉ có lựa chọn này thì vẫn là "chưa khai cao độ", nếu không một ô chọn không liên quan làm mất cao độ của file ghép.
+    const adopt = !!other.catalog.get(KEY) && !mine.levels.length && mine.rule === RULES[0] && !mine.doors;
+    if (adopt) seal(doc);
+    if (adopt || rc !== mine.rc) writeSettings(doc, { ...(adopt ? theirs : mine), rc });
   }
+  const mixed = new WeakMap();
+  /** Vừa ghép với file chọn khác về lanh tô, bổ trụ, giằng: "sum" hoặc "" là cách của file này, đang áp dụng cho cả hai. undefined là không khác. */
+  const rcMixed = (doc) => mixed.get(doc);
 
   /** Tên các cấu kiện đang chờ người dùng nói có tính theo cao độ của file này không. */
   const strangers = (doc) => [...new Set(read(doc).tags.filter(Vol.waits).map((t) => t.name))];
@@ -489,7 +500,7 @@
     return true;
   }
 
-  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, nextZone, writeSettings, saveLevels, copySettings, seal, join, strangers, remove, sweep };
+  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, nextZone, writeSettings, saveLevels, copySettings, seal, join, strangers, rcMixed, remove, sweep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffStore = api;
 })();

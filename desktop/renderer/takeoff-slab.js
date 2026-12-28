@@ -455,7 +455,7 @@
       // Sàn kề bên không tự dời theo: nói ra, vì giữa hai sàn vừa có một khe hở mà nhìn ở mức thu nhỏ không thấy.
       const own = origin(a);
       const touch = (t) => t.kind === "slab" && t !== own && t.page === a.page && Area.floorOf(t) === Area.floorOf(a.base) && t.pts.some((p) => [p.ring, ...p.holes].some((r) => Area.onEdge([r], at[0], at[1], 0.05)));
-      const beside = add ? null : tg.tags.find(touch);
+      const beside = tg.tags.find(touch);
       const got = to ? (add ? tr("Đã thêm góc.") : tr("Đã dời góc.")) : tr("Đã bỏ góc.");
       const say = beside ? tr("Sàn {name} kề bên vẫn giữ cạnh cũ: nếu cạnh chung dời đi thì sửa cả sàn đó.", { name: beside.name }) : to && to.loose ? tr("Chỗ này không bắt được vào nét vẽ nào.") : "";
       toast(say ? got + " " + say : got, say ? "bad" : "good");

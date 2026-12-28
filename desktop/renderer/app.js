@@ -2374,9 +2374,14 @@ function posLabel(at) {
 // đang để trống chờ người dùng xem lại. `doc` là tài liệu SAU khi ghép; TakeoffStore.join() phải được gọi trước lúc chép trang.
 function toastJoined(doc, msg) {
   const odd = window.TakeoffStore ? window.TakeoffStore.strangers(doc) : [];
-  if (!odd.length) return toast(msg, "good");
+  const rc = window.TakeoffStore ? window.TakeoffStore.rcMixed(doc) : undefined; // BI-163
+  if (!odd.length && rc === undefined) return toast(msg, "good");
   const list = odd.slice(0, 5).join(", ") + (odd.length > 5 ? "…" : "");
-  toast(msg.replace(/\.?$/, ". ") + window.t("Chưa tính khối lượng của {list}: sàn, dầm ở đó khác file này hoặc chưa khai.", { list }), "", {
+  const say = [
+    odd.length && window.t("Chưa tính khối lượng của {list}: sàn, dầm ở đó khác file này hoặc chưa khai.", { list }),
+    rc !== undefined && window.t(rc ? "Các file chọn khác nhau về bê tông lanh tô, bổ trụ, giằng: nay đều cộng vào tổng bê tông." : "Các file chọn khác nhau về bê tông lanh tô, bổ trụ, giằng: nay đều tách riêng khỏi tổng bê tông."),
+  ].filter(Boolean).join(" ");
+  toast(msg.replace(/\.?$/, ". ") + say, "", {
     label: window.t("Mở phần đếm"),
     onClick: () => window.Takeoff && window.Takeoff.openTags(),
   });
