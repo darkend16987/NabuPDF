@@ -44,6 +44,22 @@ function check(name, actual, expected) {
   }
 }
 
+// A script that does not even parse is dropped by the browser with everything in it. Most suites cut functions out of a
+// file or match regexes on its text, so they stay green while the feature is simply gone (it happened to takeoff-tags.js).
+const parseError = (src) => {
+  try {
+    new (require("vm").Script)(src);
+    return "";
+  } catch (e) {
+    return e.message;
+  }
+};
+for (const f of fs.readdirSync(RENDERER).filter((n) => n.endsWith(".js"))) {
+  const why = parseError(fs.readFileSync(path.join(RENDERER, f), "utf8"));
+  if (why) check(`parse: ${f}`, why, "");
+}
+check("parse: a duplicate const inside a function is caught", parseError("function f() { const a = 1; const a = 2; }") !== "", true);
+
 // ---- extraction ------------------------------------------------------------
 
 /** External <script src> list of an HTML page, in document order (inline scripts have no src). */
