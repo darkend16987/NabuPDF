@@ -27,11 +27,12 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | 4e | Nhiều tỷ lệ trên một trang: khoanh vùng, mỗi vùng một tỷ lệ (BI-159) | `d4f7649` |
 | 4 bổ sung | Bắt giao điểm hai nét khi đặt tỷ lệ và vẽ (BI-161); **đổi sidecar** | xem `git log --grep BI-161` |
 | D | Tách file giữ cao độ tầng (BI-153; **đổi sidecar**); cảnh báo khi ghép trang của file khác (BI-162); so chiều dày sàn vẽ với chiều dày khai (BI-154) | `git log --grep BI-162`, `d08ebb6` |
+| D | Lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163); trát thành đầu mục riêng (BI-164); sửa từng góc sàn (BI-154) | `7ca5405`, `5c2561b`, `25e4a73`, `e991633` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
 - Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). BI-161 push cùng v0.2.86. **Đã phát hành trong bản Full v0.2.86 và Lite v0.2.86 (2026-12-27)**.
 - Đã phát hành nên định dạng lưu trong PDF **không còn sửa tự do**: mọi thay đổi phải đọc được tag do v0.2.86 ghi.
-- Lần chạy cuối (2026-12-28, sau BI-162): `npm test` 86/86 file, `run_tests.py` 34/34 file, mười một e2e bóc khối lượng đều đạt; hồ sơ thật ra cùng số với §5b. e2e `merge-insert` có một lượt đứng ở bước thay trang (hết hạn 120 giây), năm lượt chạy lại đều đạt, chưa rõ nguyên nhân.
+- Lần chạy cuối (2026-12-28, sau BI-164): `npm test` 86/86 file, `run_tests.py` 34/34 file, mười một e2e bóc khối lượng đều đạt; hồ sơ thật ra cùng số với §5b. e2e `merge-insert` có một lượt đứng ở bước thay trang (hết hạn 120 giây), năm lượt chạy lại đều đạt, chưa rõ nguyên nhân.
 - Máy đang chạy việc nặng khác trên ổ D: thì `test_offload.py` (đo vòng lặp bị khựng) và bước OCR của e2e `takeoff` (nạp model) có thể đỏ vì chậm: mã cũ cũng đỏ như vậy. Chạy lại khi ổ đĩa rảnh trước khi đi tìm lỗi.
 
 ## 2b. Việc còn lại (2026-12-25)
@@ -61,7 +62,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 2. **Đợt 6, bản quét:** chưa có hồ sơ quét để thử.
 3. Tầng tum và mái chưa đo dầm để đối chiếu (nghiệm thu 4b).
 
-**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** Bốn việc đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong 2026-12-28, **chưa push, chưa phát hành**; `split.py` đổi nên phải build lại **cả hai** sidecar trước khi đóng gói). Còn: sửa từng đỉnh của sàn; và hai việc đổi ý nghĩa con số nên cần chủ dự án quyết: thành đầu mục trát riêng (m² trát, má cửa); đưa bê tông lanh tô, bổ trụ, giằng vào tổng bê tông.
+**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** **Hết việc.** Đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong và đã push 2026-12-28), bê tông lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163), trát thành đầu mục riêng (BI-164), sửa từng góc sàn (BI-154) (ba việc này xong 2026-12-28, chưa push). Tất cả trừ BI-161 **chưa phát hành** (`split.py` đổi nên phải build lại **cả hai** sidecar trước khi đóng gói). Có thể làm tiếp nếu người dùng cần: trát cột, dầm, trần; tường cong.
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
@@ -128,6 +129,8 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 | Vách, tường (2026-12-23) | **Vách bê tông trước, tường xây sau**; ra cả m, m² và m³ |
 | Cửa (2026-12-23) | Nhập kích thước và số lượng từng loại cửa, **trừ theo từng diện tường/vách** |
 | Dầm (2026-12-23) | Phần riêng, làm **ngay sau sàn** |
+| Bê tông lanh tô, bổ trụ, giằng (2026-12-28) | **Tùy loại dự án**, ví dụ trộn tại chỗ thì tách riêng: mỗi file một lựa chọn, mặc định tách riêng |
+| Trát, sửa góc sàn (2026-12-28) | Làm; cách tính trát lấy theo bảng bóc tay (§5b) |
 | Giao diện | Thiết kế theo người dùng Nabu; không sao chép giao diện, tên gọi hay định dạng riêng của phần mềm trong hai video tham khảo |
 
 **Đang làm theo đề xuất, chưa được xác nhận riêng:** Q3 (lưu trong chính file PDF). Q4 (có trong bản Lite, trừ phần đọc nhãn dạng nét) đã chốt 2026-12-27.
@@ -272,7 +275,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 
 **Nghiệm thu vách khi chưa có hồ sơ:** hình tự dựng có đáp án tính tay (đoạn thẳng, chữ L, lõi kín có hai cửa) và thành bể ở bảng bóc tay (7,8 × 0,2 × 1,85 = 2,886 m³). Vẫn cần một hồ sơ thật trước khi phát hành phần vách.
 
-**Tường xây (4d)** dùng lại cách vẽ, phép soi đè nhau và danh mục cửa của vách; chi tiết ở BI-157. Trát chưa thành đầu mục riêng: app chỉ ra m² một mặt và hai mặt, chưa kể má cửa và phần trát trên trần.
+**Tường xây (4d)** dùng lại cách vẽ, phép soi đè nhau và danh mục cửa của vách; chi tiết ở BI-157. Trát là đầu mục riêng từ 2026-12-28 (BI-164), theo cách tính của bảng bóc tay.
 
 ## 6. Đợt 5, 6
 
@@ -285,10 +288,11 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Mới thử trên **một** công trình nhỏ của một đơn vị. Chưa có hồ sơ Revit hay nhà cao tầng.
 - Ghép trang bằng v0.2.86 hay phần mềm khác thì không biết cột đến từ file có sàn, dầm khác (BI-162 chỉ canh các lối ghép của bản mới).
 - Mỗi tầng một chiều dày sàn, một chiều cao dầm. Cột khác thì nhập thẳng chiều cao.
-- Sàn: chưa sửa được từng đỉnh (BI-154).
+- Sàn: sửa cạnh chung thì phải sửa cả hai sàn, app chỉ nhắc (BI-154).
 - Dầm: chỉ nhịp thẳng, dầm dốc ra chiều dài hình chiếu, app không tự biết dầm nào chạy suốt (BI-155).
 - Vách: đoạn thẳng, không có vách cong; ván khuôn chưa kể hai đầu vách và mép sàn trong lòng giếng thang; vách nhiều tầng có cửa để một dòng; cửa không gắn vị trí trên bản vẽ (BI-156).
-- Tường xây: không có tường cong; tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện; bê tông lanh tô, bổ trụ, giằng chưa vào tổng bê tông (BI-157).
+- Tường xây: không có tường cong; tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện (BI-157).
+- Trát: chưa gồm cột, dầm, trần, vách bê tông; dài đo theo tim (BI-164). Chưa đối chiếu số trát với bảng bóc tay trên hồ sơ thật.
 - Nhiều tỷ lệ: app không tự biết hình nào khác tỷ lệ, quên khoanh vùng thì ra số sai; vùng chỉ là chữ nhật; không có X/Y riêng (BI-159).
 - Một lần, khi ba app chạy cùng lúc, việc đọc đầu nét trang kết cấu chưa xong sau 60 giây; năm lượt chạy lại không gặp nữa, chưa rõ nguyên nhân.
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.
