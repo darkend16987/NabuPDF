@@ -864,6 +864,10 @@
               "Bê tông cột tính **đến đáy sàn**: khai mỗi tầng một dòng như `Tầng 2 = 3,600; sàn 120`, nhập cột bằng hai cao độ, app trừ sàn ở từng tầng và chia bê tông theo tầng. Tầng không có sàn thì gõ `sàn 0`. Cách này đi cùng sàn tính đủ diện tích và dầm đo thông thủy giữa hai mặt cột. Hồ sơ phải tính phần giao cột–dầm vào dầm thì chọn **đến đáy dầm** và khai thêm `dầm 450`, chiều cao dầm tính từ mặt sàn. Cột khác các cột còn lại thì nhập thẳng chiều cao, app tính đúng số đó.",
               "Column concrete is taken **to the slab soffit**: enter one line per floor such as `Floor 2 = 3.600; slab 120` and give columns two levels. The app deducts the slab at each floor and splits concrete by floor. Type `slab 0` where there is no slab. This goes with slabs measured over their full area and beams measured clear between column faces. If the column–beam joint must be measured with the beam, choose **to the beam soffit** and add `beam 450`, measured from the slab top. For a column that differs from the others, enter its height directly and it is used as typed."
             ),
+            T(
+              "**Ghép trang của file khác** đã bóc sẵn: cột, vách ở đó được tính theo sàn, dầm của file gốc. File này khai sàn, dầm khác thì app để chúng là **chưa tính** và báo tên, không tự lấy số của file này. Xem lại cao độ tầng rồi bấm **Ghi cao độ tầng**: app hỏi tính theo file này hay để riêng. Cấu kiện của công trình khác thì nhập thẳng chiều cao.",
+              "**Pages merged from another file** that was already taken off: its columns and walls were computed with that file's slabs and beams. If this file gives different ones, they become **not computed** and are named; this file's numbers are not used silently. Check the floor levels and press **Save floor levels**: the app asks whether to use this file's levels or keep them separate. For members of another building, enter the height directly."
+            ),
           ],
         },
         { h: T("Đo dầm, vách, tường, sàn", "Measuring beams, walls, masonry and slabs") },

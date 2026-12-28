@@ -2284,7 +2284,7 @@ async function unhidePagesWithPassword(indices) {
       state.bytes = await doc.save();
       state.selected.clear();
       await renderAll();
-      toast(n > 1 ? `Đã mở lại ${n} trang ẩn.` : "Đã mở lại trang ẩn.", "good");
+      toastJoined(doc, n > 1 ? `Đã mở lại ${n} trang ẩn.` : "Đã mở lại trang ẩn.");
       return true;
     } catch (err) {
       if (err && err.code === "BAD_PASSWORD") {
@@ -2370,6 +2370,18 @@ function posLabel(at) {
   return "sau trang " + at;
 }
 
+// BI-162: báo xong một lần ghép, chèn, thay trang, gộp. Trang mang theo cột, vách đếm theo cao độ của file khác thì nói ngay, vì m³ của chúng
+// đang để trống chờ người dùng xem lại. `doc` là tài liệu SAU khi ghép; TakeoffStore.join() phải được gọi trước lúc chép trang.
+function toastJoined(doc, msg) {
+  const odd = window.TakeoffStore ? window.TakeoffStore.strangers(doc) : [];
+  if (!odd.length) return toast(msg, "good");
+  const list = odd.slice(0, 5).join(", ") + (odd.length > 5 ? "…" : "");
+  toast(msg.replace(/\.?$/, ". ") + window.t("Chưa tính khối lượng của {list}: sàn, dầm ở đó khác file này hoặc chưa khai.", { list }), "", {
+    label: window.t("Mở phần đếm"),
+    onClick: () => window.Takeoff && window.Takeoff.openTags(),
+  });
+}
+
 async function mergeFiles() {
   if (gateProFeature()) return;
   // Before the file picker, not after: with no document open the native menu used to
@@ -2393,6 +2405,7 @@ async function mergeFiles() {
     let added = 0;
     for (const f of files) {
       const other = await PDFDocument.load(toU8(f.data));
+      if (window.TakeoffStore) window.TakeoffStore.join(doc, other);
       const pages = await doc.copyPages(other, other.getPageIndices());
       pages.forEach((p) => doc.insertPage(pos++, p));
       added += pages.length;
@@ -2400,7 +2413,7 @@ async function mergeFiles() {
     state.bytes = await doc.save();
     state.selected = new Set([at]); // land on the first merged page
     await renderAll();
-    toast(`Đã ghép ${files.length} file (+${added} trang) ${where}.`, "good");
+    toastJoined(doc, `Đã ghép ${files.length} file (+${added} trang) ${where}.`);
   } finally {
     hideOverlay();
   }
@@ -2431,7 +2444,8 @@ async function insertFileAt(at) {
 
 // Core insert shared by the picker (insertFile) and drag-drop onto the thumbnail
 // strip. `buffers` = list of PDF byte arrays inserted in order at index `at`.
-async function insertBuffersAt(buffers, at) {
+// `from`: name of the window the pages were dragged from. The message is said HERE because a second toast would replace the BI-162 warning.
+async function insertBuffersAt(buffers, at, from) {
   if (gateProFeature()) return; // also covers drag-drop onto the thumbnail strip
   if (!state.bytes || !buffers.length) return;
   if (window.Takeoff && !(await window.Takeoff.finish())) return; // BI-152: thả trang vào giữa lúc đang đánh dấu điểm
@@ -2444,6 +2458,7 @@ async function insertBuffersAt(buffers, at) {
     let added = 0;
     for (const b of buffers) {
       const other = await PDFDocument.load(b);
+      if (window.TakeoffStore) window.TakeoffStore.join(doc, other);
       const pages = await doc.copyPages(other, other.getPageIndices());
       pages.forEach((p) => doc.insertPage(pos++, p));
       added += pages.length;
@@ -2451,7 +2466,7 @@ async function insertBuffersAt(buffers, at) {
     state.bytes = await doc.save();
     state.selected = new Set([at]); // land on the first inserted page
     await renderAll();
-    toast(`Đã chèn ${added} trang ${where}.`, "good");
+    toastJoined(doc, from ? window.t("Đã nhận {n} trang từ {from}.", { n: added, from }) : `Đã chèn ${added} trang ${where}.`);
   } finally {
     hideOverlay();
   }
@@ -2622,14 +2637,15 @@ async function replaceSelectedWith(srcBytes, name) {
   pushUndo();
   try {
     const doc = await PDFDocument.load(state.bytes);
+    if (window.TakeoffStore) window.TakeoffStore.join(doc, src);
     const added = await PR.replaceInDoc(doc, src, plan);
     state.bytes = await doc.save();
     state.selected = new Set([...Array(added).keys()].map((k) => plan.start + k));
     state.lastClicked = plan.start;
     await renderAll();
-    toast(
-      `Đã thay ${plan.remove > 1 ? `${plan.remove} trang` : `trang ${plan.start + 1}`} bằng ${added} trang của ${srcName}.`,
-      "good"
+    toastJoined(
+      doc,
+      `Đã thay ${plan.remove > 1 ? `${plan.remove} trang` : `trang ${plan.start + 1}`} bằng ${added} trang của ${srcName}.`
     );
   } finally {
     hideOverlay();
@@ -4805,6 +4821,7 @@ async function runCombine() {
     let total = 0;
     for (const it of combineList) {
       const src = await PDFDocument.load(it.bytes);
+      if (window.TakeoffStore) window.TakeoffStore.join(out, src);
       const pages = await out.copyPages(src, src.getPageIndices());
       pages.forEach((p) => out.addPage(p));
       total += pages.length;
@@ -4815,11 +4832,11 @@ async function runCombine() {
     if (r.saved) {
       const nm = r.path.split(/[\\/]/).pop() || "gop-nhieu-file.pdf";
       await loadBytes(bytes, nm, r.path); // open the result so the user can review it
-      toast(`Đã gộp ${count} file (${total} trang) → ${r.path}`, "good");
+      toastJoined(out, `Đã gộp ${count} file (${total} trang) → ${r.path}`);
     } else {
       // Save cancelled — still open the merged result so the work isn't lost.
       await loadBytes(bytes, "gop-nhieu-file.pdf", null);
-      toast(`Đã gộp ${count} file (${total} trang) — chưa lưu, bấm Ctrl+S để lưu.`, "good");
+      toastJoined(out, `Đã gộp ${count} file (${total} trang) — chưa lưu, bấm Ctrl+S để lưu.`);
     }
   } catch (err) {
     toast("Lỗi gộp file: " + err.message, "bad");

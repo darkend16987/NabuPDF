@@ -18,7 +18,8 @@
  * thích thì đi theo trang ở mọi lối. Có `box` (hệ gốc) và `n` thì nó là tỷ lệ riêng của một vùng (BI-159). Không in ra giấy.
  * Mất tỷ lệ trang thì trang thành "chưa có tỷ lệ". Mất một vùng thì hình trong nó đáng lẽ rơi về tỷ lệ trang và ra số sai, nên mỗi hình ghi
  * kèm số vùng của nó (`z`): vùng ấy không còn thì hình thành chưa tính.
- * Cao độ tầng và quy tắc chiều cao nằm ở khóa cấp tài liệu: mất khi ghép file thì chỉ mất phần chia theo tầng.
+ * Cao độ tầng và quy tắc chiều cao nằm ở khóa cấp tài liệu. Trang sang file khác thì gặp cao độ của file đó: mỗi cột, vách ghi kèm `lv`, dấu của
+ * các đoạn sàn, dầm nó đang bị trừ (Vol.basis), nên khác đi là biết (BI-162). Dấu chỉ để đối chiếu, không bao giờ đem tính.
  *
  * Nạp sau pdf-lib; chỉ công bố window.TakeoffStore (BI-14).
  */
@@ -107,9 +108,14 @@
   function* each(doc) {
     const pages = doc.getPages();
     const times = new Map();
-    for (const p of pages) for (const v of (p.node.Annots() || { asArray: () => [] }).asArray()) if (v instanceof PDFRef) times.set(v.toString(), (times.get(v.toString()) || 0) + 1);
+    // node.Annots() ném lỗi khi /Annots không phải mảng (file hỏng): trang đó không có tag, còn việc ghép, tách vẫn phải xong.
+    const annots = (p) => {
+      const a = doc.context.lookup(p.node.get(PDFName.of("Annots")));
+      return a instanceof PDFArray ? a : null;
+    };
+    for (const p of pages) for (const v of (annots(p) || { asArray: () => [] }).asArray()) if (v instanceof PDFRef) times.set(v.toString(), (times.get(v.toString()) || 0) + 1);
     for (let i = 0; i < pages.length; i++) {
-      const arr = pages[i].node.Annots();
+      const arr = annots(pages[i]);
       if (!arr) continue;
       for (let j = 0; j < arr.size(); j++) {
         const raw = arr.get(j);
@@ -154,6 +160,7 @@
           id: e.id, page: e.page, kind: d.kind || "", name: str(d.name), size: str(d.size), cat: str(d.cat), floor: str(d.floor), zone: str(d.zone),
           mat: str(d.mat), note: str(d.note, 500), sched: Number.isInteger(d.sched) && d.sched >= 0 ? d.sched : null,
           ...Object.fromEntries(Vol.FIELDS.map((k) => [k, str(d[k], k === "doors" || k === "conc" ? 100000 : 30)])),
+          lv: str(d.lv, 100000),
           color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#e11d48", pts, moved,
           outside: pts.filter((p) => { const [x, y] = Core.centre(p.bbox); return x < 0 || y < 0 || x > map.width || y > map.height; }).length,
         });
@@ -208,6 +215,44 @@
     const v = from.catalog.lookup(KEY);
     if (v) to.catalog.set(KEY, v.clone ? v.clone(to.context) : v);
   }
+
+  /**
+   * Ghi dấu `lv` cho các tag mà `pick` nhận: chúng được tính theo cao độ ĐANG có trong tài liệu này. Chỉ sửa dấu, không đụng phần còn lại của tag.
+   * Cao độ không đọc được (của bản mới hơn, hoặc hỏng) thì dấu là "?": sang file khác vẫn phải hỏi, không tính lặng lẽ theo file kia.
+   */
+  function stamp(doc, pick) {
+    const by = new Map(read(doc).tags.map((t) => [t.id, t]));
+    for (const e of each(doc)) {
+      const t = by.get(e.id);
+      if (!t || !pick(t) || t.lv === Vol.basis(t)) continue;
+      const { lv, ...d } = payload(doc, e.dict);
+      e.dict.set(KEY, PDFHexString.fromText(JSON.stringify(Vol.basis(t) ? { ...d, lv: Vol.basis(t) } : d)));
+    }
+  }
+
+  /** Đóng dấu cho tag chưa có dấu dùng được. Gọi trước khi tag rời khỏi cao độ của tài liệu này: ghép sang file khác, hay ẩn trang. */
+  const seal = (doc) => stamp(doc, (t) => !Vol.sealed(t));
+
+  /** Ghi cao độ tầng. `keep`: id các tag của file khác mà người dùng muốn để riêng; mọi tag còn lại được tính theo cao độ mới. */
+  function saveLevels(doc, set, keep) {
+    writeSettings(doc, set);
+    stamp(doc, (t) => !(keep && keep.has(t.id)));
+  }
+
+  /**
+   * Gọi TRƯỚC khi chép trang của `other` sang `doc`: tag bên `other` (kể cả do v0.2.86 ghi, chưa có dấu) mang theo dấu của cao độ bên đó. `doc`
+   * chưa khai cao độ nào thì nhận luôn của `other`, trừ khi không đọc được. Gọi ở mọi lối ghép, chèn, thay trang, gộp file và bỏ ẩn trang.
+   */
+  function join(doc, other) {
+    if (![...each(other)].length) return;
+    seal(other);
+    if (doc.catalog.get(KEY) || !other.catalog.get(KEY) || readSettings(other).locked) return;
+    seal(doc);
+    copySettings(other, doc);
+  }
+
+  /** Tên các cấu kiện đang chờ người dùng nói có tính theo cao độ của file này không. */
+  const strangers = (doc) => [...new Set(read(doc).tags.filter(Vol.waits).map((t) => t.name))];
 
   /** Các object chỉ phục vụ hình vẽ của một chú thích: form /AP và ảnh trong nó. */
   function artRefs(doc, dict, out) {
@@ -362,6 +407,10 @@
     }
     const out = map.boxToUser(union(drawn));
     const size = Core.normSize(tag.size);
+    const set = readSettings(doc);
+    const mine = { ...tag, rule: set.rule, levels: set.rule === "slab" ? undefined : set.levels };
+    // Dấu còn đúng cao độ thì giữ: đổi màu hay thêm một điểm không phải là đã xem lại cao độ của file này.
+    const lv = Vol.sealed(mine) ? tag.lv : set.locked ? "" : Vol.basis(mine);
     const user = (r) => r.flatMap(([x, y]) => map.toUser(x, y).map(r3));
     return put(doc, tag.page, id ? find(doc, id) : null, {
       rect: [out[0] - 1, out[1] - 1, out[2] + 1, out[3] + 1].map(r2),
@@ -373,6 +422,7 @@
         t: "count", ...(tag.kind ? { kind: tag.kind } : null), name: tag.name, size, cat: tag.cat || "", floor: tag.floor || "", zone: tag.zone || "", mat: tag.mat || "", note: tag.note || "",
         sched: tag.sched == null ? null : tag.sched, color: tag.color,
         ...Object.fromEntries(Vol.FIELDS.filter((k) => tag[k]).map((k) => [k, tag[k]])),
+        ...(lv ? { lv } : null),
         ...(tag.pts.some((p) => p.z) ? { z: tag.pts.map((p) => p.z || 0) } : null), // số vùng tỷ lệ của từng hình, để biết khi vùng biến mất
         pts: tag.pts.map((p) => [...map.boxToUser(p.bbox).map(r2), SRC[p.src] || "m", ...(p.ring ? [{ o: user(p.ring), h: p.holes.map(user) }] : p.path ? [{ p: user(p.path), c: p.closed ? 1 : 0, s: p.side }] : p.seg ? [user([p.seg.slice(0, 2), p.seg.slice(2)])] : p.a > 0 ? [r3(p.a)] : [])]),
       },
@@ -438,7 +488,7 @@
     return true;
   }
 
-  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, nextZone, writeSettings, copySettings, remove, sweep };
+  const api = { KEY, pageMap, read, writeTag, writeTable, writeScale, nextZone, writeSettings, saveLevels, copySettings, seal, join, strangers, remove, sweep };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffStore = api;
 })();

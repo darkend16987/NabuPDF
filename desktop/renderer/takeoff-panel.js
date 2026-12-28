@@ -985,6 +985,11 @@
     finish: () => tags.finish(),
     undoPoint: () => tags.undoPoint(),
     open,
+    /** Mở thẳng thẻ "Đã lưu", nơi có danh sách tag và các lời nhắc. */
+    openTags: () => {
+      open();
+      if (tk.open) setMode("tags");
+    },
     close,
     reset,
     invalidate,

@@ -567,6 +567,7 @@
       added += extra.length;
       if (twins.length) {
         twins[0].tag.pts = twins[0].tag.pts.concat(extra);
+        keepAlien(twins[0].tag, old);
         drops(twins[0].tag);
       } else if (extra.length) {
         const gone = old.length && old.every((o) => work.find((w) => w.target === o).tag.pts.length === 0);
@@ -574,6 +575,7 @@
         const agree = (k) => (old.every((o) => text(o[k]) === text(old[0][k])) ? old[0][k] : k === "sched" ? null : "");
         const from = gone ? Object.fromEntries(FIELDS.slice(2).map((k) => [k, f[k] == null || f[k] === "" ? agree(k) : f[k]])) : null;
         const tag = { ...f, ...from, pts: extra };
+        if (gone) keepAlien(tag, old);
         drops(tag);
         made.push({ target: null, tag });
       }
@@ -675,12 +677,22 @@
         if (t[f] && (!twin[f] || twin.pts.length > had)) twin[f] = Wall.addDoors(twin[f], t[f]);
         else if (t[f] && t[f] !== twin[f]) lost.add(t[f]);
       }
+      keepAlien(twin, [t]);
       changed.add(twin);
       changed.delete(t);
       removed.push(tags.find((x) => x.id === t.id));
       into.push(twin.name);
     }
     return { changed: [...changed], removed, into, lost: [...lost] };
+  }
+
+  /**
+   * Điểm của một tag đang chờ xem lại cao độ (BI-162) vào `tag`: `tag` cũng phải chờ, nếu không thì nhập tag hay đếm lại là lặng lẽ tính chúng
+   * theo sàn, dầm của file này. Hai cao độ của `tag` khác hẳn thì dấu không còn nghĩa và nơi ghi tự bỏ.
+   */
+  function keepAlien(tag, from) {
+    const far = from.find(Vol.alien);
+    if (far && !Vol.alien(tag)) tag.lv = far.lv;
   }
 
   const tagTotal = (tags) => tags.reduce((n, t) => n + t.pts.length, 0);
@@ -756,6 +768,7 @@
     if (/^slab:/.test(why)) return t("chưa khai chiều dày sàn ở {list}", { list: why.slice(5) });
     switch (why) {
       case "top": return t("đỉnh cột hoặc vách không trùng tầng nào đã khai cao độ, nên không biết trừ sàn, dầm nào");
+      case "levels": return t("sàn, dầm ở cao độ này khác với lúc đếm, có thể vì trang lấy từ file khác");
       case "inbeam": return t("cả đoạn cột hoặc vách nằm trong sàn hoặc dầm");
       case "calc": return t("chưa chọn cách tính");
       case "sec": return t("chưa nhập tiết diện");

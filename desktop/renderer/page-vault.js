@@ -426,6 +426,10 @@
     if (!uniq.length) return 0;
     if (uniq.length >= n) throw new VaultError("ALL_PAGES", "Không thể ẩn toàn bộ trang.");
 
+    // BI-162: trang ẩn rời khỏi cao độ tầng của tài liệu, và có thể được bỏ ẩn sau khi đã ghép sang file khác.
+    const TS = typeof window !== "undefined" && window.TakeoffStore;
+    if (TS) TS.seal(doc);
+
     const swaps = new Map(); // tag trang GỐC → ref trang giữ chỗ (BI-143)
     for (const i of uniq) {
       const origRef = doc.getPage(i).ref;
@@ -496,7 +500,9 @@
     }
     if (!restore.length) return 0;
 
+    const TS = typeof window !== "undefined" && window.TakeoffStore;
     for (const r of restore) {
+      if (TS) TS.join(doc, r.src);
       const [page] = await doc.copyPages(r.src, [0]);
       doc.insertPage(r.i, page);
       doc.removePage(r.i + 1); // the placeholder, now one further down

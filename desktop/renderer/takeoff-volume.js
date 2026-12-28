@@ -169,6 +169,30 @@
     return { zones: hit.map((l) => [Math.max(z0, l.z - l[f]), l.z]) };
   }
 
+  /** Các đoạn sàn, dầm phải trừ của một cột hoặc vách khai bằng hai cao độ; cấu kiện khác thì không trừ gì. Vách luôn trừ sàn, không trừ dầm. */
+  const onLevels = (tag) => (!tag.kind || tag.kind === "wall") && !!tag.z0 && !!tag.z1;
+  const cutsOf = (tag, H) => (tag.levels && onLevels(tag) ? cutZones(H.z0, H.z1, tag.levels, tag.kind === "wall" ? "under" : tag.rule) : { zones: [] });
+
+  /**
+   * Dấu để ĐỐI CHIẾU, không phải số liệu (BI-162): "từ~đến:" rồi các đoạn đang bị trừ, "?" nếu chưa biết phải trừ gì, "" nếu cấu kiện không
+   * dựa vào cao độ tầng. Cột sang file khác thì sàn, dầm ở cùng cao độ có thể dày khác, mà không có gì khác cho thấy điều đó.
+   */
+  function basis(tag) {
+    const H = onLevels(tag) ? height(tag) : { why: "h" };
+    if (H.why) return "";
+    const B = cutsOf(tag, H);
+    return `${H.z0}~${H.z1}:` + (B.why ? "?" : B.zones.map(([a, b]) => a + "-" + b).join());
+  }
+
+  /** Dấu ghi trong file (tag.lv) còn nói về đúng hai cao độ này không: người dùng sửa cao độ thì dấu cũ hết hiệu lực. */
+  const sealed = (tag) => { const now = basis(tag); return !!tag.lv && !!now && tag.lv.split(":")[0] === now.split(":")[0]; };
+
+  /** Tag đang bị trừ theo sàn, dầm KHÁC với lúc nó được ghi. */
+  const alien = (tag) => sealed(tag) && tag.lv !== basis(tag);
+
+  /** Tag chưa ra số CHỈ vì vậy. Tag chỉ đếm, hay tính theo khối lượng gõ sẵn, thì không có gì để hỏi người dùng. */
+  const waits = (tag) => alien(tag) && quantity(tag).why === "levels";
+
   /**
    * Dầm (BI-155): tổng chiều dài các đoạn thông thủy × rộng × (cao − chiều dày sàn), vì sàn đã tính đủ diện tích. Trả thêm
    * { len, sides, soffit }: tổng dài mm, ván khuôn hai thành và ván khuôn đáy (mm²).
@@ -203,8 +227,9 @@
     if (!tag.th) return no("th");
     const H = height(tag);
     if (H.why) return no(H.why);
-    const B = tag.levels && tag.z0 && tag.z1 ? cutZones(H.z0, H.z1, tag.levels, "under") : { zones: [] };
+    const B = cutsOf(tag, H);
     if (B.why) return no(B.why);
+    if (alien(tag)) return no("levels");
     const cut = B.zones.reduce((s, [a, b]) => s + b - a, 0);
     const h = H.h - cut;
     if (h <= 0) return no("inbeam");
@@ -297,8 +322,9 @@
     }
     const H = height(tag);
     if (H.why) return no(H.why);
-    const B = tag.levels && tag.kind !== "slab" && tag.z0 && tag.z1 ? cutZones(H.z0, H.z1, tag.levels, tag.rule) : { zones: [] };
+    const B = cutsOf(tag, H);
     if (B.why) return no(B.why);
+    if (alien(tag)) return no("levels");
     const cut = B.zones.reduce((s, [a, b]) => s + b - a, 0);
     const h = H.h - cut;
     return h > 0 ? { state: "ok", n, area, ...H, h, cut, zones: B.zones, part, mm3: part(h) } : no("inbeam");
@@ -596,7 +622,7 @@
 
   const api = {
     FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
-    quantity, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, lengths, scaleOf, within, touches, scaleFor, setScale, byLayer, snap, m3Text, m2Text, mText,
+    quantity, basis, sealed, alien, waits, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, lengths, scaleOf, within, touches, scaleFor, setScale, byLayer, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffVolume = api;

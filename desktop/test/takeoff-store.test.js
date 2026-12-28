@@ -396,7 +396,7 @@ async function blank(n = 1, size = [600, 400]) {
         const parts = fs.readFileSync(dir + "/" + f, "utf8").split(/await PDFDocument\.create\(\)/);
         return parts.slice(1).filter((s) => !/TakeoffStore|TS\.copySettings/.test(s.split("\n").slice(0, 80).join("\n").split(/\n  ?}\n/)[0])).map(() => f);
       });
-      check("I14d mọi chỗ dựng tài liệu mới đều mang cao độ tầng theo, trừ " + OK.join("; "), bare, ["app.js", "foreign-annot.js", "page-vault.js"]);
+      check("I14d mọi chỗ dựng tài liệu mới đều mang cao độ tầng theo, trừ " + OK.join("; "), bare, ["foreign-annot.js", "page-vault.js"]);
     }
     const withBeam = [{ name: "Tầng 1", z: 0, d: 0 }, { name: "Tầng 2", z: 3600, s: 120, d: 450 }, { name: "Mái", z: 7200 }];
     S.writeSettings(doc, { levels: withBeam, rule: "beam" });
@@ -405,7 +405,7 @@ async function blank(n = 1, size = [600, 400]) {
     {
       const d2 = await blank();
       await S.writeTag(d2, null, T(1, "C-1", [pt(100, 50)], { calc: "sec", sec: "220x400", z0: "0.000", z1: "3.600" }), null, new Map());
-      const l = (rule) => { S.writeSettings(d2, { levels: withBeam, rule }); return C.concrete(S.read(d2).tags).l; };
+      const l = (rule) => { S.saveLevels(d2, { levels: withBeam, rule }); return C.concrete(S.read(d2).tags).l; };
       check("I14e quy tắc của file quyết định trừ gì: 0,088 × 3,6 = 0,3168; × (3,6 − 0,45) = 0,2772; × (3,6 − 0,12) = 0,30624", [l("slab"), l("beam"), l("under")], [317, 277, 306]);
     }
     for (const d of [45, 3600, 450.5, "450", -1]) {
@@ -420,6 +420,178 @@ async function blank(n = 1, size = [600, 400]) {
     check("I15 xóa hết thì khóa cũng hết", [!!doc.catalog.get(S.KEY), S.read(doc).set.locked], [false, false]);
     doc.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
     check("I16 do bản mới hơn ghi: báo và khóa lại", S.read(doc).set, { levels: [], rule: "under", locked: true });
+  }
+
+  {
+    // Ghép trang của file khác (BI-162). Cột C-1 220x400 từ 0 đến 3,6: file B sàn 120 ⇒ 0,088 × 3,48 = 0,30624; file A sàn 200 ⇒ 0,088 × 3,4 = 0,2992.
+    const V = require("../renderer/takeoff-volume.js");
+    const lv = (s, d, z = 3600) => [{ name: "Tầng 1", z: 0, s: 0, d: 0 }, { name: "Tầng 2", z, s, d }];
+    const col = (name, more) => T(1, name, [pt(100, 50)], { calc: "sec", sec: "220x400", z0: "0.000", z1: "3.600", ...more });
+    const make = async (tags, levels, rule = "under", old) => {
+      const d = await blank();
+      if (levels) S.writeSettings(d, { levels, rule });
+      for (const t of tags) await S.writeTag(d, null, t, ART, new Map());
+      if (old) edit(d, (x) => delete x.lv); // như v0.2.86 đã ghi
+      return reload(d);
+    };
+    const edit = (d, fn) => { for (const p of d.getPages()) for (const r of (p.node.Annots() || { asArray: () => [] }).asArray()) { const a = d.context.lookup(r); const x = JSON.parse(a.get(S.KEY).decodeText()); fn(x); a.set(S.KEY, PDFHexString.fromText(JSON.stringify(x))); } };
+    const add = async (host, other, ask = true) => {
+      if (ask) S.join(host, other);
+      for (const p of await host.copyPages(other, other.getPageIndices())) host.addPage(p);
+      return reload(host);
+    };
+    const show = (d) => S.read(d).tags.map((t) => { const q = V.quantity(t); return [t.name, q.state === "ok" ? V.litres(q.mm3) : q.why]; });
+    const A = (rule) => make([col("A-1")], lv(200, 500), rule);
+
+    check("J1 khác chiều dày sàn: cột của trang ghép chưa tính, cột của file này vẫn đúng", show(await add(await A(), await make([col("C-1")], lv(120, 500)))), [["A-1", 299], ["C-1", "levels"]]);
+    check("J2 file ghép do v0.2.86 ghi, chưa có dấu: vẫn bắt được", show(await add(await A(), await make([col("C-1")], lv(120, 500), "under", true))), [["A-1", 299], ["C-1", "levels"]]);
+    check("J3 cùng cao độ, cùng sàn: không hỏi gì, dù dầm khai khác (không dùng tới)", show(await add(await A(), await make([col("C-1")], lv(200, 700)))), [["A-1", 299], ["C-1", 299]]);
+    check("J4 tính đến đáy dầm thì chiều cao dầm mới là cái phải giống: 0,088 × 3,1 = 0,2728", [show(await add(await A("beam"), await make([col("C-1")], lv(120, 500), "beam"))), show(await add(await A("beam"), await make([col("C-1")], lv(200, 600), "beam")))], [[["A-1", 273], ["C-1", 273]], [["A-1", 273], ["C-1", "levels"]]]);
+    check("J5 khác quy tắc: B tính đến mặt sàn, A trừ sàn; và ngược lại", [show(await add(await A(), await make([col("C-1")], lv(200, 500), "slab"))), show(await add(await A("slab"), await make([col("C-1")], lv(200, 500))))], [[["A-1", 299], ["C-1", "levels"]], [["A-1", 317], ["C-1", "levels"]]]);
+    check("J6 file này không có tầng ở đỉnh cột: nói đúng lý do đó", show(await add(await make([], lv(200, 500, 4000)), await make([col("C-1")], lv(120, 500)))), [["C-1", "top"]]);
+    check("J7 file ghép chưa khai cao độ: không tự lấy sàn của file này mà ra số", show(await add(await A(), await make([col("C-1")], null))), [["A-1", 299], ["C-1", "levels"]]);
+    check("J7b và cũng không coi là như nhau khi file này tính đến mặt sàn", show(await add(await A("slab"), await make([col("C-1")], null))), [["A-1", 317], ["C-1", "levels"]]);
+    {
+      const other = await make([col("C-1")], null, "under", true);
+      other.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
+      check("J7c cao độ của file ghép không đọc được: vẫn hỏi, không tính lặng lẽ theo file này", show(await add(await A(), other)), [["A-1", 299], ["C-1", "levels"]]);
+    }
+    {
+      const mid = await add(await A(), await make([col("C-1")], lv(120, 500)));
+      check("J7d chuyển tay qua hai file: cấu kiện chưa được xem lại thì sang file thứ ba vẫn chưa tính", show(await add(await make([], lv(200, 500)), mid)), [["A-1", 299], ["C-1", "levels"]]);
+    }
+    {
+      const d = await add(await make([col("A-1")], null), await make([col("C-1")], lv(120, 500)));
+      check("J8 file này chưa khai gì: nhận cao độ của file ghép, cột cũ của nó không vì thế mà ra số", [S.read(d).set.levels.length, show(d)], [2, [["A-1", "levels"], ["C-1", 306]]]);
+      check("J8b như J8, với tag do v0.2.86 ghi", show(await add(await make([col("A-1")], null, "under", true), await make([col("C-1")], lv(120, 500), "under", true))), [["A-1", "levels"], ["C-1", 306]]);
+      const none = await blank();
+      S.join(none, await make([], lv(120, 500)));
+      check("J8c file ghép không có tag nào thì không mang cao độ của nó sang", !!none.catalog.get(S.KEY), false);
+    }
+    {
+      let d = await PDFDocument.create();
+      for (const f of [await make([], null), await make([col("B-1")], lv(120, 500)), await make([col("C-1")], lv(200, 500))]) d = await add(d, f);
+      check("J9 gộp ba file: giữ cao độ của file đầu tiên có khai, file sau khác thì chưa tính", [show(d), S.strangers(d)], [[["B-1", 306], ["C-1", "levels"]], ["C-1"]]);
+    }
+    {
+      const typed = [col("Đ-1", { z0: "", z1: "", h: "700" }), T(1, "D-1", [{ bbox: [0, 10, 100, 10], src: "line", seg: [0, 10, 100, 10] }], { kind: "beam", calc: "len", sec: "220x500", s: "120" })];
+      const d = await add(await A(), await make(typed, lv(120, 500)));
+      check("J10 cấu kiện không dựa vào cao độ tầng thì không bị đụng: 0,088 × 0,7 = 0,0616; dầm chỉ thiếu tỷ lệ", show(d), [["A-1", 299], ["Đ-1", 62], ["D-1", "scale"]]);
+      check("J10b và không mang dấu nào", S.read(d).tags.map((t) => !!t.lv), [true, false, false]);
+    }
+    {
+      let d = await add(await A(), await make([col("C-1")], lv(120, 500)));
+      const c = () => S.read(d).tags.find((t) => t.name === "C-1");
+      await S.writeTag(d, c().id, { ...c(), color: "#2563eb", note: "x", pts: [...c().pts, pt(200, 50)] }, ART, new Map());
+      check("J11 đổi màu, thêm điểm: vẫn chưa tính", show(d = await reload(d))[1], ["C-1", "levels"]);
+      S.saveLevels(d, S.read(d).set, new Set([c().id]));
+      check("J12 ghi cao độ mà để riêng: vẫn chưa tính", show(d = await reload(d))[1], ["C-1", "levels"]);
+      const was = S.read(d).tags.map(({ lv: _, levels: __, ...t }) => t);
+      S.saveLevels(d, S.read(d).set);
+      d = await reload(d);
+      check("J13 người dùng nhận cao độ của file này: 2 × 0,088 × 3,4 = 0,5984", show(d)[1], ["C-1", 598]);
+      check("J13b ghi dấu không đổi gì khác trong tag", S.read(d).tags.map(({ lv: _, levels: __, ...t }) => t), was);
+      S.saveLevels(d, { levels: lv(120, 500), rule: "under" });
+      check("J14 đổi cao độ của chính file thì mọi tag tính lại ngay, không ai thành lạ", show(d), [["A-1", 306], ["C-1", 612]]);
+    }
+    {
+      const d = await add(await A(), await make([col("C-1")], lv(120, 500)));
+      const c = S.read(d).tags.find((t) => t.name === "C-1");
+      await S.writeTag(d, c.id, { ...c, z1: "", z0: "", h: "3000" }, ART, new Map());
+      check("J15 gõ thẳng chiều cao là hết phụ thuộc: 0,088 × 3 = 0,264", show(d)[1], ["C-1", 264]);
+      const e = S.read(d).tags.find((t) => t.name === "C-1");
+      await S.writeTag(d, e.id, { ...e, h: "", z0: "0.000", z1: "3.600" }, ART, new Map());
+      check("J15b rồi gõ lại hai cao độ trong file này là theo file này", show(d)[1], ["C-1", 299]);
+    }
+    {
+      // Vách luôn trừ sàn, kể cả khi cột tính đến đáy dầm.
+      const w = (d) => V.basis({ kind: "wall", z0: "0.000", z1: "3.600", levels: lv(120, d), rule: "beam" });
+      check("J16 dấu của vách theo sàn, của cột theo dầm", [w(500), w(600), V.basis({ z0: "0.000", z1: "3.600", levels: lv(120, 500), rule: "beam" })], ["0~3600:3480-3600", "0~3600:3480-3600", "0~3600:3100-3600"]);
+      check("J17 dấu không đọc được trong chính file của nó thì coi như chưa có; đọc được mà không khớp thì không ra số", ["rác", "0~3600:9-9", 5, null].map((x) => { const t = { z0: "0.000", z1: "3.600", lv: typeof x === "string" ? x : "", levels: lv(120, 500), rule: "under" }; return V.alien(t); }), [false, true, false, false]);
+    }
+    {
+      const plain = await blank();
+      const before = (await plain.save()).length;
+      S.join(plain, await blank());
+      check("J18 hai file không bóc khối lượng: không thêm gì", [(await plain.save()).length, !!plain.catalog.get(S.KEY)], [before, false]);
+      const host = await A();
+      host.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
+      const d = await add(host, await make([col("C-1")], lv(120, 500)));
+      check("J19 cao độ của file này do bản mới hơn ghi: không viết đè", [S.read(d).set.locked, show(d).map((x) => x[1])], [true, ["top", "top"]]);
+    }
+    {
+      const from = await make([col("C-1")], lv(120, 500));
+      const part = await PDFDocument.create();
+      for (const p of await part.copyPages(from, [0])) part.addPage(p);
+      S.copySettings(from, part);
+      check("J20 tách ra rồi ghép về đúng file cũ: không hỏi gì", show(await add(from, await reload(part))), [["C-1", 306], ["C-1", 306]]);
+      const plan = C.planSave([{ page: 1, name: "C-9", size: "", pts: [pt(100, 50)] }], S.read(await add(await blank(), from)).tags.map((t) => ({ ...t, page: 1, lv: "0~3600:1-2" })), "add");
+      check("J21 đếm lại dưới tên khác, nhận hết điểm của tag cũ: dấu đi theo cùng cao độ", plan.changes.filter((x) => !x.target).map((x) => [x.tag.name, x.tag.z1, x.tag.lv]), [["C-9", "3.600", "0~3600:1-2"]]);
+    }
+    {
+      // Nhập tag, đếm lại: điểm của cấu kiện đang chờ xem lại thì không được thành "đã tính" (soát độc lập 2026-12-28).
+      const at = (x) => [pt(x, 50)];
+      const d = await add(await make([col("A-1")], lv(200, 500)), await make([T(1, "C-0", at(300), { calc: "" }), col("C-1")], lv(120, 500)));
+      const page2 = S.read(d).tags.filter((t) => t.page === 2);
+      const id = (n) => page2.find((t) => t.name === n).id;
+      const native = { ...S.read(d).tags[0], id: "n", page: 2, name: "C-2", pts: at(400) };
+      const write = async (plan) => { // ghi thật như panel, rồi đọc lại
+        const w = await reload(d);
+        for (const t of (plan.changed || plan.changes.map((c) => c.tag)).filter((x) => x.pts.length)) await S.writeTag(w, null, { color: "#2563eb", ...t, name: "KQ" }, ART, new Map());
+        return show(await reload(w)).filter((x) => x[0] === "KQ");
+      };
+      const merged = [];
+      for (const [tags, from, to] of [[page2, "C-1", "C-0"], [page2, "C-0", "C-1"], [[native, ...page2], "C-1", "C-2"], [[...page2, native], "C-1", "C-2"]]) {
+        merged.push(await write(C.planPatch(tags, [tags.find((t) => t.name === from).id], { name: to })));
+      }
+      check("J23 nhập tag chờ xem lại với tag khác, theo thứ tự nào cũng vẫn chờ", merged, Array(4).fill([["KQ", "levels"]]));
+      const far = page2.find((t) => t.name === "C-1");
+      const again = (tags, name, pts) => C.planSave([{ page: 2, name, size: native.size, pts }], tags, "add");
+      const near = [...far.pts, ...native.pts];
+      check("J24 đếm lại dưới tên mới, gồm cả điểm của tag thuộc file này", await write(again([far, native], "C-9", near)), [["KQ", "levels"]]);
+      const into = again([far, native], "C-2", near).changes.find((c) => c.target && c.tag.pts.length === 2);
+      check("J25 đếm lại vào một tag của file này", await write({ changed: [into.tag] }), [["KQ", "levels"]]);
+      check("J26 hai tag cùng của file này nhập lại thì không chờ gì: 2 × 0,088 × 3,4 = 0,5984", await write(C.planPatch([native, { ...native, id: "m", name: "C-3", pts: at(500) }], ["m"], { name: "C-2" })), [["KQ", 598]]);
+    }
+    {
+      const bad = await make([col("C-1")], lv(120, 500));
+      edit(bad, (x) => { x.lv = "rác"; });
+      check("J27 dấu hỏng trong file ghép: đóng dấu lại rồi mới ghép", show(await add(await A(), bad)), [["A-1", 299], ["C-1", "levels"]]);
+      const lock = await make([col("C-1", { z1: "3.300" })], [...lv(120, 500), { name: "Lửng", z: 3300, s: 120, d: 0 }].sort((a, b) => a.z - b.z));
+      lock.catalog.set(S.KEY, PDFHexString.fromText('{"v":2,"levels":[]}'));
+      const t = S.read(lock).tags[0];
+      await S.writeTag(lock, t.id, { ...t, z1: "3.600" }, ART, new Map());
+      check("J28b và không ghi dấu đoán mò vào file", S.read(lock).tags[0].lv, "");
+      check("J28 sửa cao độ cột khi cao độ tầng không đọc được, rồi ghép: vẫn chờ", show(await add(await A(), await reload(lock))), [["A-1", 299], ["C-1", "levels"]]);
+      const none = await make([col("A-1")], null);
+      const got = await add(none, lock);
+      check("J29 file chưa khai cao độ không nhận thứ không đọc được, nên vẫn khai được", [S.read(got).set.locked, S.read(got).set.levels.length], [false, 0]);
+    }
+    {
+      const d = await add(await A(), await make([col("C-1", { calc: "unit", unit: "1,25" }), col("C-2", { calc: "none" }), col("C-3")], lv(120, 500)));
+      check("J30 chỉ báo cấu kiện thật sự chưa ra số vì cao độ: C-1 tính theo khối lượng gõ sẵn, C-2 chỉ đếm", S.strangers(d), ["C-3"]);
+    }
+    {
+      const odd = await make([col("C-1")], lv(120, 500));
+      odd.addPage([200, 200]).node.set(PDFName.of("Annots"), odd.context.obj({}));
+      check("J31 trang có /Annots hỏng: vẫn ghép được", show(await add(await A(), odd)), [["A-1", 299], ["C-1", "levels"]]);
+    }
+    {
+      const app = require("fs").readFileSync(require("path").join(__dirname, "../renderer/app.js"), "utf8");
+      const sites = app.split(/\n(?=async function )/).filter((f) => /copyPages\(other|replaceInDoc\(doc|combineList\) \{/.test(f) && /copyPages|replaceInDoc/.test(f));
+      check("J22 mọi lối ghép, chèn, thay, gộp đều gọi join() trước khi chép trang và báo sau khi xong", sites.map((f) => [/function (\w+)/.exec(f)[1], f.indexOf("TakeoffStore.join(") > 0 && f.indexOf("TakeoffStore.join(") < f.search(/await (doc\.copyPages|out\.copyPages|PR\.replaceInDoc)\(/), f.includes("toastJoined(") && !/[^.]\btoast\((`|t\(")Đã /.test(f)]), [["mergeFiles", true, true], ["insertBuffersAt", true, true], ["replaceSelectedWith", true, true], ["runCombine", true, true]]);
+      // Chỗ chép trang mới thì phải quyết: trang của TÀI LIỆU KHÁC ⇒ join() trước, thêm dòng ở đây.
+      const dir = require("path").join(__dirname, "../renderer");
+      const copies = require("fs").readdirSync(dir).filter((f) => f.endsWith(".js")).flatMap((f) => [...require("fs").readFileSync(require("path").join(dir, f), "utf8").matchAll(/await (\w+\.copyPages\([\w.]+),/g)].map((m) => f + ": " + m[1])).sort();
+      check("J32 mọi chỗ chép trang trong app", copies, [
+        "app.js: doc.copyPages(other", "app.js: doc.copyPages(other", // ghép, chèn: join
+        "app.js: out.copyPages(src", "app.js: out.copyPages(src", // tách trang: cùng một file; gộp file: join
+        "editor-bake.js: out.copyPages(src", "page-move.js: out.copyPages(src", "page-nup.js: out.copyPages(src", // cùng một file
+        "page-range.js: doc.copyPages(src", // thay trang: app.js gọi join trước replaceInDoc
+        "page-vault.js: doc.copyPages(r.src", // bỏ ẩn trang: join
+        "page-vault.js: out.copyPages(doc", "page-vault.js: sub.copyPages(doc", // cùng một file
+      ]);
+    }
   }
 
   console.log(`takeoff-store: ${pass} passed, ${fail} failed`);

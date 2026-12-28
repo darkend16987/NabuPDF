@@ -304,7 +304,7 @@
     const gap = clampGap(msg.gap);
     const before = state.numPages;
     try {
-      await insertBuffersAt([bytes], gap);
+      await insertBuffersAt([bytes], gap, msg.from);
     } catch (err) {
       return fail("insert-failed");
     }
@@ -314,7 +314,6 @@
     // failed must go back to being closed, and the hover-end still to come does exactly
     // that as long as we have not dropped our claim on it (P12).
     keepColumnOpen(); // pages really landed — show the user where
-    if (msg.from) toast(tr("Đã nhận {n} trang từ {from}.", { n: inserted, from: msg.from }), "good");
     d.reply({ reqId: msg.reqId, ok: true, inserted });
   }
 

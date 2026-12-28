@@ -901,6 +901,7 @@
     }
 
     async function saveSettings() {
+      const base = tg.bytes;
       const got = Vol.parseLevels($("tg-levels").value);
       if (got.bad) {
         toast(got.why
@@ -909,7 +910,16 @@
         return;
       }
       const set = { ...tg.set, levels: got.levels, rule: $("tg-rule").value };
-      if (await mutate(async (doc) => Store.writeSettings(doc, set))) done(tr("Đã ghi cao độ tầng."));
+      // Cột, vách của file khác: ghi cao độ cho file này không có nghĩa là chúng cũng theo. Tag nào khớp với cao độ mới thì khỏi hỏi.
+      const now = (t) => ({ ...t, rule: set.rule, levels: set.rule === "slab" ? undefined : set.levels });
+      const apart = tg.tags.filter((t) => Vol.alien(t) && Vol.alien(now(t)));
+      const odd = apart.filter((t) => Vol.waits(now(t)));
+      const all = odd.length > 0 && (await uiConfirm(
+        tr("{list} đã đếm theo sàn, dầm khác với cao độ này, có thể vì trang lấy từ file khác. Tính chúng theo cao độ vừa gõ? Nếu để riêng, chúng vẫn là “chưa tính”.", { list: odd.map(label).join(", ") }),
+        { title: tr("Cấu kiện từ file khác"), okText: tr("Tính theo cao độ này"), thirdText: tr("Để riêng"), cancelText: tr("Quay lại") }
+      ));
+      if (odd.length && !all) return;
+      if (await mutate(async (doc) => Store.saveLevels(doc, set, new Set(apart.filter((t) => all !== true || !odd.includes(t)).map((t) => t.id))), base)) done(tr("Đã ghi cao độ tầng."));
     }
 
     // ---- danh mục cửa ------------------------------------------------------------------
@@ -1006,6 +1016,8 @@
         }
         for (const [why, all] of by) for (const [say, list] of [["Chưa tính bê tông, {why}: {list}", all.filter((t) => t.kind !== "brick")], ["Chưa tính tường xây, {why}: {list}", all.filter((t) => t.kind === "brick")]]) if (list.length) out.push(tr(say, { why: Core.whyText(why, tr), list: list.map((t) => `${label(t)} (${t.pts.length})`).join(", ") }));
       }
+      const alien = tg.tags.filter(Vol.waits);
+      if (alien.length) out.push(tr("Muốn tính {list} theo cao độ của file này thì xem lại phần cao độ tầng rồi bấm “Ghi cao độ tầng”. Cấu kiện thuộc công trình khác thì nhập thẳng chiều cao.", { list: alien.map(label).join(", ") }));
       for (const s of tg.scales) {
         if (!s.ok) out.push(tr("Tỷ lệ trang {p} không còn dùng được (hình đã bị dời hoặc số liệu hỏng). Hãy đặt lại.", { p: place(s) }));
         else if (Math.abs(s.dev) > Vol.WARN_DEV) out.push(tr("Tỷ lệ trang {p}: đoạn kiểm lệch {d}%.", { p: place(s), d: Core.pctText(s.dev, sep()) }));

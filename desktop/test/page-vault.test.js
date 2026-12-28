@@ -26,7 +26,7 @@
 
 const path = require("path");
 const zlib = require("zlib");
-const { PDFDocument, PDFName, PDFRawStream, rgb } = require("pdf-lib");
+const { PDFDocument, PDFName, PDFRawStream, PDFHexString, rgb } = require("pdf-lib");
 const V = require(path.join(__dirname, "..", "renderer", "page-vault.js"));
 const MC = require(path.join(__dirname, "..", "renderer", "managed-codec.js"));
 
@@ -499,6 +499,29 @@ const reload = async (doc) => PDFDocument.load(await doc.save());
       const out = await PDFDocument.load((await V.exportWithoutVaults(doc)).bytes);
       check(`takeoff levels ${want ? "follow a visible tag" : "of a hidden page stay behind"}`, TS.read(out).set.levels.length, want);
     }
+    // BI-162: ẩn trang ở file sàn 120, ghép vào file sàn 200 rồi mới bỏ ẩn. join() không thấy tag nằm trong trang đã mã hoá.
+    const Vol = require(path.join(__dirname, "..", "renderer", "takeoff-volume.js"));
+    const state = async (hide) => {
+      const B = await makeDoc(2);
+      TS.writeSettings(B, { levels: [{ name: "Tầng 1", z: 0, s: 0 }, { name: "Tầng 2", z: 3600, s: 120 }], rule: "under" });
+      await TS.writeTag(B, null, tag(1), null, new Map());
+      if (hide === "old") { delete global.window; } // bản cũ ẩn trang mà không đóng dấu
+      const a = B.context.lookup(B.getPage(0).node.Annots().get(0));
+      const { lv, ...d } = JSON.parse(a.get(TS.KEY).decodeText());
+      a.set(TS.KEY, PDFHexString.fromText(JSON.stringify(d))); // tag do v0.2.86 ghi
+      await V.hidePages(B, [0], PW, FAST);
+      global.window = { TakeoffStore: TS };
+      const A = await makeDoc(1);
+      TS.writeSettings(A, { levels: [{ name: "Tầng 1", z: 0, s: 0 }, { name: "Tầng 2", z: 3600, s: hide === "same" ? 120 : 200 }], rule: "under" });
+      TS.join(A, B);
+      for (const p of await A.copyPages(B, [0, 1])) A.addPage(p);
+      const doc = await reload(A);
+      await V.unhidePages(doc, [1], PW);
+      const q = Vol.quantity(TS.read(await reload(doc)).tags[0]);
+      return q.state === "ok" ? Vol.litres(q.mm3) : q.why;
+    };
+    // 0,088 × (3,6 − 0,12) = 0,30624
+    check("hidden, merged, unhidden: not computed with the host's slab; same slab is fine", [await state("new"), await state("old"), await state("same")], ["levels", "levels", 306]);
     delete global.window;
   }
 
