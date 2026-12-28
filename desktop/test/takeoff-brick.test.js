@@ -131,12 +131,12 @@ check("H2 lanh tô, bổ trụ, giằng không trừ khỏi trát; khối xây v
 const inner = { h: "3150", th: "110", doors: "D5 900x2400 x1" };
 check("H3 tường trong hai mặt, trát tới trên trần", pq({ ...inner, tf: "in2", tp: "2900" }, "0,0 3150,0"), [13950000, 0, 5700, 900]);
 check("H4 chiều cao trát trong không đụng tới mặt ngoài; bỏ trống là hết tường", [pq({ ...inner, tf: "mix", tp: "2900" }, "0,0 3150,0"), pq({ ...inner, tf: "out2" , tp: "2900" }, "0,0 3150,0"), pq({ ...inner, tf: "in" }, "0,0 3150,0")], [[6975000, 7762500, 5700, 900], [0, 15525000, 5700, 900], [7762500, 0, 5700, 900]]);
-check("H5 chưa khai khác với không trát; số sai thì nói lý do", [pq({ ...D1 }), pq({ ...D1, tf: "0" }), pq({ ...D1, tf: "in", tp: "3151" }), pq({ ...D1, tf: "in", tp: "2600" }), pq({ ...D1, tf: "in", th: "" }), pq({ ...D1, tf: "in", calc: "none" }), pq({ ...D1, tf: "out", tp: "9999" }), pq({ ...D1, tf: "in", s: "" })], [null, "off", "tp", "tdoor", "th", "tnone", [0, 12366000, 9300, 2700], "over"]);
+check("H5 chưa khai khác với không trát; số sai thì nói lý do", [pq({ ...D1 }), pq({ ...D1, tf: "0" }), pq({ ...D1, tf: "in", tp: "3151" }), pq({ ...D1, tf: "in", tp: "2600" }), pq({ ...D1, tf: "in", th: "" }), pq({ ...D1, tf: "in", calc: "none" }), pq({ ...D1, tf: "out", tp: "9999" }), pq({ ...D1, tf: "in", s: "" })], [null, "off", [12366000, 0, 9300, 2700], "tdoor", "th", "tnone", [0, 12366000, 9300, 2700], "over"]);
 check("H6 mã mặt trát lạ, kể cả tên có sẵn của object: không đoán", ["x", "toString", "constructor"].map((tf) => [V.PARSE.tf(tf), q(brick([P(x)], { tf }))]), Array(3).fill([undefined, "bad"]));
 check("H7 cột, vách không có trát", [V.plaster({ ...wall([P(x)]), tf: "in" }), V.plaster(col({ tf: "in" }))], [null, null]);
 const T = (name, o, y = 0) => brick([P(`0,${y} 5040,${y}`)], { ...D1, name, ...o });
 const some = [T("A", { tf: "mix" }), brick([P("0,3000 3150,3000")], { ...inner, name: "B", tf: "in2", tp: "2900" }), T("C", { tf: "0" }, 6000), T("D", {}, 9000), T("E", { tf: "in", tp: "9000" }, 12000)];
-check("H8 tổng: 12,366 + 13,950 trong; 12,366 ngoài; má 9,3 + 5,7; một diện sai, một diện chưa khai", [C.plastered(some), C.plastered([T("D", {})]), C.plastered([col()])], [{ inn: 26316, out: 12366, jamb: 15000, sill: 3600, done: 2, left: 1, blank: 1 }, null, null]);
+check("H8 tổng: 12,366 + 13,950 trong; 12,366 ngoài; má 9,3 + 5,7; E khai cao trát 9 m nên lấy 3,15, thêm 12,366 và má 6,3 + 3,0; một diện chưa khai", [C.plastered(some), C.plastered([T("D", {})]), C.plastered([col()])], [{ inn: 38682, out: 12366, jamb: 24300, sill: 6300, done: 3, left: 0, blank: 1 }, null, null]);
 const bp = C.tagExportTables(some, { t: same, sep: ",", levels: lv, doors: [] });
 const tr1 = bp.find((s) => s.name === "Trát");
 check("H9 trang Trát: mỗi diện một dòng, thiếu thì có lý do", tr1.rows, [
@@ -144,12 +144,12 @@ check("H9 trang Trát: mỗi diện một dòng, thiếu thì có lý do", tr1.r
   ["B", "", "Tầng 1", 1, 3.15, 2.16, 2, 2.9, 13.95, 0, null, 0, 0.11, 5.7, 0.627, 0.9, 0.099, ""],
   ["C", "", "Tầng 1", 1, ...Array(13).fill(null), "không trát"],
   ["D", "", "Tầng 1", 1, ...Array(13).fill(null), "chưa khai mặt trát"],
-  ["E", "", "Tầng 1", 1, ...Array(13).fill(null), "chiều cao trát trong lớn hơn chiều cao tường"],
+  ["E", "", "Tầng 1", 1, 5.04, 3.51, 1, 3.15, 12.366, 0, null, 0, 0.22, 9.3, 2.046, 2.7, 0.594, "cao trát trong khai 9 m, cao hơn tường nên lấy 3,15 m"],
 ]);
 check("H10 theo đầu mục: trong, ngoài, má cửa tách theo bề rộng, cạnh dưới để riêng", bp.find((s) => s.name === "Trát theo đầu mục").rows, [
-  ["Trát tường trong", null, "Tầng 1", null, 26.316], ["Trát tường ngoài", null, "Tầng 1", null, 12.366],
-  ["Trát má cửa, hai bên và cạnh trên", 0.11, "Tầng 1", 5.7, 0.627], ["Trát má cửa, hai bên và cạnh trên", 0.22, "Tầng 1", 9.3, 2.046],
-  ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.11, "Tầng 1", 0.9, 0.099], ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.22, "Tầng 1", 2.7, 0.594],
+  ["Trát tường trong", null, "Tầng 1", null, 38.682], ["Trát tường ngoài", null, "Tầng 1", null, 12.366],
+  ["Trát má cửa, hai bên và cạnh trên", 0.11, "Tầng 1", 5.7, 0.627], ["Trát má cửa, hai bên và cạnh trên", 0.22, "Tầng 1", 18.6, 4.092],
+  ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.11, "Tầng 1", 0.9, 0.099], ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.22, "Tầng 1", 5.4, 1.188],
 ]);
 const fl = C.tagExportTables([T("A", { tf: "in", floor: "Tầng 2" }), T("B", { tf: "in", floor: "Tầng 1" }, 3000), T("C", { tf: "in", floor: "TẦNG 2" }, 6000)], { t: same, sep: ",", levels: lv, doors: [] }).find((s) => s.name === "Trát theo đầu mục").rows;
 check("H10b tầng xếp theo cao độ, chữ hoa chữ thường là một", fl.filter((r) => r[0] === "Trát tường trong").map((r) => [r[2], r[4]]), [["Tầng 1", 12.366], ["Tầng 2", 24.732]]);
@@ -161,11 +161,18 @@ check("H12 chưa diện nào khai: không mọc trang, dòng ghi chú nào; khai
 const tiny = ["in", "out"].map((tf, i) => brick([P(`0,${i * 1000} 50,${i * 1000}`)], { name: "T1", h: "500", th: "100", tf }));
 check("H13 khai trát không làm đổi m³ khối xây", [C.masonry(tiny).l, C.masonry(noTf(tiny)).l, C.summary(tiny).length], [5, 5, 1]);
 const sg = (tags) => { const b = C.drawingTable(tags, 1, "all", same, { sep: ",", note: { rule: "under", dev: [] } }); return [b.sig, b.notes.filter((s) => /[Tt]rát/.test(s))]; };
-check("H14 bảng trên bản vẽ có dòng trát, và đổi khai trát thì bảng thành cũ", [sg(some)[1], sg(some)[0] === sg(noTf(some))[0], sg(noTf(some))[1]], [["Trát tường trong 26,316 m², tường ngoài 12,366 m²: đã trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa hai bên và cạnh trên dài 15,000 m.", "Chưa có trát của 2 diện tường."], false, []]);
+check("H14 bảng trên bản vẽ có dòng trát, và đổi khai trát thì bảng thành cũ", [sg(some)[1], sg(some)[0] === sg(noTf(some))[0], sg(noTf(some))[1]], [["Trát tường trong 38,682 m², tường ngoài 12,366 m²: đã trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa hai bên và cạnh trên dài 24,300 m.", "Chưa có trát của 1 diện tường."], false, []]);
 check("H15 chọn lẫn nhiều loại rồi khai trát: chỉ tường nhận", C.planPatch([brick([], { id: "a" }), wall([], { id: "b" }), col({ id: "c" })], ["a", "b", "c"], { tf: "in", tp: "2900" }).changed.map((t) => [t.tf || "", t.tp || ""]), [["in", "2900"], ["", ""], ["", ""]]);
 const fuse = (a, b) => { const p = C.planPatch([{ ...T("A", a), id: "a" }, { ...T("B", b, 3000), id: "b" }], ["b"], { name: "A" }); return [p.changed[0].tf || "", p.changed[0].tp || "", p.bare.length, p.lost]; };
 check("H16 gộp hai diện: khai trát khác nhau, kể cả một bên để trống, thì thành chưa khai và nói ra; giống nhau thì giữ", [fuse({ tf: "in" }, { tf: "out" }), fuse({}, { tf: "in2" }), fuse({ tf: "in2" }, {}), fuse({ tf: "in" }, { tf: "in", tp: "2900" }), fuse({ tf: "in", tp: "2900" }, { tf: "in" }), fuse({ tf: "in", tp: "2900" }, { tf: "in", tp: "2900" }), fuse({ tf: "out", tp: "2900" }, { tf: "out" }), fuse({}, {})],
   [...Array(5).fill(["", "", 1, []]), ["in", "2900", 0, []], ["out", "2900", 0, []], ["", "", 0, []]]);
+
+// Tường dưới dầm 450 cao 2,85, trần 2,8 trát tới 2,9 như bảng bóc tay: lấy 2,85 ⇒ 2 × (5,04 × 2,85 − 0,9 × 2,4) = 24,408.
+const low = (tp, o) => { const p = V.plaster({ ...brick([P("0,0 5040,0")], { h: "3300", s: "450", th: "110", doors: "D5 900x2400 x1", tf: "in2", tp, ...o }), cross: "" }); return [p.state, p.inn, p.out, p.hIn, p.over, C.overText(p, same, ",")]; };
+check("H17 cao trát khai cao hơn tường thì lấy chiều cao tường và nói ra; vừa bằng hay thấp hơn thì không nói", ["2900", "2850", "2800", ""].map((v) => low(v)), [
+  ["ok", 24408000, 0, 2850, 2900, "cao trát trong khai 2,9 m, cao hơn tường nên lấy 2,85 m"], ["ok", 24408000, 0, 2850, 0, ""], ["ok", 23904000, 0, 2800, 0, ""], ["ok", 24408000, 0, 2850, 0, ""],
+]);
+check("H18 chỉ có mặt ngoài thì cao trát trong không có nghĩa, không ghi chú", low("2900", { tf: "out" }), ["ok", 0, 12204000, 2850, 0, ""]);
 
 // ---- E. sửa, gộp --------------------------------------------------------------------------------------------------------------
 const id = (tags) => tags.map((t, i) => ({ ...t, id: "t" + i }));

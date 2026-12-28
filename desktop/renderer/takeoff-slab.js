@@ -652,7 +652,7 @@
       if (p.state === "no") return [tr("Chưa tính trát: {why}.", { why: Core.whyText(p.why, tr) })];
       const face = (n, h, a) => `${n > 1 ? n + " × " : ""}(${Vol.m3Text(p.len, sep())} × ${Vol.mText(h, sep())}${p.holes ? " − " + tr("cửa {s}", { s: m2(p.holes) }) : ""}) = ${m2(a)} m²`;
       return [
-        ...(p.nIn ? [tr("Trát trong: {v}", { v: face(p.nIn, p.hIn, p.inn) })] : []),
+        ...(p.nIn ? [tr("Trát trong: {v}", { v: face(p.nIn, p.hIn, p.inn) }) + (p.over ? "; " + Core.overText(p, tr, sep()) : "")] : []),
         ...(p.nOut ? [tr("Trát ngoài: {v}", { v: face(p.nOut, p.h, p.out) })] : []),
         ...(p.jamb ? [tr("Má cửa rộng {w} m: hai bên và cạnh trên {a} m; cạnh dưới {b} m, tính thêm khi có trát", { w: Vol.mText(+t.th, sep()), a: Vol.m3Text(p.jamb, sep()), b: Vol.m3Text(p.sill, sep()) })] : []),
       ];

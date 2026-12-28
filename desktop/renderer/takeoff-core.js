@@ -853,7 +853,6 @@
       case "under": return t("dầm hoặc sàn phía trên không thấp hơn chiều cao tường");
       case "xbig": return t("có cửa hoặc bê tông trong tường cao hơn hay rộng hơn tường, hoặc quá nhiều cho diện tường này");
       case "tf": return t("chưa khai mặt trát");
-      case "tp": return t("chiều cao trát trong lớn hơn chiều cao tường");
       case "tdoor": return t("có cửa cao hơn chiều cao trát trong");
       case "tnone": return t("tường đang để “Không tính khối lượng”");
       case "bsec": return t("tiết diện dầm phải là rộng x cao, ví dụ 220x450");
@@ -1058,8 +1057,8 @@
     if (pls.length) {
       out.push({
         name: t("Trát"),
-        header: [t("Mã"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Tổng dài (m)"), t("Trừ cửa một mặt (m²)"), t("Số mặt trong"), t("Cao trát trong (m)"), t("Trát trong (m²)"), t("Số mặt ngoài"), t("Cao trát ngoài (m)"), t("Trát ngoài (m²)"), t("Rộng má cửa (m)"), t("Má cửa, hai bên và cạnh trên (m)"), t("Má cửa, hai bên và cạnh trên (m²)"), t("Cạnh dưới ô cửa (m)"), t("Cạnh dưới ô cửa (m²)"), t("Chưa tính vì")],
-        rows: pls.map((r) => plasterRow(r, t)), sum_cols: [8, 11, 13, 14, 15, 16], sum_label: t("Tổng"),
+        header: [t("Mã"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Tổng dài (m)"), t("Trừ cửa một mặt (m²)"), t("Số mặt trong"), t("Cao trát trong (m)"), t("Trát trong (m²)"), t("Số mặt ngoài"), t("Cao trát ngoài (m)"), t("Trát ngoài (m²)"), t("Rộng má cửa (m)"), t("Má cửa, hai bên và cạnh trên (m)"), t("Má cửa, hai bên và cạnh trên (m²)"), t("Cạnh dưới ô cửa (m)"), t("Cạnh dưới ô cửa (m²)"), t("Ghi chú")],
+        rows: pls.map((r) => plasterRow(r, t, o.sep || ".")), sum_cols: [8, 11, 13, 14, 15, 16], sum_label: t("Tổng"),
       });
       out.push({ name: t("Trát theo đầu mục"), header: [t("Đầu mục"), t("Rộng (m)"), t("Tầng"), t("Dài (m)"), t("Diện tích (m²)")], rows: plasterKinds(pls, o.levels || [], t) });
     }
@@ -1146,11 +1145,14 @@
   }
 
   /** Mỗi diện tường một dòng trát: dài × cao − cửa cho từng mặt, má cửa ở cột riêng. */
-  function plasterRow({ tag: g, p, inn, out, jambA, sillA }, t) {
+  /** Chiều cao trát khai cao hơn tường nên không dùng (xem Vol.plaster); rỗng khi dùng đúng số đã khai. */
+  const overText = (p, t, sep) => (p.over ? t("cao trát trong khai {a} m, cao hơn tường nên lấy {b} m", { a: Vol.mText(p.over, sep), b: Vol.mText(p.hIn, sep) }) : "");
+
+  function plasterRow({ tag: g, p, inn, out, jambA, sillA }, t, sep) {
     const head = [g.name, text(g.zone), text(g.floor), g.page];
     if (p.state !== "ok") return [...head, ...Array(13).fill(null), p.state === "off" ? t("không trát") : whyText(p.why, t)];
     const door = p.jamb > 0;
-    return [...head, p.len / 1000, sq(p.holes) / 1000, p.nIn, p.nIn ? p.hIn / 1000 : null, inn / 1000, p.nOut, p.nOut ? p.h / 1000 : null, out / 1000, door ? g.th / 1000 : null, ...[p.jamb, jambA, p.sill, sillA].map((v) => (door ? v / 1000 : null)), ""];
+    return [...head, p.len / 1000, sq(p.holes) / 1000, p.nIn, p.nIn ? p.hIn / 1000 : null, inn / 1000, p.nOut, p.nOut ? p.h / 1000 : null, out / 1000, door ? g.th / 1000 : null, ...[p.jamb, jambA, p.sill, sillA].map((v) => (door ? v / 1000 : null)), overText(p, t, sep)];
   }
 
   /** Cộng theo đầu mục dự toán và tầng; má cửa tách theo bề rộng. Cộng số ĐÃ làm tròn nên khớp với trang "Trát". */
@@ -1255,7 +1257,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, embedded, masonry, plasterRows, plastered, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, embedded, masonry, plasterRows, plastered, overText, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

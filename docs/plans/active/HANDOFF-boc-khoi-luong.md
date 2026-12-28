@@ -131,6 +131,7 @@ Cách dựng lại và cách chạy e2e trên bản đóng gói: `desktop/RELEAS
 | Dầm (2026-12-23) | Phần riêng, làm **ngay sau sàn** |
 | Bê tông lanh tô, bổ trụ, giằng (2026-12-28) | **Tùy loại dự án**, ví dụ trộn tại chỗ thì tách riêng: mỗi file một lựa chọn, mặc định tách riêng |
 | Trát, sửa góc sàn (2026-12-28) | Làm; cách tính trát lấy theo bảng bóc tay (§5b) |
+| Cao trát khai lớn hơn chiều cao tường (2026-12-28) | Lấy chiều cao tường, ghi rõ |
 | Giao diện | Thiết kế theo người dùng Nabu; không sao chép giao diện, tên gọi hay định dạng riêng của phần mềm trong hai video tham khảo |
 
 **Đang làm theo đề xuất, chưa được xác nhận riêng:** Q3 (lưu trong chính file PDF). Q4 (có trong bản Lite, trừ phần đọc nhãn dạng nét) đã chốt 2026-12-27.
@@ -257,7 +258,7 @@ Bốn diện không khớp: hai mảnh hồi mái dốc (lỗ thông gió cao h�
 
 Chưa so được tổng trát trong nhà: bảng tính WC theo chu vi phòng, app tính theo từng tường. Tầng 2 không kể tường biên ra 97,02 so với 96,73 m², nhưng đó là các khoản bù trừ nhau, không phải bằng chứng khớp.
 
-**Chỗ app chưa theo cách làm của bảng:** bảng trát tới 2,9 m cho cả tường dưới dầm chỉ cao 2,85; app thấy 2900 lớn hơn chiều cao tường thì không ra số và báo tên tường. Đổi thành lấy số nhỏ hơn hay giữ nguyên là việc của chủ dự án.
+**Trần cao hơn đáy dầm:** bảng trát tới 2,9 m cho cả tường dưới dầm chỉ cao 2,85. App trước đây không ra số; chủ dự án chốt 2026-12-28: lấy chiều cao tường, có ghi chú (BI-164 luật 2).
 
 **Nghiệm thu 4d (2026-12-25).** Phép tính khớp bảng tay ở các dòng đã thử bằng số nhập; đo chuột trên mặt bằng tường xây thật (kiến trúc trang 20):
 

@@ -4077,13 +4077,13 @@ Mỗi mục có một dòng "QUAN SÁT" trong kịch bản e2e tương ứng và
 - **Vì sao.** "Một mặt, hai mặt" của BI-157 trừ cả lanh tô nên thấp hơn m² trát thật. Bảng bóc tay: trát = dài × cao − cửa, không trừ lanh tô, bổ trụ, giằng; tường trong nhà trát tới trên trần; má cửa tính mét dài theo bề rộng.
 - **Luật.**
   1. Tag tường có `tf` = mặt trát (`0`, `in`, `in2`, `mix`, `out`, `out2`) và `tp` = chiều cao trát trong. Trống là **chưa khai**, khác với `0` là không trát. Chưa khai thì liệt kê, không coi là 0.
-  2. Tính ở `Vol.plaster()`: mỗi mặt trong = dài tim × (`tp` hoặc cao) − cửa, mặt ngoài = dài tim × cao − cửa. `tp` lớn hơn tường, hoặc cửa cao hơn `tp`, thì không ra số.
+  2. Tính ở `Vol.plaster()`: mỗi mặt trong = dài tim × (`tp` hoặc cao) − cửa, mặt ngoài = dài tim × cao − cửa. `tp` lớn hơn tường (trần nằm trên đáy dầm) thì **lấy chiều cao tường và nói ra** (`over`, `Core.overText`: phần cách tính và cột Ghi chú trang Trát); chủ dự án chốt 2026-12-28, trước đó app không ra số. Cửa cao hơn `tp` thì không ra số.
   3. Má cửa: hai bên và cạnh trên (2h + w), rộng bằng bề dày tường. Cạnh dưới ở **cột riêng**: app không biết ô nào là cửa sổ, không đoán.
   4. Khai trát **không được** đổi m³ khối xây: `tf`, `tp` không nằm trong khóa gom dòng của `summary()`, vì tách dòng là đổi làm tròn. Chưa diện nào khai thì không có dòng, trang, ghi chú nào về trát.
   5. Mỗi diện làm tròn 0,001 m² rồi mới cộng; trang "Trát theo đầu mục" cộng ra đúng trang "Trát".
   6. Gộp hai diện mà khai trát khác nhau (kể cả một bên để trống) thì cả diện thành **chưa khai**, và hộp hỏi nói ra. Ô trống ở đây có nghĩa, không được coi là "chưa có thông tin" như các ô khác.
 - **Bẫy đã vấp.** Lượt soát độc lập: gộp tường chưa khai với tường trát hai mặt, m² trát từ 30 thành 60 và lời nhắc biến mất, vì luật chung lấy ô có chữ đắp vào ô trống.
-- **Kiểm chứng.** `npm run test:takeoff` H1–H16, F1 (`takeoff-brick`) · `npm run e2e -- takeoff-brick` X9 · đột biến trên bản sao · hồ sơ thật 2026-12-28: 61/65 diện của bảng bóc tay ra cùng số, 13 diện mặt ngoài đo trên bản vẽ lệch tổng −0,09% (HANDOFF-boc-khoi-luong §5b).
+- **Kiểm chứng.** `npm run test:takeoff` H1–H18, F1 (`takeoff-brick`) · `npm run e2e -- takeoff-brick` X9 · đột biến trên bản sao · hồ sơ thật 2026-12-28: 61/65 diện của bảng bóc tay ra cùng số, 13 diện mặt ngoài đo trên bản vẽ lệch tổng −0,09% (HANDOFF-boc-khoi-luong §5b).
 - **GIỚI HẠN.** Chưa gồm trát cột, dầm, trần, vách bê tông. Dài đo theo tim cho cả hai mặt. Má cửa chưa cộng lớp vữa.
 - **Vỡ khi:** trừ `conc` khỏi trát; đưa `tf` vào khóa gom dòng; thêm loại cấu kiện mới mà quên `tf`, `tp` ở `OWN` trong `planPatch`.
 

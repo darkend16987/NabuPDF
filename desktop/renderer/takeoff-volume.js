@@ -288,9 +288,10 @@
 
   /**
    * Trát của một diện tường xây (BI-164), như bảng bóc tay: mỗi mặt = tổng dài theo tim × cao − cửa. KHÔNG trừ lanh tô, bổ trụ, giằng: vữa phủ
-   * qua chúng. Mặt trong có thể chỉ trát tới trên trần (`tp`), mặt ngoài luôn hết chiều cao tường. Má cửa rộng bằng bề dày tường: `jamb` là hai
+   * qua chúng. Mặt trong có thể chỉ trát tới trên trần (`tp`), mặt ngoài luôn hết chiều cao tường.
+   * `tp` cao hơn tường (trần nằm trên đáy dầm) thì lấy chiều cao tường và trả `over` = số đã khai để nói ra, chủ dự án chốt 2026-12-28. Má cửa rộng bằng bề dày tường: `jamb` là hai
    * bên và cạnh trên, `sill` là cạnh dưới để riêng, vì app không biết ô nào là cửa sổ. Trả null khi chưa khai; { state: "off" } khi không trát;
-   * { state: "no", why }; hoặc { state: "ok", nIn, nOut, hIn, h, len, holes, inn, out } theo mm, mm².
+   * { state: "no", why }; hoặc { state: "ok", nIn, nOut, hIn, over, h, len, holes, inn, out } theo mm, mm².
    */
   function plaster(tag) {
     if (tag.kind !== "brick" || !tag.tf) return null;
@@ -299,12 +300,12 @@
     const q = quantity(tag);
     if (q.state !== "ok") return no(q.why || "tnone");
     const [nIn, nOut] = FACES[tag.tf];
-    const hIn = nIn && tag.tp ? Number(tag.tp) : q.h;
-    if (hIn > q.h) return no("tp");
+    const tp = nIn && tag.tp ? Number(tag.tp) : q.h;
+    const hIn = Math.min(tp, q.h);
     const doors = Wall.doorsOf(tag);
     if (nIn && (doors.some((d) => d.h > hIn) || q.len * hIn <= q.holes)) return no("tdoor");
     const edge = (f) => doors.reduce((s, d) => s + f(d) * d.n, 0);
-    return { state: "ok", nIn, nOut, hIn, h: q.h, len: q.len, holes: q.holes, inn: nIn * (q.len * hIn - q.holes), out: nOut * (q.len * q.h - q.holes), jamb: edge((d) => 2 * d.h + d.w), sill: edge((d) => d.w) };
+    return { state: "ok", nIn, nOut, hIn, over: tp > q.h ? tp : 0, h: q.h, len: q.len, holes: q.holes, inn: nIn * (q.len * hIn - q.holes), out: nOut * (q.len * q.h - q.holes), jamb: edge((d) => 2 * d.h + d.w), sill: edge((d) => d.w) };
   }
 
   /**

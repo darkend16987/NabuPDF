@@ -238,7 +238,7 @@ async function fixture() {
     if (shot) await page.screenshot(path.join(shot, "brick-plaster.png"));
     await field("tg-tp", "4000");
     await apply();
-    expect(/Chưa tính trát, chiều cao trát trong lớn hơn chiều cao tường: T220/.test(await text("tg-warn")) && (await mas()) === 2447, `X9 cao hơn tường thì báo, khối xây vẫn có: ${await text("tg-warn")}`);
+    expect(/× 3,15 − cửa 3,510\) = 12,366 m²; cao trát trong khai 4 m, cao hơn tường nên lấy 3,15 m\n/.test(await text("tg-vol")) && /^Trát: trong 12,366/.test(await text("tg-plaster")) && !/trát/.test(await text("tg-warn")) && (await mas()) === 2447, `X9 cao hơn tường thì lấy chiều cao tường và nói ra: ${await text("tg-vol")}`);
     await field("tg-tp", "2900");
     await apply();
     await page.clearToast();
