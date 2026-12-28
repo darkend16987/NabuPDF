@@ -16,6 +16,7 @@
 //   X5  đổi "phía trên", gõ sai thì nói đúng câu của tường; vẽ thêm đoạn; trang xoay
 //   X7  trang có lớp CAD: gạch chéo chạm dày trên mép tường; chọn lớp tường thì bắt trúng góc, mặc định vẫn bắt mọi nét
 //   X8  bê tông lanh tô, bổ trụ, giằng: tách riêng hay cộng vào tổng (BI-163)
+//   X9  trát: các mặt, chiều cao trát trong, má cửa (BI-164)
 //   X6  bảng trên PDF, Excel, lưu, mở lại; tiếng Anh sạch
 //
 // Chạy:  cd desktop ; node e2e/takeoff-brick.e2e.js     (hoặc: npm run e2e -- takeoff-brick)
@@ -224,6 +225,22 @@ async function fixture() {
     await ctrlZ();
     await quiet();
     expect((await total()) === 2784 && (await page.eval(`document.getElementById("tg-rc").value`)) === "" && (await shown("tg-lintel")), "X8 Ctrl+Z trả về tách riêng, ô chọn theo đúng file");
+
+    // ---- X9: trát. Mỗi mặt 15,876 − 3,510 = 12,366; trát trong tới 2,9 m: 5,04 × 2,9 − 3,51 = 11,106. Má 6,3 + 3,0; cạnh dưới 2,7
+    expect((await shown("tg-l-tf")) && !(await shown("tg-l-tp")) && !(await shown("tg-plaster")), "X9 có ô Trát, chưa khai thì chưa có dòng tổng và ô chiều cao");
+    await field("tg-tf", "mix");
+    expect(await shown("tg-l-tp"), "X9 chọn mặt trong thì hiện ô chiều cao trát");
+    await apply();
+    expect((await text("tg-plaster")) === "Trát: trong 12,366 m², ngoài 12,366 m² · má cửa 9,300 m" && (await mas()) === 2447 && (await total()) === 2784, `X9 ${await text("tg-plaster")}`);
+    await field("tg-tp", "2900");
+    await apply();
+    expect(/Trát trong: \(5,040 × 2,9 − cửa 3,510\) = 11,106 m²\nTrát ngoài: \(5,040 × 3,15 − cửa 3,510\) = 12,366 m²\nMá cửa rộng 0,22 m: hai bên và cạnh trên 9,300 m; cạnh dưới 2,700 m/.test(await text("tg-vol")) && /^Trát: trong 11,106/.test(await text("tg-plaster")), `X9 cao trát trong 2,9 m: ${await text("tg-vol")}`);
+    if (shot) await page.screenshot(path.join(shot, "brick-plaster.png"));
+    await field("tg-tp", "4000");
+    await apply();
+    expect(/Chưa tính trát, chiều cao trát trong lớn hơn chiều cao tường: T220/.test(await text("tg-warn")) && (await mas()) === 2447, `X9 cao hơn tường thì báo, khối xây vẫn có: ${await text("tg-warn")}`);
+    await field("tg-tp", "2900");
+    await apply();
     await page.clearToast();
     await field("tg-sl", "12");
     await apply();
@@ -262,6 +279,7 @@ async function fixture() {
     await run(1, [[100, 100], [352, 100]], [100, 111]);
     await page.click("#tg-area-done");
     await quiet();
+    expect(/chưa khai 1 diện/.test(await text("tg-plaster")) && /chưa khai mặt trát: T221/.test(await text("tg-warn")), `X9 tường mới chưa khai trát thì nhắc: ${await text("tg-plaster")}`);
     // (3,31 + 5,04) × 3,48 × 0,22 = 6,39276
     expect((await mas()) === 2447 + 6393, `X5 vẽ thêm đoạn 5,04: ${await mas()}`);
     await ctrlZ();
@@ -314,10 +332,12 @@ async function fixture() {
     for (let i = 0; i < 50 && !fs.existsSync(xlsx); i++) await sleep(200);
     await sleep(300);
     const py = path.join(__dirname, "..", "..", ".venv", "Scripts", "python.exe");
-    const [tx, kinds, sum, door] = JSON.parse(execFileSync(py, ["-X", "utf8", "-c", "import sys,json,openpyxl;w=openpyxl.load_workbook(sys.argv[1]);print(json.dumps([[[c.value for c in r] for r in w[n].iter_rows()] for n in ('Tường xây','Tường theo loại','Tổng hợp','Cửa')]))", xlsx], { encoding: "utf8" }));
+    const [tx, kinds, sum, door, lintel, pl1, pl2] = JSON.parse(execFileSync(py, ["-X", "utf8", "-c", "import sys,json,openpyxl;w=openpyxl.load_workbook(sys.argv[1]);print(json.dumps([[[c.value for c in r] for r in w[n].iter_rows()] for n in ('Tường xây','Tường theo loại','Tổng hợp','Cửa','Lanh tô, bổ trụ, giằng','Trát','Trát theo đầu mục')]))", xlsx], { encoding: "utf8" }));
     const want = [["T220", "Gạch đặc", "Trục D", "Tầng 1", 1, 1, "5,040", 5.04, 0.22, 3.15, 15.876, 3.51, 1.243, 11.123, 22.246, 2.447, 0.274], ["T221", "Gạch đặc", "Trục D", "Tầng 1", 2, 1, "3,310", 3.31, 0.22, 3.48, 11.519, 0, 0, 11.519, 23.038, 2.534, 0]];
     expect(J(tx.slice(1, -1).map((r) => J(r.slice(0, 17))).sort()) === J(want.map(J).sort()), `X6 Excel trang Tường xây: ${J(tx.slice(1))}`);
     expect(J(kinds.slice(1, -1)) === J([["Gạch đặc", 0.22, "Tầng 1", 8.35, 22.642, 4.981]]), `X6 Excel trang Tường theo loại: ${J(kinds.slice(1))}`);
+    expect(J(lintel.slice(1, -1).map((r) => [r[0], r[8], r[9]])) === J([["BT", 1, 0.139], ["GT", 1, 0.078], ["LT", 2, 0.057]]), `X8 Excel trang Lanh tô: ${J(lintel)}`);
+    expect(J(pl1.slice(1, -1).map((r) => [r[0], r[8], r[11], r[13], r[17] || ""])) === J([["T220", 11.106, 12.366, 9.3, ""], ["T221", null, null, null, "chưa khai mặt trát"]]) && J(pl2.slice(1).map((r) => [r[1], r[3], r[4]])) === J([[null, null, 11.106], [null, null, 12.366], [0.22, 9.3, 2.046], [0.22, 2.7, 0.594]]), `X9 Excel trang Trát: ${J(pl1)} ${J(pl2)}`);
     const col = (h) => sum[0].indexOf(h);
     expect(J(sum.slice(1, -1).map((r) => [r[0], r[col("Bê tông (m³)")], r[col("Khối xây (m³)")]]).sort()) === J([["T220", null, 2.447], ["T221", null, 2.534], ["V1", 2.784, null]]), `X6 Tổng hợp hai cột: ${J(sum)}`);
     expect(J(door.slice(1, -1).map((r) => [r[0], r[3], ...r.slice(8)])) === J([["D2", "T220", 2.43, null, 0.535], ["S2", "T220", 1.08, null, 0.238]]), `X6 Excel trang Cửa: ${J(door)}`);

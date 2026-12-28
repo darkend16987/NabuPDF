@@ -597,7 +597,7 @@ Hướng dẫn từng nút, kèm ví dụ gõ, nằm trong app: **F1 → Đếm 
 2. **Đặt tỷ lệ** cho trang: bấm hai đầu một kích thước đã biết, rồi một **đoạn kiểm** khác. Đừng dựa vào chữ
    "TL 1/25": bản in thường bị co giãn. Trang có nhiều hình khác tỷ lệ thì khoanh từng vùng và đặt tỷ lệ riêng.
 3. **Đo** ở thẻ *Đã lưu*: dầm từng nhịp thông thủy, vách bê tông và tường xây theo tim (trừ cửa), sàn theo đường
-   bao (trừ lỗ). Con trỏ bắt vào **đầu nét và giao điểm hai nét**; dấu vuông báo trước điểm sẽ bắt, dấu tròn màu
+   bao (trừ lỗ). Tường xây khai thêm mặt trát thì ra m² trát trong, trát ngoài và mét dài má cửa. Con trỏ bắt vào **đầu nét và giao điểm hai nét**; dấu vuông báo trước điểm sẽ bắt, dấu tròn màu
    cam là không bắt được điểm nào. Bản vẽ còn lớp CAD thì chọn được lớp để không bắt nhầm nét gạch chéo.
 4. **Xem dòng "chưa tính" và các cảnh báo**, rồi xuất Excel hoặc CSV. Nhớ `Ctrl+S` để giữ tag trong file.
 
@@ -605,6 +605,7 @@ Hướng dẫn từng nút, kèm ví dụ gõ, nằm trong app: **F1 → Đếm 
 > - App chỉ tính từ những gì bạn chọn và vẽ. Đối chiếu vài cấu kiện với số đo tay trước khi dùng cho dự toán
 >   hay thanh toán. Phần **vách bê tông** chưa được đối chiếu với hồ sơ có vách thật, cần kiểm kỹ hơn.
 > - Bê tông cột mặc định tính **đến đáy sàn**; đổi được sang đáy dầm.
+> - Bê tông lanh tô, bổ trụ, giằng mặc định **tách riêng**, chọn cộng vào tổng được. Trát chưa gồm cột, dầm, trần.
 > - Chưa làm: cốt thép, đơn giá, cung tròn, tường cong, bản vẽ quét (chỉ đếm tay được).
 
 ---

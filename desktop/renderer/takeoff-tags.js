@@ -25,8 +25,9 @@
   const Wall = window.TakeoffWall;
   const $ = (id) => document.getElementById(id);
   const tr = (vi, params) => (window.t ? window.t(vi, params) : vi);
-  const INPUTS = { name: "tg-name", size: "tg-size", cat: "tg-cat", floor: "tg-floor", zone: "tg-zone", mat: "tg-mat", note: "tg-note", sched: "tg-sched", calc: "tg-calc", sec: "tg-sec", unit: "tg-unit", h: "tg-h", z0: "tg-z0", z1: "tg-z1", s: "tg-sl", th: "tg-th", doors: "tg-dr", conc: "tg-cn" };
-  const HINTS = { sec: "220x400, D400", unit: "1,25", h: "700", z0: "-0,700", z1: "+3,600", s: "120", th: "200", doors: "D1 900x2200 x2; S1 x1", conc: "LT1 1300x100 x2" };
+  const INPUTS = { name: "tg-name", size: "tg-size", cat: "tg-cat", floor: "tg-floor", zone: "tg-zone", mat: "tg-mat", note: "tg-note", sched: "tg-sched", calc: "tg-calc", sec: "tg-sec", unit: "tg-unit", h: "tg-h", z0: "tg-z0", z1: "tg-z1", s: "tg-sl", th: "tg-th", doors: "tg-dr", conc: "tg-cn", tf: "tg-tf", tp: "tg-tp" };
+  const PICKS = ["calc", "tf"]; // ô chọn, không phải ô gõ
+  const HINTS = { sec: "220x400, D400", unit: "1,25", h: "700", z0: "-0,700", z1: "+3,600", s: "120", th: "200", doors: "D1 900x2200 x2; S1 x1", conc: "LT1 1300x100 x2", tp: "2900" };
   const MARK = 10; // cạnh của một điểm đặt tay (pt)
 
   function el(tag, cls, text) {
@@ -430,6 +431,7 @@
       h: "Chiều cao tính bằng mm, số nguyên, ví dụ 700.",
       s: "Chiều dày sàn tính bằng mm, từ 50 đến 3000, ví dụ 120. Dầm không nằm dưới sàn thì gõ 0.",
       th: "Bề dày tính bằng mm, từ 50 đến 3000, ví dụ 200.",
+      tp: "Chiều cao trát tính bằng mm, số nguyên, ví dụ 2900. Bỏ trống là trát hết chiều cao tường.",
       z0: "Cao độ tính bằng mét, tối đa 3 số lẻ, ví dụ -0,700 hoặc +3,600. Từ 100 m trở lên phải ghi đủ số lẻ, ví dụ 125,000.",
       z1: "Cao độ tính bằng mét, tối đa 3 số lẻ, ví dụ -0,700 hoặc +3,600. Từ 100 m trở lên phải ghi đủ số lẻ, ví dụ 125,000.",
     };
@@ -523,7 +525,7 @@
       if (ok) done(tr("Đã sửa {n} tag.", { n: plan.changed.length }));
     }
 
-    const lostName = (v) => (v.startsWith("calc:") ? calcName(v.slice(5)) : v);
+    const lostName = (v) => (v.startsWith("calc:") ? calcName(v.slice(5)) : v.startsWith("tf:") ? tr("Trát") + " " + $("tg-tf").querySelector(`[value="${v.slice(3)}"]`).textContent.toLowerCase() : v);
     const calcName = (v) => ({ none: tr("Không tính khối lượng"), sec: tr("Tiết diện × chiều cao"), shape: tr("Diện tích hình trên bản vẽ × chiều cao"), unit: tr("Nhập thể tích một cái"), len: tr("Chiều dài × rộng × cao") }[v] || tr("Chưa chọn"));
 
     /** Lấy tiết diện từ kích thước ghi trên nhãn. Nhãn không ghi đơn vị nên phải cho người dùng xem kết quả quy đổi rồi mới ghi. */
@@ -1025,6 +1027,9 @@
         }
         for (const [why, all] of by) for (const [say, list] of [["Chưa tính bê tông, {why}: {list}", all.filter((t) => t.kind !== "brick")], ["Chưa tính tường xây, {why}: {list}", all.filter((t) => t.kind === "brick")]]) if (list.length) out.push(tr(say, { why: Core.whyText(why, tr), list: list.map((t) => `${label(t)} (${t.pts.length})`).join(", ") }));
       }
+      // Tường chưa ra khối xây thì đã có lý do ở trên; ở đây chỉ nói cái của riêng phần trát.
+      const pls = Core.plasterRows(tg.tags).filter((r) => r.p.state === "no" && Vol.quantity(r.tag).state !== "no");
+      for (const why of new Set(pls.map((r) => r.p.why))) out.push(tr("Chưa tính trát, {why}: {list}", { why: Core.whyText(why, tr), list: pls.filter((r) => r.p.why === why).map((r) => label(r.tag)).join(", ") }));
       const alien = tg.tags.filter(Vol.waits);
       if (alien.length) out.push(tr("Muốn tính {list} theo cao độ của file này thì xem lại phần cao độ tầng rồi bấm “Ghi cao độ tầng”. Cấu kiện thuộc công trình khác thì nhập thẳng chiều cao.", { list: alien.map(label).join(", ") }));
       for (const s of tg.scales) {
@@ -1157,6 +1162,10 @@
       const xay = $("tg-masonry");
       xay.hidden = !mas;
       if (mas) xay.textContent = [mas.done && tr("Tường xây: {v} m³, một mặt {a} m²", { v: Vol.m3Text(mas.l, sep()), a: Vol.m3Text(Math.round(mas.face / 1000), sep()) }), mas.left && tr("chưa tính {n} đoạn tường", { n: mas.left })].filter(Boolean).join(" · ");
+      const pl = Core.plastered(tg.tags);
+      const trat = $("tg-plaster");
+      trat.hidden = !pl;
+      if (pl) trat.textContent = [pl.done && tr("Trát: trong {a} m², ngoài {b} m²", { a: Vol.m3Text(pl.inn, sep()), b: Vol.m3Text(pl.out, sep()) }), pl.jamb && tr("má cửa {c} m", { c: Vol.m3Text(pl.jamb, sep()) }), pl.left && tr("chưa tính {n} diện", { n: pl.left }), pl.blank && tr("chưa khai {n} diện", { n: pl.blank })].filter(Boolean).join(" · ");
       // Danh sách làm tròn từng tag, tổng thì gộp các tag cùng thuộc tính trước rồi mới làm tròn: lệch thì phải nói.
       const each = (brick) => tg.tags.filter((t) => (t.kind === "brick") === brick).map((t) => Vol.quantity(t)).reduce((s, q) => s + (q.state === "ok" ? Vol.litres(q.mm3) : 0), 0);
       for (const [all, brick, box] of [[conc, false, vol], [mas, true, xay]]) if (all && each(brick) + (all.rc || 0) !== all.l) box.appendChild(el("span", "fr-note tg-wide", tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")));
@@ -1293,7 +1302,8 @@
       $("tg-l-sec").hidden = v !== "sec" && !(beam && v === "len");
       $("tg-l-th").hidden = $("tg-l-dr").hidden = !wall || v !== "len";
       $("tg-from-label").hidden = v !== "sec";
-      $("tg-l-cn").hidden = !brick || v !== "len";
+      $("tg-l-cn").hidden = $("tg-l-tf").hidden = !brick || v !== "len";
+      $("tg-l-tp").hidden = $("tg-l-tf").hidden || !["in", "in2", "mix", "*"].includes($("tg-tf").value);
       $("tg-l-s").hidden = (wall && !brick) || two || v !== "len";
       $("tg-l-unit").hidden = v !== "unit";
       for (const k of ["h", "z0", "z1"]) $("tg-l-" + k).hidden = (v !== "sec" && v !== "shape" && !(wall && v === "len")) || (flat && k !== "h");
@@ -1320,8 +1330,8 @@
         const c = Core.commonFields(sel);
         for (const f of Core.FIELDS) {
           const inp = $(INPUTS[f]);
-          inp.value = c[f] == null ? (f === "calc" ? "*" : "") : f === "unit" || f === "z0" || f === "z1" || /m2$/.test(c[f]) ? c[f].replace(".", sep()) : c[f];
-          if (f !== "calc") inp.placeholder = c[f] == null ? tr("(nhiều giá trị)") : HINTS[f] || "";
+          inp.value = c[f] == null ? (PICKS.includes(f) ? "*" : "") : f === "unit" || f === "z0" || f === "z1" || /m2$/.test(c[f]) ? c[f].replace(".", sep()) : c[f];
+          if (!PICKS.includes(f)) inp.placeholder = c[f] == null ? tr("(nhiều giá trị)") : HINTS[f] || "";
         }
         if (Vol.asked(sel)) $("tg-vol-box").open = true;
         for (const f of ["cat", "floor", "zone", "mat"]) {
@@ -1493,6 +1503,10 @@
           [tr("Làm tròn"), tr("Khối lượng làm tròn từng dòng đến 0,001 m³ rồi cộng.") + " " + tr("Các tag cùng thuộc tính được cộng trước rồi mới làm tròn, nên tổng có thể lệch 0,001 so với cộng từng dòng.")],
           ...(rc && rc.l ? [[tr("Bê tông trong tường"), rc.sum ? tr("Lanh tô, bổ trụ, giằng đã trừ khỏi khối xây và cộng vào tổng bê tông: {v} m³.", { v: Vol.m3Text(rc.l, sep()) }) : tr("Lanh tô, bổ trụ, giằng đã trừ khỏi khối xây và tách riêng, không nằm trong tổng bê tông: {v} m³.", { v: Vol.m3Text(rc.l, sep()) })]] : []),
         ] : []),
+        ...(Core.plastered(tg.tags) ? [
+          [tr("Trát"), tr("Mỗi mặt: tổng dài theo tim × cao − cửa, không trừ lanh tô, bổ trụ, giằng. Mặt trong cao theo ô Cao trát mặt trong, mặt ngoài hết chiều cao tường.")],
+          [tr("Trát"), tr("Chưa kể trát cột, dầm, trần và mặt vách bê tông. Má cửa rộng bằng bề dày tường, chưa cộng lớp vữa; cạnh dưới để cột riêng, chỉ tính khi có trát.")],
+        ] : []),
         ...tg.scales.filter((s) => s.ok).map((s) => [tr("Tỷ lệ trang {p}", { p: place(s) }), tr("khoảng {r}; đoạn chuẩn {a} mm, đoạn kiểm {b} mm, lệch {d}%", { r: ratioText(s), a: s.la, b: s.lb, d: Core.pctText(s.dev, sep()) })]),
         ...tg.set.levels.map((l) => [tr("Cao độ {name}", { name: l.name }), Vol.levelText(l.z).replace(".", sep()) + (l.s == null ? "" : `; ${tr("sàn")} ${l.s} mm`) + (l.d == null ? "" : `; ${tr("dầm")} ${l.d} mm`)]),
       ];
@@ -1505,7 +1519,7 @@
     for (const f of Core.FIELDS) {
       $(INPUTS[f]).addEventListener("input", () => {
         tg.touched.add(f);
-        if (f === "calc") showCalc();
+        if (PICKS.includes(f)) showCalc();
         $("tg-apply").disabled = false;
       });
       $(INPUTS[f]).addEventListener("keydown", (e) => {

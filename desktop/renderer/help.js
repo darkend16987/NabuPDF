@@ -944,8 +944,12 @@
               "If the drawing still has CAD layers, a **Snap only to layer** box appears while drawing: choose the wall layer (for example `KT-Tuong`) so the pointer does not pick hatching or dimension lines. Each element type remembers the last layer chosen. Drawings without layers do not show the box."
             ),
             T(
-              "App ra chiều dài theo tim, diện tích một mặt và hai mặt, m³ khối xây; Excel có thêm trang cộng theo loại gạch, bề dày và tầng. Khối xây luôn là một tổng riêng, không cộng vào bê tông. Hai mặt chưa kể má cửa và chưa kể phần trát lên trên trần.",
-              "You get centreline length, one-face and two-face area, and masonry m³; Excel adds a sheet totalled by brick type, thickness and floor. Masonry is always its own total, never added to concrete. Two-face area does not include opening reveals or plaster above the ceiling line."
+              "App ra chiều dài theo tim, diện tích một mặt và hai mặt, m³ khối xây; Excel có thêm trang cộng theo loại gạch, bề dày và tầng. Khối xây luôn là một tổng riêng, không cộng vào bê tông. Hai mặt chưa kể má cửa.",
+              "You get centreline length, one-face and two-face area, and masonry m³; Excel adds a sheet totalled by brick type, thickness and floor. Masonry is always its own total, never added to concrete. Two-face area does not include opening reveals."
+            ),
+            T(
+              "**Trát** là đầu mục riêng: bấm chọn diện tường, chọn mặt trát ở ô **Trát** (trong, ngoài, một hay hai mặt). Có trần giả thì gõ **Cao trát mặt trong**, bỏ trống là hết chiều cao tường; mặt ngoài luôn hết chiều cao tường. Mỗi mặt bằng dài x cao trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa tính mét dài hai bên và cạnh trên, tách theo bề dày tường; cạnh dưới ở cột riêng, chỉ cộng cho cửa sổ có trát. App chưa tính trát cột, dầm, trần và vách bê tông. Diện nào chưa khai thì có trong danh sách nhắc.",
+              "**Plaster** is a separate item: select the wall and choose the plastered faces in **Plaster** (inside, outside, one or two faces). With a false ceiling, type the **Inside plaster height**; leave it empty for the full wall height. Outside faces always use the full wall height. Each face is length x height minus openings; lintels, piers and ties are not deducted. Reveals are given in metres for the sides and top, split by wall thickness; the bottom edge has its own column, add it only for plastered windows. Columns, beams, ceilings and concrete walls are not included. Walls not set are listed as a reminder."
             ),
           ],
         },

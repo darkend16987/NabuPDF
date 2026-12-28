@@ -562,9 +562,22 @@
       if (q.state !== "ok") return out;
       const less = [q.holes && tr("cửa {s} m²", { s: m2(q.holes) }), q.conc && tr("bê tông trong tường {s} m²", { s: m2(q.conc) })].filter(Boolean);
       out.push(tr("Một mặt: {a} m²", { a: m2(q.gross) }) + less.map((s) => " − " + s).join("") + (less.length ? " = " + m2(q.gross - q.holes - (q.conc || 0)) + " m²" : ""));
-      if (t.kind === "brick") return [...out, tr("Hai mặt: {a} m², chưa kể má cửa", { a: m2(2 * q.face) })];
+      if (t.kind === "brick") return [...out, tr("Hai mặt: {a} m², chưa kể má cửa", { a: m2(2 * q.face) }), ...plasterText({ ...t, moved: false, cross: "" })];
       out.push(tr("Ván khuôn: hai mặt {a} m²", { a: m2(q.form) }) + (q.reveal ? ", " + tr("má cửa và lanh tô {b} m²", { b: m2(q.reveal) }) : "") + "; " + tr("chưa kể hai đầu vách"));
       return out;
+    }
+
+    /** Trát của một diện tường, đủ để bấm máy tính lại. */
+    function plasterText(t) {
+      const p = Vol.plaster(t);
+      if (!p || p.state === "off") return [];
+      if (p.state === "no") return [tr("Chưa tính trát: {why}.", { why: Core.whyText(p.why, tr) })];
+      const face = (n, h, a) => `${n > 1 ? n + " × " : ""}(${Vol.m3Text(p.len, sep())} × ${Vol.mText(h, sep())}${p.holes ? " − " + tr("cửa {s}", { s: m2(p.holes) }) : ""}) = ${m2(a)} m²`;
+      return [
+        ...(p.nIn ? [tr("Trát trong: {v}", { v: face(p.nIn, p.hIn, p.inn) })] : []),
+        ...(p.nOut ? [tr("Trát ngoài: {v}", { v: face(p.nOut, p.h, p.out) })] : []),
+        ...(p.jamb ? [tr("Má cửa rộng {w} m: hai bên và cạnh trên {a} m; cạnh dưới {b} m, tính thêm khi có trát", { w: Vol.mText(+t.th, sep()), a: Vol.m3Text(p.jamb, sep()), b: Vol.m3Text(p.sill, sep()) })] : []),
+      ];
     }
 
     /** Cách ra diện tích, từng hình: đủ để bấm máy tính lại và đối chiếu bảng bóc tay. */

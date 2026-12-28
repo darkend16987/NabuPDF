@@ -21,7 +21,7 @@
   const Line = (typeof window !== "undefined" && window.TakeoffLine) || (typeof require === "function" ? require("./takeoff-line.js") : null);
   const Wall = (typeof window !== "undefined" && window.TakeoffWall) || (typeof require === "function" ? require("./takeoff-wall.js") : null);
   const PT_MM = 25.4 / 72;
-  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s", "th", "doors", "conc"]; // s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn; th, doors: bề dày và cửa của vách, tường. Tường xây: s là chiều cao dầm hoặc chiều dày sàn ngay trên tường, conc là lanh tô, bổ trụ, giằng trong tường
+  const FIELDS = ["calc", "sec", "unit", "h", "z0", "z1", "s", "th", "doors", "conc", "tf", "tp"]; // tf, tp: các mặt trát và chiều cao trát trong (BI-164), không dự vào m³; s: chiều dày sàn phải trừ khỏi chiều cao dầm, "0" là không có sàn; th, doors: bề dày và cửa của vách, tường. Tường xây: s là chiều cao dầm hoặc chiều dày sàn ngay trên tường, conc là lanh tô, bổ trụ, giằng trong tường
   const CALCS = ["", "none", "sec", "shape", "unit", "len"];
   const WARN_DEV = 0.01; // đoạn kiểm lệch quá mức này thì cảnh báo và ghi vào bảng xuất
   const MAX_DEV = 0.05; // quá mức này thì hai đoạn không cùng một tỷ lệ: không nhận
@@ -102,7 +102,10 @@
     return v && v <= 1e10 ? unscale(v, 6, 0) : undefined;
   }
 
-  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, th: parseThick, doors: (v) => parseDoors(v), conc: (v) => parseDoors(v, Wall.THIN), calc: (v) => (CALCS.includes(v) ? v : undefined) };
+  /** Số mặt trát [trong, ngoài] của một diện tường xây. "0" là người dùng nói không trát; trống là chưa khai. */
+  const FACES = { 0: [0, 0], in: [1, 0], in2: [2, 0], mix: [1, 1], out: [0, 1], out2: [0, 2] };
+
+  const PARSE = { h: parseLen, z0: parseLevel, z1: parseLevel, sec: parseSec, unit: parseUnit, s: parseSlab, th: parseThick, doors: (v) => parseDoors(v), conc: (v) => parseDoors(v, Wall.THIN), calc: (v) => (CALCS.includes(v) ? v : undefined), tf: (v) => (!v || Object.hasOwn(FACES, v) ? v : undefined), tp: parseLen };
 
   /**
    * Tiết diện mm gợi ý từ kích thước ghi trên nhãn: "22x40" là cm, "300x500" là mm. Một số nhỏ một số lớn ("22x400"),
@@ -281,6 +284,27 @@
     const row = all.reduce((s, d) => s + (d.h * 2 > h ? d.w * d.n : 0), 0);
     if (all.some((d) => d.h > h || d.w > Math.max(...each) + 20) || row > len + 20 || face <= 0) return no("xbig");
     return { state: "ok", n: tag.pts.length, area: null, len, ...H, h, cut, zones: [], gross, holes, conc, face, mm3: BigInt(face) * BigInt(th) };
+  }
+
+  /**
+   * Trát của một diện tường xây (BI-164), như bảng bóc tay: mỗi mặt = tổng dài theo tim × cao − cửa. KHÔNG trừ lanh tô, bổ trụ, giằng: vữa phủ
+   * qua chúng. Mặt trong có thể chỉ trát tới trên trần (`tp`), mặt ngoài luôn hết chiều cao tường. Má cửa rộng bằng bề dày tường: `jamb` là hai
+   * bên và cạnh trên, `sill` là cạnh dưới để riêng, vì app không biết ô nào là cửa sổ. Trả null khi chưa khai; { state: "off" } khi không trát;
+   * { state: "no", why }; hoặc { state: "ok", nIn, nOut, hIn, h, len, holes, inn, out } theo mm, mm².
+   */
+  function plaster(tag) {
+    if (tag.kind !== "brick" || !tag.tf) return null;
+    if (tag.tf === "0") return { state: "off" };
+    const no = (why) => ({ state: "no", why });
+    const q = quantity(tag);
+    if (q.state !== "ok") return no(q.why || "tnone");
+    const [nIn, nOut] = FACES[tag.tf];
+    const hIn = nIn && tag.tp ? Number(tag.tp) : q.h;
+    if (hIn > q.h) return no("tp");
+    const doors = Wall.doorsOf(tag);
+    if (nIn && (doors.some((d) => d.h > hIn) || q.len * hIn <= q.holes)) return no("tdoor");
+    const edge = (f) => doors.reduce((s, d) => s + f(d) * d.n, 0);
+    return { state: "ok", nIn, nOut, hIn, h: q.h, len: q.len, holes: q.holes, inn: nIn * (q.len * hIn - q.holes), out: nOut * (q.len * q.h - q.holes), jamb: edge((d) => 2 * d.h + d.w), sill: edge((d) => d.w) };
   }
 
   /**
@@ -628,7 +652,7 @@
   const mText = (mm, sep) => unscale(mm, 3, 0).replace(".", sep || ".");
 
   const api = {
-    FIELDS, CALCS, PARSE, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
+    FIELDS, CALCS, PARSE, FACES, plaster, WARN_DEV, MAX_DEV, parseLen, parseSlab, parseLevel, parseSec, parseUnit, parseThick, height, secFromLabel, secArea, shapeArea, pointArea,
     quantity, basis, sealed, alien, waits, asked, needs, litres, byFloor, parseLevels, okDepth, fits, levelLine, levelText, lengths, scaleOf, within, touches, scaleFor, setScale, byLayer, snap, m3Text, m2Text, mText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

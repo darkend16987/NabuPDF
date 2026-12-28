@@ -121,6 +121,49 @@ check("G9 bảng trên bản vẽ: cột bê tông cộng ra chân bảng ở c�
 check("G10 đổi cách thì bảng đã đặt bị coi là cũ; file không có lanh tô thì không", [ta.sig === ts.sig, tb2(mix).sig === tb2(sumUp(mix)).sig], [false, true]);
 check("G11 bảng chỉ có tường: tách riêng không mọc cột bê tông; cộng thì có và ra số", [tb2([t1()]).header.slice(-2), tb2(sumUp([t1()])).header.slice(-2), tb2(sumUp([t1()])).foot.slice(-2)], [["Cách tính", "Khối xây (m³)"], ["Bê tông (m³)", "Khối xây (m³)"], ["0,274", "2,447"]]);
 
+// ---- H. trát (BI-164), đáp án lấy theo cách tính của bảng bóc tay --------------------------------------------------------------------
+const pq = (o, pts = "0,0 5040,0") => { const p = V.plaster({ ...brick([P(pts)], o), cross: "" }); return p && (p.state === "ok" ? [p.inn, p.out, p.jamb, p.sill] : p.why || p.state); };
+const D1 = { ...L2, h: "", s: "450", doors: "D2 900x2700 x1; S2 1800x600 x1" };
+// 5,04 × 3,15 − 0,9 × 2,7 − 1,8 × 0,6 = 12,366 mỗi mặt. Má: 2 × 2,7 + 0,9 = 6,3 và 2 × 0,6 + 1,8 = 3,0; cạnh dưới 0,9 + 1,8.
+check("H1 tường bao: một mặt trong, một mặt ngoài", pq({ ...D1, tf: "mix" }), [12366000, 12366000, 9300, 2700]);
+check("H2 lanh tô, bổ trụ, giằng không trừ khỏi trát; khối xây vẫn trừ", [pq({ ...full, tf: "in" }), q(brick([P("0,0 5040,0")], { ...full, tf: "in" }))[0]], [[12366000, 0, 9300, 2700], 2447]);
+// Tường trong nhà cao 3,15, trát tới 2,9: 2 × (3,15 × 2,9 − 0,9 × 2,4) = 13,95.
+const inner = { h: "3150", th: "110", doors: "D5 900x2400 x1" };
+check("H3 tường trong hai mặt, trát tới trên trần", pq({ ...inner, tf: "in2", tp: "2900" }, "0,0 3150,0"), [13950000, 0, 5700, 900]);
+check("H4 chiều cao trát trong không đụng tới mặt ngoài; bỏ trống là hết tường", [pq({ ...inner, tf: "mix", tp: "2900" }, "0,0 3150,0"), pq({ ...inner, tf: "out2" , tp: "2900" }, "0,0 3150,0"), pq({ ...inner, tf: "in" }, "0,0 3150,0")], [[6975000, 7762500, 5700, 900], [0, 15525000, 5700, 900], [7762500, 0, 5700, 900]]);
+check("H5 chưa khai khác với không trát; số sai thì nói lý do", [pq({ ...D1 }), pq({ ...D1, tf: "0" }), pq({ ...D1, tf: "in", tp: "3151" }), pq({ ...D1, tf: "in", tp: "2600" }), pq({ ...D1, tf: "in", th: "" }), pq({ ...D1, tf: "in", calc: "none" }), pq({ ...D1, tf: "out", tp: "9999" }), pq({ ...D1, tf: "in", s: "" })], [null, "off", "tp", "tdoor", "th", "tnone", [0, 12366000, 9300, 2700], "over"]);
+check("H6 mã mặt trát lạ, kể cả tên có sẵn của object: không đoán", ["x", "toString", "constructor"].map((tf) => [V.PARSE.tf(tf), q(brick([P(x)], { tf }))]), Array(3).fill([undefined, "bad"]));
+check("H7 cột, vách không có trát", [V.plaster({ ...wall([P(x)]), tf: "in" }), V.plaster(col({ tf: "in" }))], [null, null]);
+const T = (name, o, y = 0) => brick([P(`0,${y} 5040,${y}`)], { ...D1, name, ...o });
+const some = [T("A", { tf: "mix" }), brick([P("0,3000 3150,3000")], { ...inner, name: "B", tf: "in2", tp: "2900" }), T("C", { tf: "0" }, 6000), T("D", {}, 9000), T("E", { tf: "in", tp: "9000" }, 12000)];
+check("H8 tổng: 12,366 + 13,950 trong; 12,366 ngoài; má 9,3 + 5,7; một diện sai, một diện chưa khai", [C.plastered(some), C.plastered([T("D", {})]), C.plastered([col()])], [{ inn: 26316, out: 12366, jamb: 15000, sill: 3600, done: 2, left: 1, blank: 1 }, null, null]);
+const bp = C.tagExportTables(some, { t: same, sep: ",", levels: lv, doors: [] });
+const tr1 = bp.find((s) => s.name === "Trát");
+check("H9 trang Trát: mỗi diện một dòng, thiếu thì có lý do", tr1.rows, [
+  ["A", "", "Tầng 1", 1, 5.04, 3.51, 1, 3.15, 12.366, 1, 3.15, 12.366, 0.22, 9.3, 2.046, 2.7, 0.594, ""],
+  ["B", "", "Tầng 1", 1, 3.15, 2.16, 2, 2.9, 13.95, 0, null, 0, 0.11, 5.7, 0.627, 0.9, 0.099, ""],
+  ["C", "", "Tầng 1", 1, ...Array(13).fill(null), "không trát"],
+  ["D", "", "Tầng 1", 1, ...Array(13).fill(null), "chưa khai mặt trát"],
+  ["E", "", "Tầng 1", 1, ...Array(13).fill(null), "chiều cao trát trong lớn hơn chiều cao tường"],
+]);
+check("H10 theo đầu mục: trong, ngoài, má cửa tách theo bề rộng, cạnh dưới để riêng", bp.find((s) => s.name === "Trát theo đầu mục").rows, [
+  ["Trát tường trong", null, "Tầng 1", null, 26.316], ["Trát tường ngoài", null, "Tầng 1", null, 12.366],
+  ["Trát má cửa, hai bên và cạnh trên", 0.11, "Tầng 1", 5.7, 0.627], ["Trát má cửa, hai bên và cạnh trên", 0.22, "Tầng 1", 9.3, 2.046],
+  ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.11, "Tầng 1", 0.9, 0.099], ["Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)", 0.22, "Tầng 1", 2.7, 0.594],
+]);
+const fl = C.tagExportTables([T("A", { tf: "in", floor: "Tầng 2" }), T("B", { tf: "in", floor: "Tầng 1" }, 3000), T("C", { tf: "in", floor: "TẦNG 2" }, 6000)], { t: same, sep: ",", levels: lv, doors: [] }).find((s) => s.name === "Trát theo đầu mục").rows;
+check("H10b tầng xếp theo cao độ, chữ hoa chữ thường là một", fl.filter((r) => r[0] === "Trát tường trong").map((r) => [r[2], r[4]]), [["Tầng 1", 12.366], ["Tầng 2", 24.732]]);
+check("H11 trang Trát: đủ ô, cột cộng là cột số", [[...new Set(tr1.rows.map((r) => r.length - tr1.header.length))], tr1.sum_cols.map((c) => tr1.header[c])], [[0], ["Trát trong (m²)", "Trát ngoài (m²)", "Má cửa, hai bên và cạnh trên (m)", "Má cửa, hai bên và cạnh trên (m²)", "Cạnh dưới ô cửa (m)", "Cạnh dưới ô cửa (m²)"]]);
+const noTf = (tags) => tags.map(({ tf, tp, ...t }) => t);
+const book3 = (tags) => C.tagExportTables(tags, { t: same, sep: ",", levels: lv, doors: [] });
+check("H12 chưa diện nào khai: không mọc trang, dòng ghi chú nào; khai rồi thì mọi trang khác vẫn y như cũ", [book3(noTf(some)).some((s) => /Trát/.test(s.name)), JSON.stringify(book3(some).filter((s) => !/^Trát/.test(s.name))) === JSON.stringify(book3(noTf(some)))], [false, true]);
+// Hai diện cùng thuộc tính nhập một dòng khối xây rồi mới làm tròn; khai trát khác nhau không được tách chúng ra: 2 × 0,0025 = 0,005, không phải 0,006.
+const tiny = ["in", "out"].map((tf, i) => brick([P(`0,${i * 1000} 50,${i * 1000}`)], { name: "T1", h: "500", th: "100", tf }));
+check("H13 khai trát không làm đổi m³ khối xây", [C.masonry(tiny).l, C.masonry(noTf(tiny)).l, C.summary(tiny).length], [5, 5, 1]);
+const sg = (tags) => { const b = C.drawingTable(tags, 1, "all", same, { sep: ",", note: { rule: "under", dev: [] } }); return [b.sig, b.notes.filter((s) => /[Tt]rát/.test(s))]; };
+check("H14 bảng trên bản vẽ có dòng trát, và đổi khai trát thì bảng thành cũ", [sg(some)[1], sg(some)[0] === sg(noTf(some))[0], sg(noTf(some))[1]], [["Trát tường trong 26,316 m², tường ngoài 12,366 m²: đã trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa hai bên và cạnh trên dài 15,000 m.", "Chưa có trát của 2 diện tường."], false, []]);
+check("H15 chọn lẫn nhiều loại rồi khai trát: chỉ tường nhận; gộp hai diện khai khác nhau thì nói ra", [C.planPatch([brick([], { id: "a" }), wall([], { id: "b" }), col({ id: "c" })], ["a", "b", "c"], { tf: "in", tp: "2900" }).changed.map((t) => [t.tf || "", t.tp || ""]), C.planPatch([{ ...T("A", { tf: "in" }), id: "a" }, { ...T("B", { tf: "out" }, 3000), id: "b" }], ["b"], { name: "A" }).lost], [[["in", "2900"], ["", ""], ["", ""]], ["tf:out"]]);
+
 // ---- E. sửa, gộp --------------------------------------------------------------------------------------------------------------
 const id = (tags) => tags.map((t, i) => ({ ...t, id: "t" + i }));
 const two = (a, b) => id([brick([P("0,0 5000,0")], a), brick([P(b.at || "0,3000 5000,3000")], b.o)]);
@@ -149,11 +192,11 @@ check("E10 bảng tầng đổi dầm sau khi vẽ thì nhắc; đúng dầm, đ
   for (const rot of [0, 90, 180, 270]) {
     const doc = await PDFDocument.create();
     doc.addPage([700, 500]).setRotation(degrees(rot));
-    const t = brick([P("1000,1000 5000,1000 5000,4000"), P("6000,1000 8000,1000 8000,3000 6000,3000", 1, true)], { ...full, mat: "Gạch đặc", zone: "Trục D" });
+    const t = brick([P("1000,1000 5000,1000 5000,4000"), P("6000,1000 8000,1000 8000,3000 6000,3000", 1, true)], { ...full, tf: "mix", tp: "2900", mat: "Gạch đặc", zone: "Trục D" });
     await S.writeTag(doc, null, t, null, new Map());
     const back = S.read(await PDFDocument.load(await doc.save()));
     const g = back.tags[0];
-    check(`F1 xoay ${rot}: còn nguyên mọi ô và hình`, [back.unread, g.kind, g.mat, g.s, g.doors, g.conc, g.pts.map((p) => [W.mm(p, 11, K), p.closed, p.side])], [[], "brick", "Gạch đặc", "450", full.doors, full.conc, t.pts.map((p) => [W.mm(p, 11, K), p.closed, p.side])]);
+    check(`F1 xoay ${rot}: còn nguyên mọi ô và hình`, [back.unread, g.kind, g.mat, g.s, g.doors, g.conc, g.tf, g.tp, g.pts.map((p) => [W.mm(p, 11, K), p.closed, p.side])], [[], "brick", "Gạch đặc", "450", full.doors, full.conc, "mix", "2900", t.pts.map((p) => [W.mm(p, 11, K), p.closed, p.side])]);
   }
   const bad = async (hurt) => {
     const doc = await PDFDocument.create();

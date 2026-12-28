@@ -545,7 +545,7 @@
       const twins = work.filter((w) => sameTag(w.target, f));
       const old = [...(givers.get(f) || [])];
       const drops = (final) => {
-        for (const g of old) for (const k of FIELDS.slice(2)) if (text(g[k]) && text(g[k]) !== text(final[k])) lost.add(k === "calc" ? "calc:" + g.calc : text(g[k]));
+        for (const g of old) for (const k of FIELDS.slice(2)) if (text(g[k]) && text(g[k]) !== text(final[k])) lost.add(["calc", "tf"].includes(k) ? k + ":" + g[k] : text(g[k]));
       };
       for (const w of twins) {
         w.tag.pts = w.tag.pts.filter((q) => {
@@ -638,10 +638,10 @@
     // Mỗi loại chỉ nhận ô của mình. Chọn chung cột với sàn rồi ghi tiết diện, cao độ: phần đó không dành cho sàn, mà ô của nó thì ẩn khi chọn
     // riêng sàn nên người dùng không xóa được.
     const OWN = {
-      "": { not: ["s", "th", "doors", "conc"], calc: (v) => v !== "len" },
-      slab: { not: ["sec", "unit", "z0", "z1", "s", "th", "doors", "conc"], calc: (v) => v === "shape" || v === "none" },
-      beam: { not: ["unit", "h", "z0", "z1", "sched", "th", "doors", "conc"], calc: (v) => v === "len" || v === "none" },
-      wall: { not: ["sec", "unit", "s", "sched", "conc"], calc: (v) => v === "len" || v === "none" },
+      "": { not: ["s", "th", "doors", "conc", "tf", "tp"], calc: (v) => v !== "len" },
+      slab: { not: ["sec", "unit", "z0", "z1", "s", "th", "doors", "conc", "tf", "tp"], calc: (v) => v === "shape" || v === "none" },
+      beam: { not: ["unit", "h", "z0", "z1", "sched", "th", "doors", "conc", "tf", "tp"], calc: (v) => v === "len" || v === "none" },
+      wall: { not: ["sec", "unit", "s", "sched", "conc", "tf", "tp"], calc: (v) => v === "len" || v === "none" },
       brick: { not: ["sec", "unit", "sched"], calc: (v) => v === "len" || v === "none" },
     };
     // Của dầm là chiều dày sàn, của tường là dầm hoặc sàn phía trên: chọn lẫn hai loại thì không biết số gõ vào dành cho loại nào.
@@ -670,7 +670,7 @@
         if (f === "doors" || f === "conc") continue;
         if (twin[f] == null || twin[f] === "") twin[f] = t[f];
         else if (f === "note") twin.note += "; " + t.note;
-        else if (f !== "name" && f !== "size") lost.add(f === "calc" ? "calc:" + t.calc : String(t[f]));
+        else if (f !== "name" && f !== "size") lost.add(["calc", "tf"].includes(f) ? f + ":" + t[f] : String(t[f]));
       }
       // Cửa của hai diện thì CỘNG: hai bên cùng ghi "D1 x1" là hai cửa. Trùng hết hình thì là MỘT diện ghi hai lần: không cộng.
       for (const f of ["doors", "conc"]) {
@@ -710,7 +710,7 @@
     for (const t of tags) {
       const ask = need(t);
       const q = ask ? Vol.quantity(t) : { state: "off" };
-      const how = ask ? [q.state, q.why, ...Vol.FIELDS.map((f) => text(t[f]))] : [];
+      const how = ask ? [q.state, q.why, ...Vol.FIELDS.filter((f) => f !== "tf" && f !== "tp").map((f) => text(t[f]))] : []; // khai trát không được làm đổi dòng, tức đổi làm tròn, của khối xây
       const k = [t.kind || "", tagKey(t.name), normSize(t.size), ...["cat", "floor", "zone", "mat", "note"].map((f) => text(t[f])), ...how].join("\u0001");
       if (!rows.has(k)) {
         rows.set(k, {
@@ -783,6 +783,28 @@
     return out;
   }
 
+  const sq = (mm2) => Math.round(mm2 / 1000); // phần nghìn m²
+
+  /** Trát của từng diện tường đã khai hoặc còn thiếu: [{ tag, p, inn, out, jambA, sillA }], diện tích là phần nghìn m² ĐÃ làm tròn. Rỗng khi chưa diện nào khai. */
+  function plasterRows(tags) {
+    const own = tags.filter((t) => t.kind === "brick");
+    if (!own.some((t) => t.tf)) return [];
+    return own.filter((t) => t.tf || Vol.quantity(t).state !== "off").map((tag) => {
+      const p = Vol.plaster(tag) || { state: "no", why: "tf" };
+      return { tag, p, ...(p.state === "ok" ? { inn: sq(p.inn), out: sq(p.out), jambA: sq(p.jamb * tag.th), sillA: sq(p.sill * tag.th) } : null) };
+    });
+  }
+
+  /** Tổng trát (BI-164): { inn, out } phần nghìn m², { jamb, sill } mm, số diện { done, left, blank }: chưa tính được, chưa khai. null khi chưa diện nào khai. */
+  function plastered(tags) {
+    const rows = plasterRows(tags);
+    if (!rows.length) return null;
+    const ok = rows.filter((r) => r.p.state === "ok");
+    const sum = (f) => ok.reduce((s, r) => s + f(r), 0);
+    const no = rows.filter((r) => r.p.state === "no");
+    return { inn: sum((r) => r.inn), out: sum((r) => r.out), jamb: sum((r) => r.p.jamb), sill: sum((r) => r.p.sill), done: ok.length, left: no.filter((r) => r.p.why !== "tf").length, blank: no.filter((r) => r.p.why === "tf").length };
+  }
+
   /** Vì sao một tag chưa có m³. */
   function whyText(why, t) {
     if (/^beam:/.test(why)) return t("chưa khai chiều cao dầm ở {list}", { list: why.slice(5) });
@@ -821,6 +843,10 @@
       case "over": return t("chưa nhập dầm hoặc sàn phía trên tường");
       case "under": return t("dầm hoặc sàn phía trên không thấp hơn chiều cao tường");
       case "xbig": return t("có cửa hoặc bê tông trong tường cao hơn hay rộng hơn tường, hoặc quá nhiều cho diện tường này");
+      case "tf": return t("chưa khai mặt trát");
+      case "tp": return t("chiều cao trát trong lớn hơn chiều cao tường");
+      case "tdoor": return t("có cửa cao hơn chiều cao trát trong");
+      case "tnone": return t("tường đang để “Không tính khối lượng”");
       case "bsec": return t("tiết diện dầm phải là rộng x cao, ví dụ 220x450");
       case "s": return t("chưa nhập chiều dày sàn");
       case "thin": return t("chiều dày sàn không nhỏ hơn chiều cao dầm");
@@ -915,6 +941,9 @@
     if (bricks.length) out.push(t("Tường xây: (tổng dài theo tim × cao đến đáy dầm hoặc sàn phía trên − cửa − lanh tô, bổ trụ, giằng) × dày; không cộng vào bê tông. Số lượng là số đoạn tường."));
     const rc = embedded(tags);
     if (rc && rc.l) out.push(t(rc.sum ? RC_SUM : RC_APART, { v: Vol.m3Text(rc.l, sep) }));
+    const pl = plastered(tags);
+    if (pl && pl.done) out.push(t("Trát tường trong {a} m², tường ngoài {b} m²: đã trừ cửa, không trừ lanh tô, bổ trụ, giằng. Má cửa hai bên và cạnh trên dài {c} m.", { a: Vol.m3Text(pl.inn, sep), b: Vol.m3Text(pl.out, sep), c: Vol.m3Text(pl.jamb, sep) }));
+    if (pl && pl.left + pl.blank) out.push(t("Chưa có trát của {n} diện tường.", { n: pl.left + pl.blank }));
     if (rc && rc.left) out.push(t("Chưa có bê tông lanh tô, bổ trụ, giằng của {n} diện tường chưa tính được.", { n: rc.left }));
     if (lostJoint(tags, note.rule)) out.push(t("Cột tính đến đáy dầm thì dầm phải đo suốt qua cột. Dầm đo thông thủy là sót bê tông ở nút cột–dầm."));
     if (slabs.length && doubleSlab(tags, note.rule)) out.push(walls.length ? t("Cột, vách tính đến mặt sàn mà sàn tính đủ diện tích: phần cột, vách trong chiều dày sàn bị tính hai lần.") : t("Cột tính đến mặt sàn mà sàn tính đủ diện tích: phần cột trong chiều dày sàn bị tính hai lần."));
@@ -1016,6 +1045,15 @@
         rows: brickKinds(brick, o.levels || []), sum_cols: [3, 4, 5], sum_label: t("Tổng"),
       });
     }
+    const pls = plasterRows(tags);
+    if (pls.length) {
+      out.push({
+        name: t("Trát"),
+        header: [t("Mã"), t("Trục, vị trí"), t("Tầng"), t("Trang"), t("Tổng dài (m)"), t("Trừ cửa một mặt (m²)"), t("Số mặt trong"), t("Cao trát trong (m)"), t("Trát trong (m²)"), t("Số mặt ngoài"), t("Cao trát ngoài (m)"), t("Trát ngoài (m²)"), t("Rộng má cửa (m)"), t("Má cửa, hai bên và cạnh trên (m)"), t("Má cửa, hai bên và cạnh trên (m²)"), t("Cạnh dưới ô cửa (m)"), t("Cạnh dưới ô cửa (m²)"), t("Chưa tính vì")],
+        rows: pls.map((r) => plasterRow(r, t)), sum_cols: [8, 11, 13, 14, 15, 16], sum_label: t("Tổng"),
+      });
+      out.push({ name: t("Trát theo đầu mục"), header: [t("Đầu mục"), t("Rộng (m)"), t("Tầng"), t("Dài (m)"), t("Diện tích (m²)")], rows: plasterKinds(pls, o.levels || [], t) });
+    }
     const rcs = rcRows(tags);
     if (rcs.length) {
       out.push({
@@ -1098,6 +1136,36 @@
     });
   }
 
+  /** Mỗi diện tường một dòng trát: dài × cao − cửa cho từng mặt, má cửa ở cột riêng. */
+  function plasterRow({ tag: g, p, inn, out, jambA, sillA }, t) {
+    const head = [g.name, text(g.zone), text(g.floor), g.page];
+    if (p.state !== "ok") return [...head, ...Array(13).fill(null), p.state === "off" ? t("không trát") : whyText(p.why, t)];
+    const door = p.jamb > 0;
+    return [...head, p.len / 1000, sq(p.holes) / 1000, p.nIn, p.nIn ? p.hIn / 1000 : null, inn / 1000, p.nOut, p.nOut ? p.h / 1000 : null, out / 1000, door ? g.th / 1000 : null, ...[p.jamb, jambA, p.sill, sillA].map((v) => (door ? v / 1000 : null)), ""];
+  }
+
+  /** Cộng theo đầu mục dự toán và tầng; má cửa tách theo bề rộng. Cộng số ĐÃ làm tròn nên khớp với trang "Trát". */
+  function plasterKinds(rows, levels, t) {
+    const by = new Map();
+    const add = (rank, what, wide, floor, len, area) => {
+      if (!area) return;
+      const i = levels.findIndex((l) => Area.floorOf({ floor: l.name }) === Area.floorOf({ floor }));
+      const k = [rank, wide, Area.floorOf({ floor })].join("\u0001");
+      if (!by.has(k)) by.set(k, { rank, at: i < 0 ? levels.length : i, row: [what, wide ? wide / 1000 : null, floor, len == null ? null : 0, 0] });
+      const { row } = by.get(k);
+      if (len != null) row[3] = Math.round(row[3] * 1000 + len) / 1000;
+      row[4] = Math.round(row[4] * 1000 + area) / 1000;
+    };
+    for (const { tag: g, p, inn, out, jambA, sillA } of rows) {
+      if (p.state !== "ok") continue;
+      add(0, t("Trát tường trong"), 0, text(g.floor), null, inn);
+      add(1, t("Trát tường ngoài"), 0, text(g.floor), null, out);
+      add(2, t("Trát má cửa, hai bên và cạnh trên"), Number(g.th), text(g.floor), p.jamb, jambA);
+      add(3, t("Cạnh dưới ô cửa, chỉ tính khi có trát (cửa sổ)"), Number(g.th), text(g.floor), p.sill, sillA);
+    }
+    return [...by.values()].sort((a, b) => a.rank - b.rank || a.row[1] - b.row[1] || a.at - b.at || byCode(a.row[2], b.row[2])).map((x) => x.row);
+  }
+
   /** Mỗi mã lanh tô, bổ trụ, giằng trên mỗi diện tường một dòng, như phần LANH TÔ của bảng bóc tay. Tường chưa tính được thì để trống m³. */
   const rcRows = (tags) => tags.flatMap((g) => {
     const { state } = Vol.quantity(g);
@@ -1178,7 +1246,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, embedded, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, embedded, masonry, plasterRows, plastered, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

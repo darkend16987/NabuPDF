@@ -790,6 +790,7 @@
         <p class="tk-total tg-concrete" id="tg-concrete" hidden></p>
         <p class="tk-total tg-concrete" id="tg-lintel" hidden></p>
         <p class="tk-total tg-concrete" id="tg-masonry" hidden></p>
+        <p class="tk-total tg-concrete" id="tg-plaster" hidden></p>
         <label id="tg-l-rc" class="tg-line" hidden title="Tùy dự án: trộn tại chỗ hay đúc sẵn thì thường là đầu mục riêng">Bê tông lanh tô, bổ trụ, giằng <select id="tg-rc">
           <option value="">Tách riêng</option>
           <option value="sum">Cộng vào tổng bê tông</option>
@@ -910,6 +911,17 @@
               <label id="tg-l-z1">Đến cao độ (m) <input type="text" id="tg-z1" maxlength="12" autocomplete="off" /></label>
               <label id="tg-l-dr" class="tg-wide" title="Mỗi loại gồm mã, rộng x cao và số lượng, cách nhau bằng dấu chấm phẩy. Cửa đã khai thì chỉ cần mã và số lượng"><span id="tg-dr-wall">Cửa trên vách này</span><span id="tg-dr-brick" hidden>Cửa trên tường này</span> <input type="text" id="tg-dr" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
               <label id="tg-l-cn" class="tg-wide" title="Lanh tô, bổ trụ, giằng: mã, rộng x cao nhìn trên mặt tường và số lượng. Phần này trừ khỏi khối xây; tách riêng hay cộng vào tổng bê tông thì chọn ở dưới các dòng tổng">Bê tông trong tường <input type="text" id="tg-cn" maxlength="1000" autocomplete="off" spellcheck="false" /></label>
+              <label id="tg-l-tf" class="tg-wide">Trát <select id="tg-tf">
+                <option value="">Chưa khai</option>
+                <option value="in">Một mặt trong</option>
+                <option value="in2">Hai mặt trong</option>
+                <option value="mix">Một mặt trong, một mặt ngoài</option>
+                <option value="out">Một mặt ngoài</option>
+                <option value="out2">Hai mặt ngoài</option>
+                <option value="0">Không trát</option>
+                <option value="*" hidden>(nhiều giá trị)</option>
+              </select></label>
+              <label id="tg-l-tp" class="tg-wide" title="Bỏ trống là trát hết chiều cao tường. Có trần giả thì thường trát tới trên trần 100">Cao trát mặt trong (mm) <input type="text" id="tg-tp" inputmode="numeric" maxlength="12" autocomplete="off" /></label>
             </div>
             <p class="fr-note" id="tg-vol"></p>
           </details>
