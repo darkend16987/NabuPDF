@@ -4,7 +4,12 @@
 > [DESIGN.md](DESIGN.md) (kiến trúc), [ROADMAP.md](ROADMAP.md) (tiến độ chi tiết),
 > [SETUP.md](SETUP.md) (dựng môi trường).
 
-_Cập nhật: 2026-12-27 · v0.2.86 (bóc khối lượng trên PDF, ngay dưới) · v0.2.84 là bản Full trước đó · Lite đang ở v0.2.86 (cùng ngày)_
+_Cập nhật: 2026-12-29 · Full v0.2.87 (bóc khối lượng: trát, lanh tô, sửa góc sàn; ngay dưới) · Lite đang ở v0.2.86_
+
+> **v0.2.87 — Bóc khối lượng: trát tường xây, bê tông lanh tô tùy dự án, sửa góc sàn, tách và ghép file giữ đúng số** (2026-12-29; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
+> Sổ bất biến **BI-153, BI-154** (bổ sung), **BI-162, BI-163, BI-164**. Bàn giao chi tiết: `docs/plans/active/HANDOFF-boc-khoi-luong.md`. **Đổi `src/pdf/split.py` ⇒ sidecar Full build lại; Lite chưa phát hành bản này, khi phát hành phải build lại sidecar Lite.**
+> Trát đã đối chiếu với bảng bóc tay (§5b của file trên): 61/65 diện cùng số, mặt ngoài đo trên bản vẽ lệch −0,09%.
+> ⚠️ **Còn mở:** chưa có người bóc tách dùng thử trên công trình thật; tổng trát trong nhà chưa so được; vách bê tông chưa có hồ sơ đối chiếu; chưa mở bằng Acrobat và Microsoft Excel. v0.2.86 mở file của bản này vẫn đọc được tag, nhưng ghi lại thì mất phần khai trát và lựa chọn lanh tô.
 
 > **v0.2.86 — Bóc khối lượng trên bản vẽ PDF, Excel cho so sánh bản vẽ, ba sửa lỗi mở file/hiển thị** (2026-12-27; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
 > Sổ bất biến **BI-148…BI-161**. Bàn giao chi tiết và việc còn lại: `docs/plans/active/HANDOFF-boc-khoi-luong.md` §2b. **Đổi `*.py` ⇒ sidecar đã build lại.** Phát hành bản Full trước, rồi **Lite v0.2.86 cùng ngày** từ cùng mã nguồn (kênh `NabuPDF-Lite-Releases`); Lite không đọc nhãn dạng nét, app báo và chỉ sang đếm theo hình.

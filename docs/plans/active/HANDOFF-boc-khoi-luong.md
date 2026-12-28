@@ -30,8 +30,8 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 | D | Lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163); trát thành đầu mục riêng (BI-164); sửa từng góc sàn (BI-154) | `7ca5405`, `5c2561b`, `25e4a73`, `e991633` |
 | 5, 6 | Tìm hình tương tự; bản quét | chưa làm |
 
-- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). BI-161 push cùng v0.2.86. **Đã phát hành trong bản Full v0.2.86 và Lite v0.2.86 (2026-12-27)**.
-- Đã phát hành nên định dạng lưu trong PDF **không còn sửa tự do**: mọi thay đổi phải đọc được tag do v0.2.86 ghi.
+- Nhánh `claude/vietnamese-ocr-ai-iSvwV`, **đã push lên origin 2026-12-27** (BI-148 đến BI-160), gồm cả ba sửa lỗi khác (BI-148, 149, 150) và Xuất Excel so sánh bản vẽ (BI-160). BI-161 push cùng v0.2.86. **Đã phát hành trong bản Full v0.2.86 và Lite v0.2.86 (2026-12-27)**. Phần D (BI-153, 154 bổ sung, BI-162, 163, 164) phát hành trong **Full v0.2.87** (2026-12-29); Lite chưa.
+- Đã phát hành nên định dạng lưu trong PDF **không còn sửa tự do**: mọi thay đổi phải đọc được tag do v0.2.86 và v0.2.87 ghi.
 - Lần chạy cuối (2026-12-28, sau BI-164): `npm test` 86/86 file, `run_tests.py` 34/34 file, mười một e2e bóc khối lượng đều đạt; hồ sơ thật ra cùng số với §5b. e2e `merge-insert` có một lượt đứng ở bước thay trang (hết hạn 120 giây), năm lượt chạy lại đều đạt, chưa rõ nguyên nhân.
 - Máy đang chạy việc nặng khác trên ổ D: thì `test_offload.py` (đo vòng lặp bị khựng) và bước OCR của e2e `takeoff` (nạp model) có thể đỏ vì chậm: mã cũ cũng đỏ như vậy. Chạy lại khi ổ đĩa rảnh trước khi đi tìm lỗi.
 
@@ -62,7 +62,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 2. **Đợt 6, bản quét:** chưa có hồ sơ quét để thử.
 3. Tầng tum và mái chưa đo dầm để đối chiếu (nghiệm thu 4b).
 
-**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** **Hết việc.** Đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong và đã push 2026-12-28), bê tông lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163), trát thành đầu mục riêng (BI-164), sửa từng góc sàn (BI-154) (ba việc này xong và đã push 2026-12-28). Tất cả trừ BI-161 **chưa phát hành** (`split.py` đổi nên phải build lại **cả hai** sidecar trước khi đóng gói). Có thể làm tiếp nếu người dùng cần: trát cột, dầm, trần; tường cong.
+**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** **Hết việc.** Đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong và đã push 2026-12-28), bê tông lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163), trát thành đầu mục riêng (BI-164), sửa từng góc sàn (BI-154) (ba việc này xong và đã push 2026-12-28). Phát hành trong Full v0.2.87; Lite chưa phát hành (`split.py` đổi nên phải build lại sidecar Lite trước khi đóng gói). Có thể làm tiếp nếu người dùng cần: trát cột, dầm, trần; tường cong.
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
