@@ -937,7 +937,7 @@
     const ctrl = e.ctrlKey || e.metaKey;
     if (ctrl && k === "z" && !typing) tags.undoPoint();
     else if (e.key === "Enter" && !typing && !(document.activeElement && document.activeElement.tagName === "BUTTON")) tags.enter();
-    else if (e.key === "Delete" && !typing) void 0;
+    else if (e.key === "Delete" && !typing) tags.cut();
     // Zoom chạy bình thường; Lưu và Mở là phím tắt của menu gốc, tự gọi finish() hoặc hỏi.
     else if (ctrl && !typing && !["=", "+", "-", "_", "0", "s", "o", "control", "c"].includes(k)) toast(tr(MARKING), "bad");
     else return false;

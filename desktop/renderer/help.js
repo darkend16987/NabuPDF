@@ -974,6 +974,10 @@
               "The full area inside the outline is taken, less every opening drawn; columns are not deducted. Where the slab has another thickness, draw a slab with **another mark** on top, on the same floor: it is deducted from the main slab. Slabs on the same floor that partly overlap are not computed and are named."
             ),
             T(
+              "Sửa sàn đã vẽ: chọn sàn, bấm **Sửa góc**. Bấm một góc rồi bấm chỗ mới để dời; bấm lên cạnh để thêm góc; bấm một góc rồi phím `Delete` để bỏ. Lỗ cũng sửa như vậy. Chỗ đặt làm hình tự cắt, lỗ lòi ra ngoài hoặc chồng lên sàn khác thì app không nhận. Sàn kề bên không tự dời theo cạnh chung, app sẽ nhắc.",
+              "To edit a drawn slab: select it and click **Edit corners**. Click a corner, then its new position, to move it; click an edge to add a corner; click a corner and press `Delete` to remove it. Openings are edited the same way. A position that makes the outline cross itself, pushes an opening outside, or overlaps another slab is not accepted. An adjacent slab does not follow a shared edge; the app reminds you."
+            ),
+            T(
               "Excel có trang **Sàn** ghi từng đường bao, từng lỗ, kèm chu vi để tính ván khuôn thành.",
               "The Excel file has a **Slabs** sheet listing each outline and opening, with perimeters for edge formwork."
             ),

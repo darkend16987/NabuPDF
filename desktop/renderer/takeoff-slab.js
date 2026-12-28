@@ -7,6 +7,9 @@
  * là một LỖ, nằm ngoài là một vùng nữa. Mọi thứ là bản nháp cho tới khi bấm Xong: cả lượt vẽ là một lần ghi, một bước Ctrl+Z.
  * Hình tự cắt, hoặc chồng một phần lên hình khác, thì không cho khép: lúc đó người dùng còn nhớ mình vừa bấm sai ở đâu.
  *
+ * SỬA GÓC (`a.edit`): cũng là bản nháp đó, nạp sẵn các vùng của một sàn đã ghi. Bấm một góc là cầm nó (`a.pick`), bấm lần nữa là đặt xuống;
+ * bấm lên cạnh là thêm góc. Mỗi lần đặt đều soi lại hình như lúc khép, sai thì không nhận và góc còn trên tay.
+ *
  * DẦM (`base.kind === "beam"`): mỗi nhịp là hai cú bấm dọc theo một mép dầm, từ mặt cột tới mặt cột; bấm xong đầu thứ hai là xong một
  * đoạn. Phải đặt tỷ lệ trang trước: bấm nhầm sang mép bên kia, hay chồng lên dầm đã vẽ, chỉ nhận ra được khi biết bề rộng thật.
  *
@@ -71,7 +74,7 @@
     const endsOf = (a) => (picked(a) || a).ends;
     const linesOf = (a) => (picked(a) || a).lines;
     /** Tag đang vẽ tiếp: cùng mã, tầng, kích thước trên trang này. */
-    const origin = (a) => tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t)) || null;
+    const origin = (a) => (a.edit ? tg.tags.find((t) => t.id === a.base.id) : tg.tags.find((t) => Core.sameTag({ ...a.base, page: a.page }, t))) || null;
 
     function toPage(a, page) {
       a.page = page;
@@ -80,7 +83,7 @@
     }
 
     /** `page` có giá trị khi vẽ thêm vào một tag có sẵn: khi đó không được nhảy sang trang khác. */
-    async function start(base, page) {
+    async function start(base, page, edit) {
       if (tg.busy || !ctx.canRun()) return;
       if (!(await host.load()) || tg.error || tg.busy) return refuse("Không đọc được tag trong file này.");
       const at = page || currentPageIndex() + 1;
@@ -92,7 +95,7 @@
       if (base.kind === "beam" && !Line.size(base.sec)) return refuse("Dầm này chưa có tiết diện dạng rộng x cao. Hãy nhập tiết diện rồi vẽ thêm nhịp.");
       if (Wall.is(base) && !base.th) return refuse("Chưa có bề dày. Hãy nhập bề dày rồi vẽ thêm đoạn.");
       host.endModes();
-      const a = (tg.area = { base, fixed: !!page, page: 0, ring: [], shut: "", regions: [], steps: [], ends: null, why: "" });
+      const a = (tg.area = { base, edit: !!edit, pick: null, fixed: !!page, page: 0, ring: [], shut: "", regions: [], steps: [], ends: null, why: "" });
       toPage(a, at);
       $("viewer").classList.add("capture-mode");
       ctx.drawAll();
@@ -201,6 +204,7 @@
 
     function undo() {
       const a = tg.busy ? null : tg.area; // đang ghi mà lùi thì ghi một đằng, hiện một nẻo
+      if (a && a.pick) return (a.pick = null), redraw();
       const last = a && a.steps.pop();
       if (!last) return;
       a.ring = last.ring;
@@ -222,6 +226,7 @@
     function aim(a, x, y, raw) {
       const s = state.scale;
       if (isWall(a)) return aimWall(a, x, y, raw);
+      if (a.edit) return aimCorner(a, x, y);
       if (a.ring.length >= 3 && Math.hypot(a.ring[0][0] - x, a.ring[0][1] - y) <= Math.min(8, 6 / s)) return { at: a.ring[0], close: true };
       const r = Math.min(8, 12 / s);
       const rings = drawn(a);
@@ -233,6 +238,28 @@
       if (raw || !isBeam(a) || !a.ring.length) return to;
       const fit = Line.straighten(a.ring[0], to.at, Line.size(a.base.sec).b / scale(a));
       return fit.why ? { ...to, stub: true } : { ...to, at: fit.at, moved: fit.moved };
+    }
+
+    /** Như aim(), lúc sửa góc: chưa cầm góc nào thì tìm góc hoặc cạnh ({ at, held }); đang cầm thì tìm chỗ đặt ({ at, same }: trả về chỗ cũ). */
+    function aimCorner(a, x, y) {
+      const s = state.scale;
+      const r = Math.min(8, 12 / s);
+      if (!a.pick) {
+        const held = Area.grab(a.regions, x, y, r);
+        return held ? { at: held.at, held } : { at: [x, y], loose: true };
+      }
+      const from = a.pick.at;
+      const off = (p) => Math.hypot(p[0] - from[0], p[1] - from[1]);
+      const back = off([x, y]);
+      const own = a.pick.on.map((o) => (o.j < 0 ? a.regions[o.i].ring : a.regions[o.i].holes[o.j]));
+      const rings = drawn(a);
+      const hit = Vol.snap([...endsOf(a), ...rings.flat().filter((p) => off(p) > 0.1).flatMap((p) => [p[0], p[1]])], x, y, r, 1 / s, linesOf(a));
+      if (hit === "many") return { at: [x, y], many: true };
+      // Chính cạnh đang kéo thì không bắt vào: góc sẽ dính vào cạnh cũ, không kéo ra được.
+      const at = hit || Area.onEdge(rings.filter((q) => !own.includes(q)), x, y, r);
+      if (at ? off(at) <= 0.1 : back <= Math.min(8, 6 / s)) return { at: from, same: true };
+      if (at && back <= Math.min(8, 6 / s) && back < Math.hypot(at[0] - x, at[1] - y)) return { at: from, same: true };
+      return at ? { at } : { at: [x, y], loose: true };
     }
 
     /**
@@ -361,6 +388,7 @@
       if (!a.ends) return; // chưa đọc xong nét vẽ thì cú bấm này không bắt được điểm
       const to = aim(a, x, y, shift);
       if (to.many) return toast(tr(a.layers.length && !picked(a) ? "Chỗ này có nhiều đầu nét hoặc giao điểm sát nhau. Hãy phóng to rồi bấm lại, hoặc chọn đúng lớp ở ô Chỉ bắt nét của lớp." : "Chỗ này có nhiều đầu nét hoặc giao điểm sát nhau. Hãy phóng to rồi bấm lại để không bắt nhầm."), "bad");
+      if (a.edit) return corner(a, to);
       if (!a.shut && !inZone(a, to.at)) return;
       if (isWall(a)) return wallClick(a, to);
       if (to.close) return close();
@@ -390,6 +418,49 @@
       floor: "Đã nhận, nhưng tường chạy qua cao độ {name}: app chỉ trừ dầm, sàn ở đỉnh tường. Tường cao nhiều tầng thì vẽ từng tầng.",
       beam: "Đã nhận, nhưng dầm {name} chạy vào trong thân vách này: phần chung bị tính hai lần. Dầm thì dừng ở mặt vách.",
     };
+
+    /** Cầm một góc lên, hoặc đặt góc đang cầm xuống. */
+    function corner(a, to) {
+      if (a.pick) {
+        if (!to.same) return bend(a, to);
+        a.pick = null;
+      } else if (to.held) a.pick = to.held;
+      else return refuse("Bấm vào một góc của sàn để dời, hoặc bấm lên cạnh để thêm góc.");
+      redraw();
+      return true;
+    }
+
+    const BENT = {
+      simple: "Đặt ở đó thì đường bao tự cắt hoặc tự chạm.",
+      out: "Đặt ở đó thì lỗ không còn nằm gọn trong sàn.",
+      cross: "Đặt ở đó thì hai hình của sàn này chồng lên nhau.",
+    };
+
+    /** Đưa góc đang cầm tới `to.at`; `to` là null thì bỏ góc. Không hợp lệ thì hình giữ nguyên và góc còn trên tay. */
+    function bend(a, to) {
+      if (tg.busy || !a.pick) return false;
+      const { at, on, add } = a.pick;
+      const next = Area.reshape(a.regions, a.pick, to && to.at);
+      if (!next) return refuse("Hình chỉ còn ba góc nên không bỏ được góc nào.");
+      const bad = Area.refit(a.regions, next);
+      if (bad) return refuse(BENT[bad]);
+      const rings = on.map((o) => (o.j < 0 ? next[o.i].ring : next[o.i].holes[o.j]));
+      if (zoned(a) && rings.some((r) => scaleOn(a, r, true).why === "zone")) return deny(OVER_EDGE);
+      const foe = clash(a, next);
+      if (foe) return deny("Đặt ở đó thì chồng một phần lên sàn {name} cùng tầng. Nếu cả cạnh chung dời đi thì sửa sàn {name} trước.", { name: foe });
+      keep(a);
+      a.regions = next;
+      a.pick = null;
+      redraw();
+      // Sàn kề bên không tự dời theo: nói ra, vì giữa hai sàn vừa có một khe hở mà nhìn ở mức thu nhỏ không thấy.
+      const own = origin(a);
+      const touch = (t) => t.kind === "slab" && t !== own && t.page === a.page && Area.floorOf(t) === Area.floorOf(a.base) && t.pts.some((p) => [p.ring, ...p.holes].some((r) => Area.onEdge([r], at[0], at[1], 0.05)));
+      const beside = add ? null : tg.tags.find(touch);
+      const got = to ? (add ? tr("Đã thêm góc.") : tr("Đã dời góc.")) : tr("Đã bỏ góc.");
+      const say = beside ? tr("Sàn {name} kề bên vẫn giữ cạnh cũ: nếu cạnh chung dời đi thì sửa cả sàn đó.", { name: beside.name }) : to && to.loose ? tr("Chỗ này không bắt được vào nét vẽ nào.") : "";
+      toast(say ? got + " " + say : got, say ? "bad" : "good");
+      return true;
+    }
 
     const BAD = {
       cross: "Hình này chồng một phần lên hình đã vẽ. Hãy lùi lại và bắt đúng cạnh chung.",
@@ -462,7 +533,7 @@
       tg.sel = new Set([id]);
       tg.form = "";
       stop();
-      host.done(tr(isWall(a) ? "Đã ghi {what} {name}. Có cửa thì nhập ở ô Cửa. Nhớ lưu file PDF (Ctrl+S)." : isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name, what: what(a) }));
+      host.done(tr(isWall(a) ? "Đã ghi {what} {name}. Có cửa thì nhập ở ô Cửa. Nhớ lưu file PDF (Ctrl+S)." : isBeam(a) ? "Đã ghi dầm {name}. Nhớ lưu file PDF (Ctrl+S)." : a.edit ? "Đã sửa hình sàn {name}. Nhớ lưu file PDF (Ctrl+S)." : "Đã ghi sàn {name}. Nhớ lưu file PDF (Ctrl+S).", { name: a.base.name, what: what(a) }));
       return true;
     }
 
@@ -473,7 +544,7 @@
 
     async function cancel() {
       const a = tg.area;
-      if (a.steps.length && !(await uiConfirm(tr("Bỏ phần vừa vẽ?"), { okText: tr("Bỏ"), cancelText: tr("Vẽ tiếp") }))) return;
+      if (a.steps.length && !(await uiConfirm(a.edit ? tr("Bỏ các góc vừa sửa?") : tr("Bỏ phần vừa vẽ?"), { okText: tr("Bỏ"), cancelText: a.edit ? tr("Sửa tiếp") : tr("Vẽ tiếp") }))) return;
       if (tg.area === a) stop();
     }
 
@@ -481,6 +552,7 @@
     const enter = () => (!tg.area.ring.length ? host.finish() : !isWall(tg.area) ? close() : tg.area.shut ? commit() : shut(tg.area, "open"));
     function escape() {
       const a = tg.area;
+      if (a.pick && !tg.busy) return (a.pick = null), redraw();
       if (tg.busy || !a.ring.length) return host.finish();
       keep(a);
       a.ring = [];
@@ -493,6 +565,12 @@
     function status() {
       const a = tg.area;
       if (!a.ends) return tr("Đang đọc nét vẽ của trang {p}…", { p: a.page });
+      if (a.edit) {
+        const q = { name: a.base.name, n: a.pick ? a.pick.on.length : 0 };
+        const say = !a.pick ? tr("Bấm vào góc cần dời của sàn {name}, hoặc bấm lên cạnh để thêm góc. Hết thì bấm Xong.", q)
+          : a.pick.add ? tr("Bấm chỗ đặt góc mới. Esc: thôi.") : tr("Bấm chỗ mới của góc này, hoặc phím Delete để bỏ góc. Esc: giữ nguyên.");
+        return [a.why, say, q.n > 1 && tr("Góc này chung của {n} hình, sẽ dời cùng nhau.", q)].filter(Boolean).join(" ");
+      }
       const n = a.ring.length;
       if (isWall(a)) {
         const p = { p: a.page, name: a.base.name, what: what(a) };
@@ -611,11 +689,13 @@
         pick.appendChild(o);
       }
       pick.value = (picked(a) || { name: "" }).name;
-      $("tg-area-close").hidden = isBeam(a);
+      $("tg-area-cut").hidden = !a.edit;
+      $("tg-area-cut").disabled = tg.busy || !a.pick || a.pick.add;
+      $("tg-area-close").hidden = isBeam(a) || a.edit;
       $("tg-area-close").disabled = tg.busy || a.ring.length < 3 || !!a.shut;
       $("tg-area-end").hidden = !isWall(a);
       $("tg-area-end").disabled = tg.busy || a.ring.length < 2 || !!a.shut;
-      $("tg-area-undo").disabled = tg.busy || !a.steps.length;
+      $("tg-area-undo").disabled = tg.busy || !(a.steps.length || a.pick);
       $("tg-area-done").disabled = $("tg-area-cancel").disabled = tg.busy;
     }
 
@@ -640,6 +720,7 @@
       if (a) {
         const t = asTag(a, a.regions);
         for (const r of t.pts) g.appendChild(svg("path", { class: r.seg ? "tk-seg-new" : "tk-area new", "fill-rule": "evenodd", d: outline(r, t) }));
+        if (a.pick) g.appendChild(svg("path", { class: "tk-line tk-bend", d: "" }));
         if (a.shut) g.appendChild(svg("path", { class: "tk-area new tk-ghost", "fill-rule": "evenodd", d: "" }));
         if (a.ring.length) {
           g.appendChild(svg("polyline", { class: "tk-line", points: (a.shut === "closed" ? [...a.ring, a.ring[0]] : a.ring).map((q) => q[0] + "," + q[1]).join(" ") }));
@@ -649,6 +730,7 @@
       root.appendChild(g);
       if (!a) return;
       if (isBeam(a)) for (const r of a.regions) for (const q of [r.seg.slice(0, 2), r.seg.slice(2)]) root.appendChild(dot(q, s, r.loose ? " loose" : ""));
+      if (a.edit) for (const q of a.regions.flatMap((r) => [r.ring, ...r.holes]).flat()) root.appendChild(dot(q, s, a.pick && Math.hypot(q[0] - a.pick.at[0], q[1] - a.pick.at[1]) <= 0.05 ? " held" : ""));
       for (const [i, q] of a.ring.entries()) root.appendChild(dot(q, s, (q[2] ? " loose" : "") + (i ? "" : " first")));
       const at = dot([0, 0], s, " aim");
       at.hidden = true;
@@ -682,7 +764,15 @@
       at.style.left = to.at[0] * q + "px";
       at.style.top = to.at[1] * q + "px";
       at.classList.toggle("loose", !!(to.loose || to.many || to.stub || to.skew));
-      at.classList.toggle("close", !!(to.close || to.end));
+      at.classList.toggle("close", !!(to.close || to.end || (to.held && !to.held.add)));
+      const bent = root.querySelector(".tk-bend");
+      if (bent && a.pick) {
+        bent.setAttribute("d", !inside ? "" : a.pick.on.map((o) => {
+          const ring = o.j < 0 ? a.regions[o.i].ring : a.regions[o.i].holes[o.j];
+          const [p, n] = [ring[(o.k + (a.pick.add ? 0 : ring.length - 1)) % ring.length], ring[(o.k + 1) % ring.length]];
+          return `M${p[0]} ${p[1]}L${to.at[0]} ${to.at[1]}L${n[0]} ${n[1]}`;
+        }).join(""));
+      }
       const ghost = root.querySelector(".tk-ghost");
       if (ghost && to.side) {
         const g = Wall.body({ path: a.ring, closed: a.shut === "closed", side: to.side.side }, a.base.th / scale(a));
@@ -722,11 +812,15 @@
     }
     $("tg-area-close").onclick = () => tg.area && close();
     $("tg-area-end").onclick = () => tg.area && shut(tg.area, "open");
+    $("tg-area-cut").onclick = () => cut();
     $("tg-area-undo").onclick = undo;
     $("tg-area-done").onclick = () => host.finish();
     $("tg-area-cancel").onclick = () => tg.area && cancel();
 
-    return { start, click, undo, commit, enter, escape, status, render, layer, regionText, beamText, wallText, count: () => (tg.area ? tg.area.steps.length : 0) };
+    /** Phím Delete và nút Bỏ góc này. */
+    const cut = () => !!(tg.area && tg.area.pick && !tg.area.pick.add) && bend(tg.area, null);
+
+    return { start, click, undo, cut, commit, enter, escape, status, render, layer, regionText, beamText, wallText, count: () => (tg.area ? tg.area.steps.length : 0) };
   }
 
   window.TakeoffSlab = { create };

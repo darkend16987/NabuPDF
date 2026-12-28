@@ -1134,6 +1134,7 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tk-pt { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; background: rgba(34, 197, 94, 0.35); border: 1px solid #16a34a; }
 .tk-pt.loose { border-color: #f97316; background: rgba(249, 115, 22, 0.35); border-radius: 50%; }
 .tk-pt.first { border-width: 2px; }
+.tk-pt.held { border: 2px solid #c026d3; background: rgba(192, 38, 211, 0.35); }
 .tk-pt.aim { pointer-events: none; background: none; border: 2px solid #2563eb; }
 .tk-pt.aim.loose { border-color: #f97316; }
 .tk-pt.aim.close { background: #16a34a; border-color: #16a34a; }
@@ -1148,7 +1149,7 @@ body.editing .note-marker, body.text-editing .note-marker { pointer-events: none
 .tk-area.new { fill: rgba(34, 197, 94, 0.18); stroke: #16a34a; stroke-width: 2px; }
 .tk-seg-new { fill: none; stroke: #16a34a; stroke-width: 4px; pointer-events: none; }
 .tk-line { fill: none; stroke: #c026d3; stroke-width: 2px; }
-.tk-rubber { stroke-dasharray: 5 4; }
+.tk-rubber, .tk-bend { stroke-dasharray: 5 4; }
 .tk-area.tk-ghost { stroke-dasharray: 5 4; }
 #tg-door-use .tk-size { white-space: normal; }
 .tk-compare summary { color: var(--fg); }

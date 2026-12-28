@@ -1355,10 +1355,10 @@
       $("tg-delete").disabled = lock;
       const only = sel.length === 1 ? sel[0].kind : null;
       $("tg-points").hidden = only !== "";
-      $("tg-more").hidden = only !== "slab";
+      $("tg-more").hidden = $("tg-fix").hidden = only !== "slab";
       $("tg-more-seg").hidden = only !== "beam";
       $("tg-more-wall").hidden = only !== "wall" && only !== "brick";
-      $("tg-more-wall").disabled = $("tg-points").disabled = $("tg-more").disabled = $("tg-more-seg").disabled = lock;
+      $("tg-more-wall").disabled = $("tg-points").disabled = $("tg-more").disabled = $("tg-fix").disabled = $("tg-more-seg").disabled = lock;
     }
 
     /** Vẽ vào lớp sáng của trang `p` (từ 1). `box(cls, bbox, scale, pad)` là của panel. */
@@ -1558,6 +1558,7 @@
       ctx.goToPage(s.page, s.box || [...at, ...at]);
     };
     $("tg-points").onclick = () => selected().length === 1 && startDraft({ ...selected()[0], sched: null });
+    $("tg-fix").onclick = () => selected().length === 1 && slab.start(selected()[0], selected()[0].page, true);
     $("tg-more").onclick = $("tg-more-seg").onclick = $("tg-more-wall").onclick = () => selected().length === 1 && slab.start(selected()[0], selected()[0].page);
     $("tg-new").onclick = startNew;
     $("tg-new-name").addEventListener("keydown", (e) => {
@@ -1622,6 +1623,7 @@
       },
       enter: () => (tg.area ? slab.enter() : finish()),
       escape: () => (tg.area ? slab.escape() : finish()),
+      cut: () => tg.area && slab.cut(),
       /** Đang đặt tỷ lệ và đã bấm điểm: Ctrl+Z lùi một điểm. */
       get measuring() {
         return !!(tg.cal && marks(tg.cal));

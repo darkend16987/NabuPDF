@@ -17,6 +17,8 @@
 //   S9  trang /Rotate 90 ra cùng con số
 //   S10 vẽ thêm lỗ vào sàn đã lưu, bỏ lỗ; Excel từng dòng bao, lỗ; lưu, mở lại; tiếng Anh sạch
 //
+//   S11 sửa góc sàn đã lưu: dời, thêm, bỏ góc; chỗ đặt sai thì không nhận; một lần ghi, một bước hoàn tác
+//
 // Chạy:  cd desktop ; node e2e/takeoff-slab.e2e.js     (hoặc: npm run e2e -- takeoff-slab)
 
 const fs = require("fs");
@@ -254,6 +256,70 @@ async function fixture() {
     await page.click("#tg-unhole");
     await quiet();
     expect((await total()) === 8240, `S10 bỏ lỗ vẽ sau cùng: ${await total()}`);
+
+    // ---- S11, trên trang xoay 90. Dời góc (400, 400) tới (460, 450): 106500 pt² = 42,6 m², trừ lỗ 2 còn 40,6.
+    // Thêm góc trên cạnh phải rồi đưa vào (350, 300): bớt tam giác 14750 pt² = 5,9 m², còn 34,7 × 0,12 = 4,164.
+    const outText = () => text("tg-area-out");
+    const deep = await depth();
+    await page.clearToast();
+    await page.click("#tg-fix");
+    await sleep(300);
+    await quiet();
+    expect(/góc cần dời của sàn S1/.test(await text("tg-status")) && (await dots()) === 8 && /= 34,000 m²/.test(await outText()), `S11 vào chế độ sửa góc, đủ 8 góc: ${await text("tg-status")} ${await dots()}`);
+    await clickAt(1, 260, 280);
+    expect(/Bấm vào một góc/.test(await toast()), "S11 bấm giữa sàn: nói phải bấm vào đâu");
+    await clickAt(1, 400, 400, 2, -1);
+    expect((await page.eval(`document.querySelectorAll(".tk-pt.held").length`)) === 1 && /chỗ mới của góc/.test(await text("tg-status")) && !(await page.eval(`document.getElementById("tg-area-cut").disabled`)), `S11 cầm góc lên: ${await text("tg-status")}`);
+    const [mx, my] = await page.eval(`(() => { const m = state.pageMetas[1], r = m.canvas.getBoundingClientRect(), [x, y] = m.page.getViewport({ scale: 1 }).convertToViewportPoint(440, 420); return [r.left + x * state.scale, r.top + y * state.scale]; })()`);
+    await ev("mouseMoved", mx, my, 0);
+    await sleep(100);
+    expect(/^M[\d.]+ [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+$/.test(await page.eval(`document.querySelector(".tk-bend").getAttribute("d")`)), "S11 rê chuột: thấy trước hai cạnh sắp có");
+    if (shot) await page.screenshot(path.join(shot, "slab-fix.png"));
+    await clickAt(1, 460, 450, -1, 2);
+    expect(/Đã dời góc\.$/.test(await toast()) && /bao 42,600 m², .* = 40,600 m²/.test(await outText()), `S11 dời góc: ${await outText()}`);
+    await ctrlZ();
+    expect(/= 34,000 m²/.test(await outText()) && (await depth()) === deep, `S11 Ctrl+Z lùi một góc, không đụng tài liệu: ${await outText()}`);
+    await clickAt(1, 400, 400);
+    await clickAt(1, 460, 450);
+    await page.clearToast();
+    await clickAt(1, 400, 100);
+    await clickAt(1, 200, 250);
+    expect(/tự cắt|lỗ không còn/.test(await toast()) && /= 40,600 m²/.test(await outText()) && (await page.eval(`document.querySelectorAll(".tk-pt.held").length`)) === 1, `S11 chỗ đặt làm lỗ lòi ra: không nhận, góc còn trên tay: ${await outText()}`);
+    await blur();
+    await page.press("Escape");
+    await sleep(150);
+    expect((await page.eval(`document.querySelectorAll(".tk-pt.held").length`)) === 0 && !(await page.eval(`document.getElementById("tg-area").hidden`)), "S11 Esc: bỏ góc đang cầm, vẫn ở chế độ sửa");
+    await clickAt(1, 430, 275);
+    expect(/góc mới/.test(await text("tg-status")) && (await dots()) === 8, `S11 bấm lên cạnh: ${await text("tg-status")}`);
+    await page.clearToast();
+    await clickAt(1, 350, 300);
+    expect(/Đã thêm góc/.test(await toast()) && /= 34,700 m²/.test(await outText()) && (await dots()) === 9, `S11 thêm góc: ${await outText()}`);
+    await clickAt(1, 350, 300);
+    await blur();
+    await page.press("Delete");
+    await sleep(200);
+    expect(/= 40,600 m²/.test(await outText()) && (await dots()) === 8, `S11 phím Delete bỏ góc: ${await outText()}`);
+    await ctrlZ();
+    await page.clearToast();
+    await page.click("#tg-area-done");
+    await quiet();
+    expect(/Đã sửa hình sàn S1/.test(await toast()) && (await total()) === 4160 + 4164 && (await depth()) === deep + 1, `S11 ghi một lần: ${await total()}`);
+    await ctrlZ();
+    await quiet();
+    expect((await total()) === 8240 && (await depth()) === deep, `S11 Ctrl+Z trả sàn về hình cũ: ${await total()}`);
+    await row("S2", 1);
+    await sleep(500);
+    await page.click("#tg-fix");
+    await sleep(300);
+    await quiet();
+    await clickAt(0, 350, 350);
+    await page.clearToast();
+    await clickAt(0, 460, 450);
+    expect(/chồng một phần lên sàn S1/.test(await toast()), "S11 kéo sàn nhỏ lấn ra ngoài sàn chính: không nhận");
+    await page.click("#tg-area-cancel");
+    await quiet();
+    expect((await total()) === 8240 && (await page.eval(`document.getElementById("tg-area").hidden`)), "S11 Hủy khi chưa sửa gì: thoát êm");
+
     const xlsx = path.join(out, "kl.xlsx");
     app.dialogs.answer({ showSaveDialog: [{ canceled: false, filePath: xlsx }] });
     await page.click("#tg-xlsx");

@@ -196,6 +196,31 @@ check("C10 lý do có câu giải thích", C.whyText("cross", same), "vùng sàn
       check(`D5 vùng hỏng trong file (${what}): báo, không tính, không xóa`, [g.tags.length, g.unread], [0, [1]]);
     }
   }
+  {
+    // Sửa góc (BI-154). Sàn 300 × 300 có lỗ 50 × 100; đảo 20 × 20 nằm trong lỗ; vùng thứ ba chung cạnh x = 300.
+    const sq = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const regs = [{ ring: sq(0, 0, 300, 300), holes: [sq(50, 50, 100, 150)], was: 2 }, { ring: sq(60, 60, 80, 80), holes: [] }, { ring: sq(300, 0, 400, 300), holes: [] }];
+    const at = (g) => g && [g.at, g.on.map((o) => [o.i, o.j, o.k].join()), g.add];
+    check("E1 bấm gần góc, lỗ, cạnh, chỗ trống; góc và cạnh chung thì lấy cả hai hình", [at(A.grab(regs, 2, 1, 6)), at(A.grab(regs, 99, 51, 6)), at(A.grab(regs, 150, 2, 6)), at(A.grab(regs, 200, 200, 6)), at(A.grab(regs, 301, 299, 6)), at(A.grab(regs, 302, 150, 6))],
+      [[[0, 0], ["0,-1,0"], false], [[100, 50], ["0,0,1"], false], [[150, 0], ["0,-1,0"], true], null, [[300, 300], ["0,-1,2", "2,-1,3"], false], [[300, 150], ["0,-1,1", "2,-1,3"], true]]);
+    const move = (x, y, to) => { const n = A.reshape(regs, A.grab(regs, x, y, 6), to); return n && [A.refit(regs, n) || n.map((g) => A.area(g.ring) - g.holes.reduce((s, h) => s + A.area(h), 0)), n.map((g, i) => g === regs[i]), n[0].was]; };
+    // 90000 − 5000 = 85000. Kéo góc (0,0) tới (−100,0): thêm tam giác 100 × 300 / 2 = 15000.
+    check("E2 dời góc: diện tích tính lại từ các đỉnh, hình khác giữ nguyên object, giữ dấu vùng tỷ lệ", move(0, 0, [-100, 0]), [[100000, 400, 30000], [false, true, true], 2]);
+    check("E3 góc chung dời cùng nhau, tổng hai hình không đổi", move(300, 300, [280, 300]), [[82000, 400, 33000], [false, true, false], 2]);
+    check("E4 thêm góc trên cạnh dưới; bỏ góc", [move(150, 0, [150, -20])[0], move(0, 300, null)[0]], [[88000, 400, 30000], "out"]);
+    check("E5 dời góc lỗ", move(50, 150, [40, 150])[0], [84500, 400, 30000]);
+    check("E6 không nhận: tự cắt, lỗ lòi ra, hai lỗ chồng nhau, đè vùng khác, đảo lòi khỏi lỗ, đảo thành nằm trên sàn", [
+      move(0, 0, [400, 200])[0], move(0, 0, [80, 80])[0],
+      (() => { const two = [{ ring: sq(0, 0, 300, 300), holes: [sq(50, 50, 100, 150), sq(120, 50, 170, 150)] }]; return A.refit(two, A.reshape(two, A.grab(two, 100, 50, 6), [140, 50])); })(),
+      (() => { const n = regs.map((g, i) => (i ? g : { ...g, ring: [[0, 0], [350, 0], [350, 300], [0, 300]] })); return A.refit(regs, n); })(),
+      move(100, 150, [70, 70])[0],
+      (() => { const n = regs.map((g, i) => (i ? g : { ...g, holes: [sq(150, 50, 200, 150)] })); return A.refit(regs, n); })(),
+    ], ["simple", "out", "cross", "cross", "cross", "cross"]);
+    const tri = [{ ring: [[0, 0], [100, 0], [0, 100]], holes: [] }];
+    check("E7 hình tam giác không bỏ được góc; cầm lên đặt lại chỗ cũ thì hình y nguyên", [A.reshape(tri, A.grab(tri, 0, 0, 6), null), A.reshape(tri, A.grab(tri, 0, 0, 6), [0, 0])[0].ring], [null, tri[0].ring]);
+    const old = [{ ring: sq(0, 0, 100, 100), holes: [] }, { ring: sq(50, 50, 150, 150), holes: [] }, { ring: sq(500, 0, 600, 100), holes: [] }];
+    check("E8 chỗ chồng nhau có sẵn ở vùng khác không chặn việc sửa vùng này", A.refit(old, A.reshape(old, A.grab(old, 600, 100, 6), [620, 100])), "");
+  }
   console.log(`takeoff-area: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

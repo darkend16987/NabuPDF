@@ -132,6 +132,55 @@
     return { region: true };
   }
 
+  /**
+   * Các vùng sau khi dời, thêm hay bỏ góc còn vẽ ra được không, theo đúng luật của place(): "" là được; "simple": tự cắt; "out": lỗ không
+   * còn nằm gọn trong đường bao; "cross": chồng lên hình khác. Chỉ soi vùng đã đổi (khác object với `was`), để một chỗ sai có từ trước ở
+   * vùng khác không chặn việc sửa vùng này.
+   */
+  function refit(was, next) {
+    const inHole = (x, y) => y.holes.some((h) => ["in", "same"].includes(relation(x.ring, h)));
+    for (const [i, r] of next.entries()) {
+      if (r === was[i]) continue;
+      const old = [was[i].ring, ...was[i].holes];
+      if ([r.ring, ...r.holes].some((h) => !old.includes(h) && !simple(h))) return "simple";
+      if (r.holes.some((h) => relation(h, r.ring) !== "in")) return "out";
+      if (r.holes.some((h, n) => r.holes.some((q, m) => m < n && relation(h, q) !== "apart"))) return "cross";
+      if (next.some((q, n) => n !== i && relation(r.ring, q.ring) !== "apart" && !inHole(r, q) && !inHole(q, r))) return "cross";
+    }
+    return "";
+  }
+
+  /**
+   * Chỗ bấm (x, y) trong bán kính r nhằm vào góc hay cạnh nào của các vùng: { at, on: [{ i, j, k }], add } hoặc null. `i` là vùng, `j` là lỗ
+   * (−1 là đường bao), `k` là góc; `add` thì là cạnh nối góc k với góc sau nó. Hai vùng chung một góc thì trả cả hai: dời cùng nhau, không hở ra.
+   */
+  function grab(regions, x, y, r) {
+    const all = regions.flatMap((g, i) => [g.ring, ...g.holes].map((ring, n) => ({ i, j: n - 1, ring })));
+    let at = null;
+    for (const p of all.flatMap((q) => q.ring)) if (len(p, [x, y]) <= (at ? len(at, [x, y]) - 1e-9 : r)) at = p;
+    const pick = (hits) => all.map(({ i, j, ring }) => ({ i, j, k: ring.findIndex((p, k) => hits(p, ring[(k + 1) % ring.length])) })).filter((o) => o.k >= 0);
+    if (at) return { at: [at[0], at[1]], on: pick((p) => len(p, at) <= SLIP), add: false };
+    const q = onEdge(all.map((o) => o.ring), x, y, r);
+    return q && { at: q, on: pick((a, b) => len(foot(a, b, ...q), q) <= SLIP), add: true };
+  }
+
+  /** Các vùng sau khi đưa góc đang cầm tới `to` (null: bỏ góc đó). Vùng không đụng tới giữ nguyên object. null nếu có hình còn dưới ba góc. */
+  function reshape(regions, held, to) {
+    const next = regions.map((g, i) => {
+      const mine = held.on.filter((o) => o.i === i);
+      if (!mine.length) return g;
+      const one = (ring, j) => {
+        const o = mine.find((q) => q.j === j);
+        if (!o) return ring;
+        const out = [...ring];
+        out.splice(held.add ? o.k + 1 : o.k, held.add ? 0 : 1, ...(to ? [[to[0], to[1]]] : []));
+        return out;
+      };
+      return { ...g, ring: one(g.ring, -1), holes: g.holes.map(one) };
+    });
+    return next.some((g) => [g.ring, ...g.holes].some((ring) => ring.length < 3)) ? null : next;
+  }
+
   /** Chuẩn hóa như Core.clean (nạp sau file này), kể cả các kiểu gạch: "Tầng 1–2" và "Tầng 1-2" là một. */
   const floorOf = (t) => String(t.floor || "").normalize("NFC").replace(/[‐-―−]/g, "-").replace(/\s+/g, " ").trim().toUpperCase();
 
@@ -201,7 +250,7 @@
     return best;
   }
 
-  const api = { signed, area, perimeter, bbox, simple, overlap, relation, place, nest, region, parts, onEdge, floorOf };
+  const api = { signed, area, perimeter, bbox, simple, overlap, relation, place, refit, grab, reshape, nest, region, parts, onEdge, floorOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffArea = api;
 })();
