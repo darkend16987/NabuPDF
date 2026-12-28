@@ -9,6 +9,7 @@ _Cập nhật: 2026-12-29 · Full v0.2.87 (bóc khối lượng: trát, lanh tô
 > **v0.2.87 — Bóc khối lượng: trát tường xây, bê tông lanh tô tùy dự án, sửa góc sàn, tách và ghép file giữ đúng số** (2026-12-29; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
 > Sổ bất biến **BI-153, BI-154** (bổ sung), **BI-162, BI-163, BI-164**. Bàn giao chi tiết: `docs/plans/active/HANDOFF-boc-khoi-luong.md`. **Đổi `src/pdf/split.py` ⇒ sidecar Full build lại; Lite chưa phát hành bản này, khi phát hành phải build lại sidecar Lite.**
 > Trát đã đối chiếu với bảng bóc tay (§5b của file trên): 61/65 diện cùng số, mặt ngoài đo trên bản vẽ lệch −0,09%.
+> **Kiểm trước phát hành (`2161e03`):** JS 86/86 · Python 34/34 · lưới corpus nửa sidecar không file nào xấu đi so với mốc · 20 kịch bản e2e đạt trên chính `win-unpacked` đã đóng gói · `latest.yml` công khai trùng bản dựng. Chưa cài thử bằng bộ cài và chưa thử tự cập nhật từ v0.2.86.
 > ⚠️ **Còn mở:** chưa có người bóc tách dùng thử trên công trình thật; tổng trát trong nhà chưa so được; vách bê tông chưa có hồ sơ đối chiếu; chưa mở bằng Acrobat và Microsoft Excel. v0.2.86 mở file của bản này vẫn đọc được tag, nhưng ghi lại thì mất phần khai trát và lựa chọn lanh tô.
 
 > **v0.2.86 — Bóc khối lượng trên bản vẽ PDF, Excel cho so sánh bản vẽ, ba sửa lỗi mở file/hiển thị** (2026-12-27; nhánh `claude/vietnamese-ocr-ai-iSvwV`)
