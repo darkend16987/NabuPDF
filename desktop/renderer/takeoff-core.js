@@ -1098,6 +1098,21 @@
     return !!l && l.s != null && String(l.s) !== b.s;
   });
 
+  /**
+   * Tầng khai một chiều dày sàn (dùng để trừ cột, vách) mà sàn đã vẽ cho tầng đó lại dày khác: [{ name, s, h }]. So với chiều dày chiếm nhiều
+   * diện tích NHẤT, vì một tầng có thêm mảng sàn dày hơn hay mỏng hơn là bình thường. Chỉ kể sàn đã ra diện tích. Cột tính đến mặt sàn, hay
+   * đến đáy dầm mà không có vách, thì không dùng tới chiều dày khai.
+   */
+  const slabGap = (tags, set) => (set.rule === "slab" || (set.rule === "beam" && !tags.some((x) => x.kind === "wall")) ? [] : set.levels).filter((l) => l.s != null).flatMap((l) => {
+    const by = new Map();
+    for (const x of tags) {
+      const q = x.kind === "slab" && Area.floorOf(x) === Area.floorOf({ floor: l.name }) ? Vol.quantity(x) : {};
+      if (q.state === "ok") by.set(q.h, (by.get(q.h) || 0n) + q.area);
+    }
+    const [most] = [...by].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+    return !most || by.get(l.s) === most[1] ? [] : [{ name: l.name, s: l.s, h: most[0] }];
+  });
+
   /** Tường khai dầm hoặc sàn phía trên khác cả hai số đã khai ở cao độ tầng ngay đỉnh tường, và cũng không phải chiều cao dầm nào đã vẽ. */
   const oddOver = (tags, levels) => tags.filter((b) => {
     if (b.kind !== "brick" || !Number(b.s)) return false;
@@ -1122,7 +1137,7 @@
     LOW_CONF, clean, parseLabel, centre, itemId, shapeId, parsePages, pageText, inRegions, readLabels, prefixFilter,
     shapeAt, sameShape, countShapes, paperMm, buildRows, total, exportTables,
     FIELDS, tagKey, normSize, sameTag, mergeFresh, samePoint, nearPairs, compare, rowsToTags, planSave, doubled, commonFields, parseCount,
-    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, oddOver, pctText, floorText, tagExportTables, pickColor,
+    planPatch, tagTotal, summary, concrete, masonry, whyText, explain, drawingTable, tableSig, noteText, doubleSlab, lostJoint, spans, scaleName, thinBeams, slabGap, oddOver, pctText, floorText, tagExportTables, pickColor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof window !== "undefined") window.TakeoffCore = api;

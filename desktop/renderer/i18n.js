@@ -680,6 +680,8 @@
     "Mở phần đếm": "Open takeoff",
     "Muốn tính {list} theo cao độ của file này thì xem lại phần cao độ tầng rồi bấm “Ghi cao độ tầng”. Cấu kiện thuộc công trình khác thì nhập thẳng chiều cao.": "To compute {list} with this file's levels, check the floor levels and press “Save floor levels”. For members of a different building, type their height directly.",
     "Chưa tính khối lượng của {list}: sàn, dầm ở đó khác file này hoặc chưa khai.": "Volume of {list} is not computed: its slabs or beams differ from this file or were not given.",
+    "Chiều dày sàn khai ở cao độ tầng khác với sàn đã vẽ, mà cột, vách đang trừ theo số đã khai: {list}": "The slab thickness given in the floor levels differs from the slabs drawn, and columns and walls are deducted by the given one: {list}",
+    "{name} (khai {s}, vẽ {h})": "{name} (given {s}, drawn {h})",
     "Đã ghi cao độ tầng.": "Floor levels saved.",
     "Chưa tính bê tông, {why}: {list}": "Concrete not computed, {why}: {list}",
     "Tỷ lệ trang {p} không còn dùng được (hình đã bị dời hoặc số liệu hỏng). Hãy đặt lại.": "The scale of page {p} is no longer usable (its mark was moved or the data is damaged). Please set it again.",

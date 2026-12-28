@@ -126,6 +126,20 @@ check("C6 sàn không bị kể vào số cấu kiện nhập thẳng chiều ca
 check("C7 sàn S1 khác nhãn S1; khác tầng, khác chiều dày là tag khác", [C.sameTag(big(), big()), C.sameTag(big(), { ...col, name: "S1", size: "", floor: "Tầng 2", h: "120" }), C.sameTag(big(), big({ floor: "Tầng 3" })), C.sameTag(big(), big({ h: "150" }))], [true, false, false, false]);
 const label = { page: 1, name: "S1", size: "", pts: [{ bbox: [140, 140, 143, 143], src: "text" }] }; // đúng tâm sàn chính (141,7)
 check("C8 lưu nhãn S1 nằm giữa sàn: tag mới, không chuyển điểm, không báo trùng", [(({ changes, moved }) => [changes.length, changes[0].target, moved.n])(C.planSave([label], [big()], "add")), C.doubled([label], [big()]).n], [[1, null, 0], 0]);
+{
+  // Sàn 1: 10×5 = 50 m²; sàn 2: 4×5 = 20 m²; sàn 3: 8×5 = 40 m². Rời nhau nên không trừ nhau.
+  const at = (x, w, h, more) => slab([A.region(mm(x, 0, x + w, 5000), [])], { name: "S" + x, h, floor: "Tầng 2", ...more });
+  const gap = (tags, s, rule = "under", name = "Tầng 2") => C.slabGap(tags, { rule, levels: [{ name: "Tầng 1", z: 0 }, { name, z: 3600, ...(s == null ? null : { s }) }] });
+  const [s1, s2, s3] = [at(0, 10000, "100"), at(20000, 4000, "120"), at(30000, 8000, "120")];
+  check("C8b khai 120, vẽ 100: báo", gap([s1], 120), [{ name: "Tầng 2", s: 120, h: 100 }]);
+  check("C8c có một mảng nhỏ dày 120 không làm hết lệch: 50 m² dày 100, 20 m² dày 120", gap([s1, s2], 120), [{ name: "Tầng 2", s: 120, h: 100 }]);
+  check("C8d phần lớn đúng số khai: 20 + 40 = 60 m² dày 120, mảng 100 là sàn phụ", gap([s1, s2, s3], 120), []);
+  check("C8e hai chiều dày bằng diện tích: khớp một cái là đủ", [gap([at(0, 4000, "100"), s2], 120), gap([s2, at(0, 4000, "100")], 120), gap([s2, at(0, 4000, "100")], 100)], [[], [], []]);
+  check("C8f khai sàn 0 mà vẫn vẽ sàn: báo", gap([s1], 0), [{ name: "Tầng 2", s: 0, h: 100 }]);
+  check("C8g chưa khai, tính đến mặt sàn, tầng khác, sàn chưa ra số: không báo", [gap([s1], null), gap([s1], 120, "slab"), gap([at(0, 10000, "100", { floor: "Mái" })], 120), gap([at(0, 10000, "100", { k: undefined })], 120), gap([], 120)], [[], [], [], [], []]);
+  check("C8h tính đến đáy dầm: vách vẫn trừ theo chiều dày khai nên vẫn báo; tên tầng khác hoa thường là một", gap([s1, { kind: "wall", pts: [] }], 120, "beam", "TẦNG  2"), [{ name: "TẦNG  2", s: 120, h: 100 }]);
+  check("C8i đến đáy dầm mà không có vách: chiều dày sàn khai không dùng tới, không báo", gap([s1], 120, "beam"), []);
+}
 check("C9 đổi tên thành sàn cùng tên, cùng tầng, cùng dày: nhập hai vùng, không mất vùng nào", (() => { const a = big({ id: "a" }); const b = slab([A.region(mm(20000, 0, 21000, 1000), [])], { id: "b", name: "S9" }); const p = C.planPatch([a, b], ["b"], { name: "S1" }); return [p.changed[0].pts.length, p.removed.map((t) => t.id)]; })(), [2, ["b"]]);
 check("C9b nhập hai vùng cùng tâm: một nằm trong một, vẫn là hai hình khác nhau", C.planPatch([big({ id: "a" }), slab([A.region(mm(4000, 4000, 6000, 6000), [])], { id: "b", name: "S9" })], ["b"], { name: "S1" }).changed[0].pts.length, 2);
 check("C9c sửa chung cột và sàn: tiết diện, cao độ không dính vào sàn; tầng thì có", (() => { const p = C.planPatch([big({ id: "a" }), { ...col, id: "c" }], ["a", "c"], { calc: "sec", sec: "300x300", z0: "0.000", z1: "3.000", floor: "T9" }); return p.changed.map((t) => [t.calc, t.sec, t.z0, t.z1, t.floor, t.h]); })(), [["shape", "", "", "", "T9", "120"], ["sec", "300x300", "0.000", "3.000", "T9", ""]]);

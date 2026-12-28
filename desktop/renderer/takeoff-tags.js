@@ -1039,6 +1039,8 @@
       if (odd.length) out.push(tr("Cùng một mã cửa mà có nhiều kích thước, hãy ghi lại Danh mục cửa: {list}", { list: odd.map((c) => `${c.name} (${c.sizes.join(", ")})`).join("; ") }));
       const thin = Core.thinBeams(tg.tags, tg.set.levels);
       if (thin.length) out.push(tr("Chiều dày sàn khai ở dầm khác với sàn đã vẽ hoặc đã khai cho tầng đó: {list}", { list: thin.map((t) => `${label(t)} (${t.s})`).join(", ") }));
+      const gap = Core.slabGap(tg.tags, tg.set);
+      if (gap.length) out.push(tr("Chiều dày sàn khai ở cao độ tầng khác với sàn đã vẽ, mà cột, vách đang trừ theo số đã khai: {list}", { list: gap.map((g) => tr("{name} (khai {s}, vẽ {h})", g)).join(", ") }));
       const odds = Core.oddOver(tg.tags, tg.set.levels);
       if (odds.length) out.push(tr("Dầm hoặc sàn phía trên tường khác với số khai ở cao độ tầng, hãy xem lại: {list}", { list: odds.map((t) => `${label(t)} (${t.s})`).join(", ") }));
       if (tg.set.locked) out.push(tr("Cao độ tầng trong file không đọc được (hỏng, hoặc do bản Nabu mới hơn ghi) nên được giữ nguyên."));

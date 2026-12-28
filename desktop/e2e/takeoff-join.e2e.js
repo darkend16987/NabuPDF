@@ -10,6 +10,7 @@
 //   J2  ghi cao độ tầng ⇒ hỏi; "Để riêng" thì vẫn chưa tính, "Tính theo cao độ này" thì ra số
 //   J3  Ctrl+Z trả lại đúng trạng thái chờ; ghép về file cùng cao độ thì không hỏi gì
 //   J4  thay trang, ghép file, gộp file: cùng một cách
+//   J5  sàn vẽ dày khác số khai ⇒ nhắc; khai lại cho khớp thì hết
 //   J6  "Tách thành nhiều file" qua sidecar thật ⇒ file con còn cao độ tầng
 //   J7  tiếng Anh không sót chữ Việt
 //
@@ -153,6 +154,21 @@ async function make(name, levels, { old, slab } = {}) {
     await page.eval(`(async () => { const b = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)); combineList = [{ name: "a", bytes: b(${J(fs.readFileSync(A).toString("base64"))}), pages: 1 }, { name: "b", bytes: b(${J(fs.readFileSync(B).toString("base64"))}), pages: 1 }]; await runCombine(); return true; })()`, { timeout: 60000 });
     expect(J(await show()) === J(WAIT) && /Chưa tính khối lượng của B-1/.test(await text("toast")), `J4 gộp file: giữ cao độ của file đầu: ${J(await show())} ${await text("toast")}`);
     await page.clearToast();
+
+    // ---- J5
+    await open(S);
+    await quiet();
+    if (await page.eval(`document.getElementById("tk-panel").hidden`)) await page.eval(`(document.getElementById("btn-takeoff").click(), true)`);
+    await page.click("#tk-mode-tags");
+    await page.waitFor(`document.querySelectorAll("#tg-rows .tg-row").length === 2`, { what: "tag của file có sàn" });
+    await quiet();
+    expect(/khác với sàn đã vẽ.*: Tầng 2 \(khai 120, vẽ 100\)/.test(await text("tg-warn")), `J5 nhắc: ${await text("tg-warn")}`);
+    await page.eval(`(document.getElementById("tg-levels").closest("details").open = true)`);
+    await field("tg-levels", "Tầng 1 = 0; sàn 0; dầm 0\nTầng 2 = 3,6; sàn 100; dầm 500");
+    await levels();
+    await quiet();
+    // 0,088 × 3,5 = 0,308; sàn 250 × 200 pt × (20 mm)² = 20 m² × 0,1 = 2
+    expect(!/khác với sàn đã vẽ/.test(await text("tg-warn")) && J((await show()).map((x) => x[1])) === J([308, 2000]), `J5 khai lại thì hết nhắc: ${J(await show())}`);
 
     // ---- J6
     await open(A);

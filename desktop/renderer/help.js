@@ -868,6 +868,10 @@
               "**Ghép trang của file khác** đã bóc sẵn: cột, vách ở đó được tính theo sàn, dầm của file gốc. File này khai sàn, dầm khác thì app để chúng là **chưa tính** và báo tên, không tự lấy số của file này. Xem lại cao độ tầng rồi bấm **Ghi cao độ tầng**: app hỏi tính theo file này hay để riêng. Cấu kiện của công trình khác thì nhập thẳng chiều cao.",
               "**Pages merged from another file** that was already taken off: its columns and walls were computed with that file's slabs and beams. If this file gives different ones, they become **not computed** and are named; this file's numbers are not used silently. Check the floor levels and press **Save floor levels**: the app asks whether to use this file's levels or keep them separate. For members of another building, enter the height directly."
             ),
+            T(
+              "App nhắc khi chiều dày sàn khai ở cao độ tầng khác với sàn đã vẽ cho tầng đó (so với chiều dày chiếm nhiều diện tích nhất). Muốn so được thì gõ **Tầng** của sàn trùng tên ở cao độ tầng.",
+              "The app warns when the slab thickness in the floor levels differs from the slabs drawn for that floor (the thickness covering the most area). For this to work, the slab's **floor** must match the name used in the floor levels."
+            ),
           ],
         },
         { h: T("Đo dầm, vách, tường, sàn", "Measuring beams, walls, masonry and slabs") },
