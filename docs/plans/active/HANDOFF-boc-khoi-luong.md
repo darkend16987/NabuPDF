@@ -62,7 +62,7 @@ Dành cho phiên làm tiếp. **Đợt 1–4 đã xong mã và test; việc còn
 2. **Đợt 6, bản quét:** chưa có hồ sơ quét để thử.
 3. Tầng tum và mái chưa đo dầm để đối chiếu (nghiệm thu 4b).
 
-**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** **Hết việc.** Đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong và đã push 2026-12-28), bê tông lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163), trát thành đầu mục riêng (BI-164), sửa từng góc sàn (BI-154) (ba việc này xong 2026-12-28, chưa push). Tất cả trừ BI-161 **chưa phát hành** (`split.py` đổi nên phải build lại **cả hai** sidecar trước khi đóng gói). Có thể làm tiếp nếu người dùng cần: trát cột, dầm, trần; tường cong.
+**D. Cải tiến nhỏ, để người dùng thử (A5) quyết định thứ tự.** **Hết việc.** Đã xong: bắt giao điểm hai nét (BI-161, đã phát hành), tách file giữ cao độ tầng, cảnh báo khi ghép trang của file khác (BI-162), so chiều dày sàn vẽ với chiều dày khai (ba việc sau xong và đã push 2026-12-28), bê tông lanh tô, bổ trụ, giằng tách riêng hoặc cộng vào tổng (BI-163), trát thành đầu mục riêng (BI-164), sửa từng góc sàn (BI-154) (ba việc này xong và đã push 2026-12-28). Tất cả trừ BI-161 **chưa phát hành** (`split.py` đổi nên phải build lại **cả hai** sidecar trước khi đóng gói). Có thể làm tiếp nếu người dùng cần: trát cột, dầm, trần; tường cong.
 
 **Không làm trong kế hoạch này** (phương án §6): cốt thép, đơn giá và dự toán, tự nhận diện mọi cấu kiện không cần mẫu, đọc/ghi định dạng riêng của phần mềm khác.
 
@@ -239,6 +239,26 @@ Các dòng lệch đều là app đo đúng khoảng giữa hai mặt trên bả
 
 **Trước khi phát hành phần vách vẫn cần một hồ sơ có vách** (thang máy hoặc tầng hầm) kèm bảng bóc tay.
 
+**Đối chiếu trát (BI-164, 2026-12-28).** Hai lớp: đưa kích thước của bảng vào phép tính của app; và bấm chuột trong app trên hai mặt bằng tường xây (kiến trúc trang 20, 21), khai cửa theo bảng.
+
+| Phần | Bảng tay | App | Nhận xét |
+|---|---|---|---|
+| Phép tính, từng diện tường | 65 diện | 61 khớp tới 0,001 m² | Bốn diện còn lại ở dưới |
+| Đo mặt ngoài tầng 1–4, 13 diện | 79,397 m² | 79,329 m² (−0,09%) | Từng diện lệch tối đa 0,026 m² |
+| Dài má của 16 loại cửa | | Cửa đi mặt ngoài khớp ba cạnh; cửa sổ khớp khi cộng cạnh dưới | Bảng nhân bề rộng 0,235 (gồm vữa), app nhân 0,22: thấp hơn 6,4% |
+
+Bốn diện không khớp: hai mảnh hồi mái dốc (lỗ thông gió cao hơn mảnh tường, app không ra số); một tường kho cao 1,59 trừ cửa cao 2,2 (app không ra số); một tường kho trát hai mặt mà bảng chỉ trừ cửa một mặt (bảng hơn 2,16 m²).
+
+**Cần người bóc xác nhận,** app không tự kết luận bảng sai:
+1. Bảng không có dòng trát mặt trong tường biên trục 1 và 2, trong khi có trát cột nằm giữa các tường đó. Ước chừng 230 m² ở tầng 1–4, đã bớt phần nằm trong chu vi WC và sân giặt.
+2. Hộp kỹ thuật: dài 3,05 đã là hai mặt của tường 1,525, bảng lại nhân 2. Tầng 1 cũng vậy (2,24). Có thể thừa khoảng 33 m².
+3. Tầng 3 trục A: bảng ghi S4 cho tường 1,96 và D3 cho tường 3,53; bản vẽ vị trí cửa là D3 và S3. Thừa 0,54 m² mỗi mặt.
+4. Cửa đi trong nhà: bảng tính má cả cạnh dưới (11,7 m dài, khoảng 1,3 m²).
+
+Chưa so được tổng trát trong nhà: bảng tính WC theo chu vi phòng, app tính theo từng tường. Tầng 2 không kể tường biên ra 97,02 so với 96,73 m², nhưng đó là các khoản bù trừ nhau, không phải bằng chứng khớp.
+
+**Chỗ app chưa theo cách làm của bảng:** bảng trát tới 2,9 m cho cả tường dưới dầm chỉ cao 2,85; app thấy 2900 lớn hơn chiều cao tường thì không ra số và báo tên tường. Đổi thành lấy số nhỏ hơn hay giữ nguyên là việc của chủ dự án.
+
 **Nghiệm thu 4d (2026-12-25).** Phép tính khớp bảng tay ở các dòng đã thử bằng số nhập; đo chuột trên mặt bằng tường xây thật (kiến trúc trang 20):
 
 | Diện tường | Bảng tay | App |
@@ -292,7 +312,7 @@ Mặt trái: Thông tư 13/2021 xếp phần giao cột–dầm cùng mác vào 
 - Dầm: chỉ nhịp thẳng, dầm dốc ra chiều dài hình chiếu, app không tự biết dầm nào chạy suốt (BI-155).
 - Vách: đoạn thẳng, không có vách cong; ván khuôn chưa kể hai đầu vách và mép sàn trong lòng giếng thang; vách nhiều tầng có cửa để một dòng; cửa không gắn vị trí trên bản vẽ (BI-156).
 - Tường xây: không có tường cong; tường nằm một phần dưới dầm, một phần dưới sàn thì vẽ hai diện (BI-157).
-- Trát: chưa gồm cột, dầm, trần, vách bê tông; dài đo theo tim (BI-164). Chưa đối chiếu số trát với bảng bóc tay trên hồ sơ thật.
+- Trát: chưa gồm cột, dầm, trần, vách bê tông; dài đo theo tim (BI-164). Đã đối chiếu với bảng bóc tay (§5b): mặt ngoài khớp, tổng trong nhà chưa so được. Tường hồi mái dốc chưa làm được (chỉ có chiều cao đều).
 - Nhiều tỷ lệ: app không tự biết hình nào khác tỷ lệ, quên khoanh vùng thì ra số sai; vùng chỉ là chữ nhật; không có X/Y riêng (BI-159).
 - Một lần, khi ba app chạy cùng lúc, việc đọc đầu nét trang kết cấu chưa xong sau 60 giây; năm lượt chạy lại không gặp nữa, chưa rõ nguyên nhân.
 - Cảnh báo "trang quá nhiều nét nên chỉ đọc được một phần" lúc đặt tỷ lệ chưa có ca thử.

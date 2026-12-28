@@ -4083,7 +4083,7 @@ Mỗi mục có một dòng "QUAN SÁT" trong kịch bản e2e tương ứng và
   5. Mỗi diện làm tròn 0,001 m² rồi mới cộng; trang "Trát theo đầu mục" cộng ra đúng trang "Trát".
   6. Gộp hai diện mà khai trát khác nhau (kể cả một bên để trống) thì cả diện thành **chưa khai**, và hộp hỏi nói ra. Ô trống ở đây có nghĩa, không được coi là "chưa có thông tin" như các ô khác.
 - **Bẫy đã vấp.** Lượt soát độc lập: gộp tường chưa khai với tường trát hai mặt, m² trát từ 30 thành 60 và lời nhắc biến mất, vì luật chung lấy ô có chữ đắp vào ô trống.
-- **Kiểm chứng.** `npm run test:takeoff` H1–H16, F1 (`takeoff-brick`) · `npm run e2e -- takeoff-brick` X9 · đột biến trên bản sao.
+- **Kiểm chứng.** `npm run test:takeoff` H1–H16, F1 (`takeoff-brick`) · `npm run e2e -- takeoff-brick` X9 · đột biến trên bản sao · hồ sơ thật 2026-12-28: 61/65 diện của bảng bóc tay ra cùng số, 13 diện mặt ngoài đo trên bản vẽ lệch tổng −0,09% (HANDOFF-boc-khoi-luong §5b).
 - **GIỚI HẠN.** Chưa gồm trát cột, dầm, trần, vách bê tông. Dài đo theo tim cho cả hai mặt. Má cửa chưa cộng lớp vữa.
 - **Vỡ khi:** trừ `conc` khỏi trát; đưa `tf` vào khóa gom dòng; thêm loại cấu kiện mới mà quên `tf`, `tp` ở `OWN` trong `planPatch`.
 
